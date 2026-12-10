@@ -28,6 +28,15 @@ def assignment_snapshot(event):
 
 def save_event(request, form, assignments, before):
     event = form.save(commit=False)
+    changed_deadline = persist_event(request, event, before)
+    save_assignments(request, event, assignments)
+    save_observers(request, event, form.cleaned_data["observers"])
+    if changed_deadline:
+        notify_deadline(event)
+    return event
+
+
+def persist_event(request, event, before):
     creating = event.pk is None
     if creating:
         event.created_by = request.user
@@ -37,12 +46,12 @@ def save_event(request, form, assignments, before):
         AuditLogger.record(AuditAction.CREATE if creating else AuditAction.UPDATE, event, request=request, changes=changes)
     if not creating and "deadline" in changes:
         AuditLogger.record(AuditAction.DEADLINE_CHANGED, event, request=request, changes={"deadline": changes["deadline"]})
-    save_assignments(request, event, assignments)
-    save_observers(request, event, form.cleaned_data["observers"])
-    if not creating and "deadline" in changes:
-        notify(executor_users(event), "DeadlineChanged", event,
-               _("Изменён срок мероприятия %(code)s.") % {"code": event.code}, mail=True)
-    return event
+    return not creating and "deadline" in changes
+
+
+def notify_deadline(event):
+    notify(executor_users(event), "DeadlineChanged", event,
+           _("Изменён срок мероприятия %(code)s.") % {"code": event.code}, mail=True)
 
 
 def save_assignments(request, event, assignments):

@@ -194,18 +194,24 @@ class AttachmentStorage:
         return attachment
 
     @staticmethod
-    def download(attachment, actor):
-        authorize(actor, can_view_attachment, attachment)
+    def open(attachment):
+        """Open private evidence after the caller has scoped and authorized the record."""
         root = settings.STORAGE_PRIVATE_ROOT.resolve()
         path = (root / attachment.path).resolve()
         if not path.is_relative_to(root / "attachments" / str(attachment.event_report_id)):
             raise Http404
         try:
-            stream = path.open("rb")
+            return path.open("rb")
         except (FileNotFoundError, IsADirectoryError) as error:
             raise Http404 from error
-        response = FileResponse(stream, as_attachment=True, filename=safe_filename(attachment.original_name),
-                                content_type=attachment.mime)
+
+    @classmethod
+    def download(cls, attachment, actor):
+        authorize(actor, can_view_attachment, attachment)
+        response = FileResponse(
+            cls.open(attachment), as_attachment=True, filename=safe_filename(attachment.original_name),
+            content_type=attachment.mime,
+        )
         response["X-Content-Type-Options"] = "nosniff"
         response["Cache-Control"] = "private, no-store"
         return response

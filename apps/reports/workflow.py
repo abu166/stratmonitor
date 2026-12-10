@@ -53,14 +53,7 @@ class ReportWorkflow:
     def save_draft(self, report, *, actual_value=None, actual_binary=None, executor_comment=""):
         report = lock_report(report)
         self._require_editable(report)
-        values = {
-            "actual_value": None if report.event.is_binary else actual_value,
-            "actual_binary": actual_binary if report.event.is_binary else None,
-            "executor_comment": executor_comment,
-        }
-        changes = changes_between(snapshot(report, values), values)
-        self._save(report, **values)
-        self._audit(AuditAction.REPORT_SAVED, report, changes)
+        self._save_values(report, actual_value, actual_binary, executor_comment)
         return report
 
     @transaction.atomic
@@ -97,6 +90,37 @@ class ReportWorkflow:
         authorize(self.actor, can_set_status, report)
         if report.state not in self.reviewed_states:
             raise WorkflowError(_("Статус можно присвоить отчёту на проверке или принятому отчёту."))
+        return self._set_status(report, status, comment=comment, reason=reason)
+
+    @transaction.atomic
+    def import_values(self, report, *, actual=None, comment="", status=None, status_text=""):
+        report = lock_report(report)
+        authorize(self.actor, can_set_status, report)
+        if report.reporting_period.closed_at:
+            raise WorkflowError(_("Отчётный период закрыт."))
+        executor_comment = comment or report.executor_comment
+        if status_text and not status:
+            status_line = _("Статус из файла: %(status)s") % {"status": status_text}
+            if status_line not in executor_comment.splitlines():
+                executor_comment = "\n".join(filter(None, (executor_comment, status_line)))
+        actual_value = actual if actual is not None and not report.event.is_binary else report.actual_value
+        actual_binary = actual if actual is not None and report.event.is_binary else report.actual_binary
+        self._save_values(report, actual_value, actual_binary, executor_comment)
+        if status and not (report.state == ReportState.ACCEPTED and report.execution_status == status):
+            self._set_status(report, status, comment=_("Импорт"), reason=_("Импорт") if report.execution_status else "")
+        return report
+
+    def _save_values(self, report, actual_value, actual_binary, executor_comment):
+        values = {
+            "actual_value": None if report.event.is_binary else actual_value,
+            "actual_binary": actual_binary if report.event.is_binary else None,
+            "executor_comment": executor_comment,
+        }
+        changes = changes_between(snapshot(report, values), values)
+        self._save(report, **values)
+        self._audit(AuditAction.REPORT_SAVED, report, changes)
+
+    def _set_status(self, report, status, *, comment, reason):
         if status not in ExecutionStatus.values:
             raise WorkflowError(_("Выберите статус исполнения."))
         comment, reason = comment.strip(), reason.strip()
