@@ -84,11 +84,16 @@ class ReportWorkflow:
         self._announce(report, "ReportReturned", _("Отчёт возвращён на доработку."), executor_users(report.event))
         return report
 
-    @transaction.atomic
     def assign_status(self, report, status, *, comment="", reason=""):
+        return self.set_status(report, status, comment=comment, reason=reason)
+
+    @transaction.atomic
+    def set_status(self, report, status, *, comment="", reason="", importing=False):
         report = lock_report(report)
         authorize(self.actor, can_set_status, report)
-        if report.state not in self.reviewed_states:
+        if importing:
+            self._require_editable(report)
+        elif report.state not in self.reviewed_states:
             raise WorkflowError(_("Статус можно присвоить отчёту на проверке или принятому отчёту."))
         return self._set_status(report, status, comment=comment, reason=reason)
 
@@ -96,8 +101,7 @@ class ReportWorkflow:
     def import_values(self, report, *, actual=None, comment="", status=None, status_text=""):
         report = lock_report(report)
         authorize(self.actor, can_set_status, report)
-        if report.reporting_period.closed_at:
-            raise WorkflowError(_("Отчётный период закрыт."))
+        self._require_editable(report)
         executor_comment = comment or report.executor_comment
         if status_text and not status:
             status_line = _("Статус из файла: %(status)s") % {"status": status_text}
@@ -106,8 +110,9 @@ class ReportWorkflow:
         actual_value = actual if actual is not None and not report.event.is_binary else report.actual_value
         actual_binary = actual if actual is not None and report.event.is_binary else report.actual_binary
         self._save_values(report, actual_value, actual_binary, executor_comment)
-        if status and not (report.state == ReportState.ACCEPTED and report.execution_status == status):
-            self._set_status(report, status, comment=_("Импорт"), reason=_("Импорт") if report.execution_status else "")
+        if status:
+            return self.set_status(report, status, comment=_("Импорт"),
+                                   reason=_("Импорт") if report.execution_status else "", importing=True)
         return report
 
     def _save_values(self, report, actual_value, actual_binary, executor_comment):
@@ -173,10 +178,16 @@ class ReportWorkflow:
 
     def _require_editable(self, report):
         authorize(self.actor, is_report_editor, report.event)
-        if report.reporting_period.closed_at:
-            raise WorkflowError(_("Отчётный период закрыт."))
-        if report.state not in self.editable_states:
-            raise WorkflowError(_("Этот отчёт сейчас недоступен для редактирования."))
+        error = self.editability_error(report.reporting_period, report.state)
+        if error:
+            raise WorkflowError(error)
+
+    @classmethod
+    def editability_error(cls, period, state):
+        if period.closed_at:
+            return _("Отчётный период закрыт.")
+        if state is not None and state not in cls.editable_states:
+            return _("Этот отчёт сейчас недоступен для редактирования.")
 
     def _transition(self, report, state, action, *, audit_extra=None, **values):
         values["state"] = state

@@ -160,7 +160,7 @@ class EventAssignee(models.Model):
     assignable = GenericForeignKey("assignable_type", "assignable_id")
     is_lead = models.BooleanField(_("Ведущий исполнитель"), default=False)
     responsible_user = models.ForeignKey(
-        "accounts.User", on_delete=models.SET_NULL, null=True, blank=True,
+        "accounts.User", on_delete=models.PROTECT, null=True, blank=True,
         related_name="responsible_assignments", verbose_name=_("Ответственный сотрудник"),
     )
 
