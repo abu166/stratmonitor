@@ -1,0 +1,10 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block content %}
+<a class="back-link" href="{% if event.pk %}{% url 'personal:detail' event.pk %}{% else %}{% url 'calendar' %}{% endif %}">← {% translate "Назад" %}</a>
+<h1>{% if event.pk %}{% translate "Изменить личное событие" %}{% else %}{% translate "Новое личное событие" %}{% endif %}</h1>
+<form class="surface form-stack form-width" method="post">
+    {% csrf_token %}{% include "components/fields.html" %}
+    <div><button class="button primary">{% translate "Сохранить" %}</button></div>
+</form>
+{% endblock %}

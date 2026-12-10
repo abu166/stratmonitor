@@ -1,0 +1,2 @@
+{% load contact_links %}
+{% if phone %}<dt>{{ label }}</dt><dd><a href="tel:{{ phone|dial_number }}">{{ phone }}</a></dd>{% endif %}

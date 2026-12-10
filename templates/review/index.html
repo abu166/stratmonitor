@@ -1,0 +1,33 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{% translate "Проверка · СтратМонитор" %}{% endblock %}
+{% block content %}
+<div class="page-heading"><h1>{% translate "Проверка" %}</h1>
+    <span>{% blocktranslate %}Всего в очереди: {{ total }}{% endblocktranslate %}
+        {% if total != page.paginator.count %}
+        · {% blocktranslate with count=page.paginator.count %}По фильтрам: {{ count }}{% endblocktranslate %}
+        {% endif %}
+    </span>
+</div>
+{% filter_bar form %}
+{% if page %}
+<div class="surface table-wrap">
+<table>
+    <thead><tr><th>{% translate "Мероприятие" %}</th><th>{% translate "Направление" %}</th><th>{% translate "Период" %}</th><th>{% translate "Отправлен" %}</th></tr></thead>
+    <tbody>
+    {% for report in page %}
+    <tr>
+        <td><a href="{% url 'plan:detail' report.event_id %}?period={{ report.reporting_period_id }}#review">{{ report.event.code }} · {{ report.event.title }}</a></td>
+        <td>{% direction_badge report.event.direction %}</td>
+        <td>{{ report.reporting_period }}</td>
+        <td>{{ report.submitted_at|date:"d.m.Y H:i" }}<br>{{ report.submitted_by }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% include "components/pagination.html" %}
+{% else %}
+    {% translate "Нет отчётов на проверке." as label %}{% empty_state label %}
+{% endif %}
+{% endblock %}

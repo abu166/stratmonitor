@@ -1,0 +1,22 @@
+{% load i18n ui %}
+{% for history_period in history_periods %}
+<section class="surface space-y-3">
+    <h2><a href="?period={{ history_period.pk }}">{{ history_period }}</a></h2>
+    {% for record in history_period.event_reports %}
+    <div class="actions">{% report_state_badge record.state %}{% status_badge record.execution_status %}</div>
+    {% if record.status_history.all %}
+    <h3 class="font-semibold">{% translate "История статусов" %}</h3>
+    <ul class="people-list">
+        {% for entry in record.status_history.all %}
+        <li class="space-y-1">
+            <div class="actions">{% status_badge entry.from_status %}<span aria-hidden="true">→</span>{% status_badge entry.to_status %}</div>
+            <p>{{ entry.created_at|date:"d.m.Y H:i" }} · {{ entry.user }}</p>
+            {% if entry.comment %}<p>{{ entry.comment|linebreaksbr }}</p>{% endif %}
+            {% if entry.reason %}<p>{% translate "Причина изменения" %} · {{ entry.reason|linebreaksbr }}</p>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% empty %}<p class="muted">{% translate "Отчёт ещё не создан." %}</p>{% endfor %}
+</section>
+{% empty %}{% empty_state %}{% endfor %}

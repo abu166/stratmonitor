@@ -27,9 +27,7 @@
     <div class="app-main">
         <header class="topbar">
             <button x-ref="trigger" class="icon-button md:hidden mr-auto" type="button" @click="open" :aria-expanded="opened" aria-controls="sidebar" aria-label="{% translate 'Открыть меню' %}">☰</button>
-            <div class="notification-indicator" role="img" aria-label="{% translate 'Непрочитанные уведомления' %}: {{ notification_unread_count }}">
-                <span class="bell" aria-hidden="true"></span><span class="unread-count" aria-hidden="true">{{ notification_unread_count }}</span>
-            </div>
+            {% include "notifications/bell.html" %}
             <details class="user-menu">
                 <summary><span>{{ user.get_full_name }}</span><span aria-hidden="true">⌄</span></summary>
                 <div class="user-menu-popover">

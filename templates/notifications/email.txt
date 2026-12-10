@@ -1,0 +1,7 @@
+{% load i18n %}{% translate "СтратМонитор" %}
+{% blocktranslate %}Здравствуйте, {{ recipient }}!{% endblocktranslate %}
+
+{{ text }}
+{% if url %}
+{{ url }}
+{% endif %}

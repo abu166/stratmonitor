@@ -1,0 +1,23 @@
+{% load i18n ui %}
+{% for report, can_delete in evidence_groups %}
+<section class="surface">
+    <h2>{{ report.reporting_period }}</h2>
+    <ul class="people-list">
+    {% for document in report.evidence %}
+        <li class="task-entry">
+            <div class="min-w-0">
+                <a class="break-all font-semibold" href="{% url 'plan:reports:download' event.pk document.pk %}">{{ document.original_name }}</a>
+                <p class="muted">{% blocktranslate with version=document.version %}Версия {{ version }}{% endblocktranslate %} · {{ document.created_at|date:"d.m.Y H:i" }} · {{ document.uploaded_by }}</p>
+            </div>
+            {% if can_delete %}
+            <form method="post" action="{% url 'plan:reports:delete_attachment' event.pk document.pk %}">
+                {% csrf_token %}<button class="button compact">{% translate "Удалить" %}</button>
+            </form>
+            {% endif %}
+        </li>
+    {% endfor %}
+    </ul>
+</section>
+{% empty %}
+    {% translate "Подтверждающих документов пока нет." as label %}{% empty_state label %}
+{% endfor %}

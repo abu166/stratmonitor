@@ -1,0 +1,39 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{% translate "Календарь · СтратМонитор" %}{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <h1>{% translate "Календарь" %}</h1>
+    <a class="button primary" href="{% url 'personal:create' %}">{% translate "Добавить личное событие" %}</a>
+</div>
+<div class="surface page-heading">
+    <h2>{{ month|date:"F Y"|capfirst }}</h2>
+    <nav class="actions" aria-label="{% translate 'Переход между месяцами' %}">
+        {% if previous %}<a href="?month={{ previous }}" class="button compact">{% translate "Предыдущий месяц" %}</a>{% endif %}
+        {% if next_month %}<a href="?month={{ next_month }}" class="button compact">{% translate "Следующий месяц" %}</a>{% endif %}
+    </nav>
+    {{ month_form.month.errors }}
+</div>
+<div class="surface hidden p-0 md:block md:p-0">
+    <table class="calendar-table">
+        <thead><tr>{% for day in weekdays %}<th scope="col">{{ day }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for week in weeks %}
+        <tr>{% for cell in week %}
+            <td>{% if cell.day %}<span class="font-semibold">{{ cell.day }}</span>
+                {% include "calendar/entries.html" with entries=cell.entries %}{% endif %}
+            </td>
+        {% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+<div class="space-y-3 md:hidden">
+    {% for day, entries in agenda %}
+    <section class="surface">
+        <h3 class="font-semibold">{{ day|date:"d.m.Y" }}</h3>
+        {% include "calendar/entries.html" %}
+    </section>
+    {% empty %}{% translate "В этом месяце событий нет." as label %}{% empty_state label %}{% endfor %}
+</div>
+{% endblock %}

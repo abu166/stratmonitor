@@ -10,4 +10,8 @@
     <dt>{% translate "Департамент" %}</dt><dd>{{ user.department|default:"—" }}</dd>
     <dt>{% translate "Должность" %}</dt><dd>{{ user.position|default:"—" }}</dd>
 </dl>
+<form method="post" class="surface form-stack form-width">
+    {% csrf_token %}{% include "components/fields.html" %}
+    <div><button class="button primary">{% translate "Сохранить" %}</button></div>
+</form>
 {% endblock %}

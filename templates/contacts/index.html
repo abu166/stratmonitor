@@ -1,18 +1,56 @@
 {% extends "layouts/base.html" %}
-{% load i18n ui %}
-{% block title %}{% translate "Важные номера · СтратМонитор" %}{% endblock %}
+{% load i18n ui contact_links %}
+{% block title %}{% translate "Контакты · СтратМонитор" %}{% endblock %}
 {% block content %}
-<div class="page-heading"><h1>{% translate "Важные номера" %}</h1>
-{% if can_manage_contacts %}<a href="{% url 'adminpanel:contacts' %}" class="button">{% translate "Управление номерами" %}</a>{% endif %}</div>
-{% if contacts %}
+<div class="page-heading">
+    <h1>{% translate "Контакты" %}</h1>
+    {% if can_manage_contacts and tab == 'important' %}
+    <a href="{% url 'adminpanel:contacts' %}" class="button">{% translate "Управление номерами" %}</a>
+    {% endif %}
+</div>
+<nav class="tabs" aria-label="{% translate 'Справочник контактов' %}">
+    {% for key, label in tabs.items %}
+    <a href="?tab={{ key }}{% if form.q.value %}&amp;q={{ form.q.value|urlencode }}{% endif %}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</nav>
+<form method="get" class="surface actions">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    {% include "components/fields.html" %}
+    <button class="button self-end">{% translate "Найти" %}</button>
+</form>
+{% if page %}
 <div class="card-grid">
-    {% for contact in contacts %}
-    <article class="surface">
-        <h2>{{ contact.title }}</h2>
-        <p class="mt-2"><a href="tel:{{ contact.phone }}">{{ contact.phone }}</a></p>
-        {% if contact.note %}<p>{{ contact.note }}</p>{% endif %}
+    {% for row in page %}
+    <article class="surface space-y-2">
+        {% if tab == 'staff' %}
+            <h2>{{ row.get_full_name }}</h2>
+            {% if row.position or row.department %}<p class="muted">{{ row.position }}{% if row.position and row.department %} · {% endif %}{{ row.department|default_if_none:"" }}</p>{% endif %}
+            <dl class="key-values">
+                {% translate "Мобильный телефон" as mobile_label %}
+                {% include "contacts/phone.html" with phone=row.phone_mobile label=mobile_label %}
+                {% translate "Внутренний номер" as internal_label %}
+                {% include "contacts/phone.html" with phone=row.phone_internal label=internal_label %}
+                <dt>{% translate "Почта" %}</dt><dd><a href="mailto:{{ row.email }}">{{ row.email }}</a></dd>
+            </dl>
+        {% elif tab == 'departments' %}
+            <h2>{{ row.name }}</h2>
+            <dl class="key-values">
+                {% with head=row|active_head %}
+                {% if head %}<dt>{% translate "Руководитель" %}</dt><dd>{{ head }}</dd>{% endif %}
+                {% endwith %}
+                {% if row.room %}<dt>{% translate "Кабинет" %}</dt><dd>{{ row.room }}</dd>{% endif %}
+                {% translate "Городской телефон" as landline_label %}
+                {% include "contacts/phone.html" with phone=row.landline label=landline_label %}
+                {% if row.email %}<dt>{% translate "Почта" %}</dt><dd><a href="mailto:{{ row.email }}">{{ row.email }}</a></dd>{% endif %}
+            </dl>
+        {% else %}
+            <h2>{{ row.title }}</h2>
+            <a href="tel:{{ row.phone|dial_number }}">{{ row.phone }}</a>
+            {% if row.note %}<p>{{ row.note|linebreaksbr }}</p>{% endif %}
+        {% endif %}
     </article>
     {% endfor %}
 </div>
+{% include "components/pagination.html" %}
 {% else %}{% empty_state %}{% endif %}
 {% endblock %}

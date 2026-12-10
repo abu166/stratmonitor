@@ -1,0 +1,22 @@
+{% load i18n %}
+{% url 'plan:chat:updates' event.pk as chat_url %}
+{{ chat_url|json_script:"chat-poll-url" }}
+<section class="surface space-y-4">
+    <h2>{% translate "Чат мероприятия" %}</h2>
+    <ol id="event-chat" class="divide-y divide-slate-200" aria-live="polite">
+        {% for entry in chat_messages %}
+        <li class="py-3" data-message-id="{{ entry.pk }}">
+            <p class="muted">{% if entry.user %}{{ entry.user }}{% else %}{% translate "Система" %}{% endif %} · {{ entry.created_at|date:"d.m.Y H:i" }}</p>
+            <p class="wrap-anywhere">{{ entry.body|linebreaksbr }}</p>
+        </li>
+        {% endfor %}
+    </ol>
+    {% if not chat_messages %}<p id="event-chat-empty" class="muted">{% translate "Сообщений пока нет." %}</p>{% endif %}
+    <div id="chat-end"></div>
+    {% if chat_form %}
+    <form method="post" action="{% url 'plan:chat:post' event.pk %}" class="form-stack form-width">
+        {% csrf_token %}{% include "components/fields.html" with form=chat_form %}
+        <div><button class="button primary">{% translate "Отправить" %}</button></div>
+    </form>
+    {% endif %}
+</section>

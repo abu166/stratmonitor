@@ -1,0 +1,59 @@
+{% load i18n ui %}
+{% if periods %}
+<form class="surface actions" method="get">
+    <div class="field">
+        <label for="report-period">{% translate "Отчётный период" %}</label>
+        <select id="report-period" name="period">
+            {% if not period %}<option value="">{% translate "Выберите период" %}</option>{% endif %}
+            {% for option in periods %}
+            <option value="{{ option.pk }}" {% if option.pk == period.pk %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <button class="button self-end">{% translate "Показать" %}</button>
+</form>
+{% endif %}
+{% if period %}
+<section class="surface space-y-4">
+    <div class="actions">
+        {% if report.pk %}{% report_state_badge report.state %}{% else %}{% report_state_badge None %}{% endif %}{% status_badge report.execution_status %}
+        {% deadline_badge deadline %}
+        {% if period.closed_at %}<span class="badge bg-slate-100 text-slate-700">{% translate "Период закрыт" %}</span>{% endif %}
+    </div>
+    <dl class="key-values">
+        {% if not event.is_binary and progress is not None %}
+        <dt>{% translate "Прогресс" %}</dt><dd>{{ progress }} %</dd>
+        {% endif %}
+        {% if report.submitted_at %}
+        <dt>{% translate "Отправлен" %}</dt><dd>{{ report.submitted_at|date:"d.m.Y H:i" }} · {{ report.submitted_by }}{% if report.submitted_late %} · {% translate "С опозданием" %}{% endif %}</dd>
+        {% endif %}
+        {% if report.return_comment %}
+        <dt>{% translate "Комментарий для доработки" %}</dt><dd>{{ report.return_comment|linebreaksbr }}</dd>
+        {% endif %}
+        {% if report.status_comment %}
+        <dt>{% translate "Комментарий к статусу" %}</dt><dd>{{ report.status_comment|linebreaksbr }}</dd>
+        {% endif %}
+    </dl>
+    {% if editable %}
+    <form method="post" enctype="multipart/form-data" action="{% url 'plan:reports:draft' event.pk period.pk %}" class="form-stack form-width">
+        {% csrf_token %}{% include "components/fields.html" with form=draft_form %}
+        <div class="actions">
+            <button class="button">{% translate "Сохранить черновик" %}</button>
+            {% if submittable %}<button class="button primary" formaction="{% url 'plan:reports:submit' event.pk period.pk %}">{% translate "Отправить на проверку" %}</button>
+            {% else %}<p class="muted">{% blocktranslate with date=period.submission_opens_on|date:"d.m.Y" %}Приём отчётов начнётся {{ date }}.{% endblocktranslate %}</p>{% endif %}
+        </div>
+    </form>
+    {% elif report.pk %}
+    <dl class="key-values">
+        <dt>{% translate "Фактическое значение" %}</dt>
+        <dd>{% if event.is_binary %}
+            {% if report.actual_binary is None %}—{% elif report.actual_binary %}{% translate "Да" %}{% else %}{% translate "Нет" %}{% endif %}
+        {% else %}{{ report.actual_value|default_if_none:"—" }}{% if report.actual_value is not None %} {{ event.unit|default_if_none:"" }}{% endif %}{% endif %}</dd>
+        <dt>{% translate "Комментарий исполнителя" %}</dt><dd>{{ report.executor_comment|default:"—"|linebreaksbr }}</dd>
+    </dl>
+    {% endif %}
+</section>
+{% if review_panel %}{% include "reports/review_panel.html" %}{% endif %}
+{% else %}
+    {% translate "Для этой даты отчётный период не задан." as label %}{% empty_state label %}
+{% endif %}

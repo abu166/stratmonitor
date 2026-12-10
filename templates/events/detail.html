@@ -42,13 +42,18 @@
 </div>
 <nav class="tabs" aria-label="{% translate 'Карточка мероприятия' %}">
     {% for key, label in tabs.items %}
-    <a href="?tab={{ key }}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
+    <a href="?tab={{ key }}{% if period %}&amp;period={{ period.pk }}{% endif %}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
 </nav>
-{% if journal is not None %}
+{% if tab == 'report' %}
+    {% include "reports/card.html" %}
+{% elif tab == 'history' %}
+    {% include "reports/history.html" %}
+{% elif tab == 'documents' %}
+    {% include "reports/documents.html" %}
+{% elif tab == 'chat' %}
+    {% include "chat/event.html" %}
+{% elif journal is not None %}
     {% include "components/audit_entries.html" with page=journal %}
-{% else %}
-    {% translate "Раздел пока недоступен." as label %}
-    {% empty_state label %}
 {% endif %}
 {% endblock %}
