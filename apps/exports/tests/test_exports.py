@@ -34,6 +34,16 @@ class SafeFormatTests(SimpleTestCase):
         SafeCell.set(sheet["B1"], "#REF!")
         self.assertEqual(sheet["B1"].data_type, "s")
 
+    def test_numbers_with_more_than_15_significant_digits_export_exactly_as_text(self):
+        book = Workbook()
+        buffer = BytesIO()
+        for coordinate, value in (("A1", Decimal("1234567890123456.78")), ("B1", 9876543210123456)):
+            SafeCell.set(book.active[coordinate], value)
+        book.save(buffer)
+        sheet = load_workbook(buffer).active
+        self.assertEqual((sheet["A1"].value, sheet["A1"].data_type), ("1234567890123456.78", "s"))
+        self.assertEqual((sheet["B1"].value, sheet["B1"].data_type), ("9876543210123456", "s"))
+
     def test_zip_components_cannot_add_paths_and_respect_utf8_limit(self):
         for raw in ("..", "/secret", "a\\b/c", "C:\\private", "／../Файл.pdf", " . ", "т" * 180):
             clean = zip_component(raw)
@@ -51,11 +61,12 @@ class ExportTests(TestCase):
         cls.staff = make_user()
         cls.period1 = make_period()
         cls.period2 = make_period(half=Half.SECOND)
-        cls.event = make_event(title="=1+2", code="+1.1")
+        cls.event = make_event(title="=1+2", code="+1.1", target_type=TargetType.AMOUNT,
+                               target_value=Decimal("2500000.00"), unit="тг")
         cls.department = make_department()
         make_assignee(cls.event, cls.department)
         cls.report = make_report(cls.event, cls.period1, execution_status=ExecutionStatus.DONE,
-                                 actual_binary=True, status_comment="@Комментарий ДСК")
+                                 actual_value=Decimal("1812500.00"), status_comment="@Комментарий ДСК")
         make_report(cls.event, cls.period2, execution_status=ExecutionStatus.PARTIAL)
         outside = make_period(year=2025)
         make_report(cls.event, outside)
@@ -92,13 +103,6 @@ class ExportTests(TestCase):
         return BytesIO(b"".join(response.streaming_content))
 
     def test_excel_includes_overlapping_periods_and_escapes_text(self):
-        self.event.target_type = TargetType.AMOUNT
-        self.event.target_value = Decimal("2500000.00")
-        self.event.unit = "тг"
-        self.event.save()
-        self.report.actual_value = Decimal("1812500.00")
-        self.report.actual_binary = None
-        self.report.save()
         export = self.request_export(department=self.department.pk, direction=self.event.direction_id)
         self.assertEqual(export.status, JobStatus.DONE, export.error)
         self.assertEqual(Job.objects.get().status, JobStatus.DONE)
@@ -195,3 +199,26 @@ class ExportTests(TestCase):
         export = self.request_export(direction=make_event().direction_id)
         self.assertEqual(export.source_scope, {"events": [], "attachments": []})
         self.download(export)
+
+    def test_historical_submission_deadline_survives_extension_in_card_excel_and_word(self):
+        from datetime import UTC, date, datetime
+
+        from apps.analytics.metrics import Timeliness
+        from apps.reports.workflow import ReportWorkflow
+
+        workflow = ReportWorkflow(self.dsk, now=lambda: datetime(2026, 10, 2, 6, tzinfo=UTC), mail=False)
+        report = workflow.submit(self.report)
+        self.assertEqual(report.submitted_deadline, date(2026, 9, 30))
+        workflow.change_deadline(report, date(2026, 10, 5))
+        report.refresh_from_db()
+        self.assertEqual(Timeliness.delay(report), 2)
+        self.client.force_login(self.dsk)
+        self.assertContains(self.client.get(reverse("plan:detail", args=[self.event.pk],
+                                                   query={"period": self.period1.pk})), "С опозданием")
+        export = self.request_export()
+        sheet = load_workbook(self.download(export))["Мероприятия"]
+        self.assertEqual((sheet["H2"].value, sheet["J2"].value), ("30.09.2026", "Нет"))
+        word = self.request_export("docx")
+        document = Document(self.download(word))
+        self.assertTrue(any("Нет · 2 дн." == cell.text for table in document.tables
+                            for row in table.rows for cell in row.cells))

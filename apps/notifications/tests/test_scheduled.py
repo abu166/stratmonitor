@@ -106,3 +106,21 @@ class ScheduledNotificationsTests(TestCase):
         response = self.client.get(url)
         self.assertNotContains(response, other.title)
         self.assertEqual(response.context["notification_unread_count"], 0)
+
+    def test_mandatory_mail_intent_survives_queue_failure_and_recovers_once(self):
+        on = self.due - timedelta(days=1)
+        with patch("apps.notifications.services.enqueue", side_effect=RuntimeError("queue unavailable")):
+            with self.assertLogs("apps.notifications.services", level="ERROR"):
+                self.run_command("deadline_reminders", on)
+        log = NotificationLog.objects.get(user=self.staff, event_report=self.report, kind="d-1")
+        self.assertEqual(log.sent_on, on)
+        notice = self.staff.notifications.get(kind="DeadlineReminder")
+        self.assertIsNone(notice.mail_job_id)
+        self.assertIs(notice.mail_mandatory, True)
+
+        self.run_command("deadline_reminders", on)
+        self.run_command("deadline_reminders", on)
+        notice.refresh_from_db()
+        self.assertIsNotNone(notice.mail_job_id)
+        self.assertEqual([message.to for message in mail.outbox].count([self.staff.email]), 1)
+        self.assertEqual(self.staff.notifications.filter(kind="DeadlineReminder").count(), 1)

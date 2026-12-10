@@ -129,3 +129,17 @@ class ReportWorkflowTests(TestCase):
         self.report.refresh_from_db()
         self.assertEqual(self.report.state, ReportState.DRAFT)
         self.assertIsNone(self.report.submitted_at)
+
+    def test_status_audit_keeps_same_comment_and_empty_or_changed_reason(self):
+        report = self.workflow.submit(self.report)
+        report = self.reviewer.assign_status(report, ExecutionStatus.PARTIAL, comment="Учтено")
+        self.reviewer.assign_status(report, ExecutionStatus.DONE, comment="Учтено", reason="Уточнено")
+        rows = list(AuditLog.objects.filter(action=AuditAction.STATUS_ASSIGNED, subject_id=str(report.pk)).order_by("pk"))
+        self.assertEqual(
+            [{key: row.changes[key] for key in ("from_status", "to_status", "comment", "reason")} for row in rows],
+            [
+                {"from_status": None, "to_status": ExecutionStatus.PARTIAL, "comment": "Учтено", "reason": ""},
+                {"from_status": ExecutionStatus.PARTIAL, "to_status": ExecutionStatus.DONE,
+                 "comment": "Учтено", "reason": "Уточнено"},
+            ],
+        )

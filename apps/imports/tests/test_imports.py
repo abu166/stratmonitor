@@ -13,7 +13,7 @@ from docx import Document
 from openpyxl import Workbook
 
 from apps.audit.models import AuditLog
-from apps.core.enums import ExecutionStatus, ImportAction, ImportStatus, ReportState, Role
+from apps.core.enums import ExecutionStatus, ImportAction, ImportStatus, ReportState, Role, TargetType
 from apps.core.tests.factories import (
     make_assignee, make_department, make_direction, make_event, make_import_batch, make_period, make_report, make_user,
 )
@@ -191,7 +191,7 @@ class ImportTests(TestCase):
             self.assertFalse(report.status_history.exists())
 
     def test_commit_revalidates_report_state_after_preview(self):
-        event = make_event(direction=self.direction, code=self.row[0])
+        event = make_event(direction=self.direction, code=self.row[0], target_type=TargetType.PERCENT)
         report = make_report(event, self.period, actual_value=2, executor_comment="До импорта")
         batch, url = self.upload()
         preview = self.preview(batch, url)

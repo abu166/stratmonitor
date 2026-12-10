@@ -119,7 +119,7 @@ class ReportViewsTests(TestCase):
         self.period.save(update_fields=["closed_at"])
         self.client.force_login(self.responsible)
         response = self.client.post(self.route("submit"), {"actual_binary": "yes", "attachments": [pdf()]}, follow=True)
-        self.assertContains(response, "Отчётный период закрыт.")
+        self.assertContains(response, "Отчётный период закрыт.", status_code=403)
         self.assertFalse(EventReport.objects.exists())
         self.assertFalse(list(self.root.rglob("*.pdf")))
 
@@ -128,7 +128,7 @@ class ReportViewsTests(TestCase):
         self.period.save(update_fields=["submission_opens_on"])
         self.client.force_login(self.responsible)
         response = self.client.post(self.route("submit"), {"actual_binary": "yes", "attachments": [pdf()]}, follow=True)
-        self.assertContains(response, "Приём отчётов за этот период ещё не начался.")
+        self.assertContains(response, "Приём отчётов за этот период ещё не начался.", status_code=403)
         self.assertFalse(Attachment.objects.exists())
         self.assertFalse(list(self.root.rglob("*.pdf")))
 
@@ -190,3 +190,11 @@ class ReportViewsTests(TestCase):
             response = self.client.get(reverse("review"), params)
             self.assertEqual(list(response.context["page"]), [current])
             self.assertContains(response, "#review")
+
+    def test_submitted_report_forbids_draft_and_submit_with_russian_response(self):
+        self.client.force_login(self.responsible)
+        self.client.post(self.route("submit"), {"actual_binary": "yes"})
+        for route in ("draft", "submit"):
+            response = self.client.post(self.route(route), {"actual_binary": "no"})
+            self.assertContains(response, "Этот отчёт сейчас недоступен для редактирования.", status_code=403)
+        self.assertTrue(EventReport.objects.get().actual_binary)

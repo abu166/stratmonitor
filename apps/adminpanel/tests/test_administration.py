@@ -160,3 +160,38 @@ class AdministrationTests(TestCase):
         self.assertContains(self.client.get(reverse("review")), "Нет отчётов на проверке.")
         self.assertContains(self.client.get(reverse("exports")), "Запросить выгрузку")
         self.assertContains(self.client.get(reverse("imports")), "Файл Excel или Word")
+
+    def test_period_deadline_edit_validates_overrides_and_notifies_only_affected_editors(self):
+        from django.core.exceptions import ValidationError
+
+        from apps.core.tests.factories import make_period, make_report
+        from apps.notifications.models import Notification
+
+        period = make_period()
+        department = make_department()
+        head = make_user(role=Role.DEPT_HEAD, department=department)
+        staff = make_user(department=department)
+        missing, standard, overridden = (make_event() for _ in range(3))
+        for event in (missing, standard, overridden):
+            make_assignee(event, department, responsible_user=staff)
+        make_report(standard, period)
+        make_report(overridden, period, deadline_override=date(2026, 9, 12))
+
+        self.client.force_login(self.dsk)
+        edit = reverse("adminpanel:periods_edit", args=[period.pk])
+        data = {"year": period.year, "half": period.half, "submission_deadline": "2026-10-03"}
+        response = self.client.post(edit, data | {"submission_opens_on": "2026-09-13"})
+        self.assertContains(response, "Начало приёма позже индивидуального срока")
+        period.refresh_from_db()
+        self.assertEqual(period.submission_deadline, date(2026, 9, 30))
+        period.submission_opens_on = date(2026, 9, 13)
+        with self.assertRaises(ValidationError):
+            period.save(update_fields=["submission_opens_on"])
+        self.assertFalse(Notification.objects.exists())
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(edit, data | {"submission_opens_on": "2026-09-12"})
+        self.assertRedirects(response, reverse("adminpanel:periods"))
+        self.assertCountEqual(Notification.objects.filter(kind="DeadlineChanged").values_list("event_id", "user_id"),
+                              [(event.pk, user.pk) for event in (missing, standard) for user in (head, staff)])
+        self.assertFalse(missing.reports.exists())

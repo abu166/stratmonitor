@@ -138,3 +138,21 @@ class AuthenticationTests(TestCase):
         log = AuditLog.objects.get(action="password_set", user=self.user)
         self.assertEqual((log.subject_id, log.ip, log.user_agent), (str(self.user.pk), "192.0.2.33", "Проверка пароля"))
         self.assertEqual(log.changes, {})
+
+    def test_password_request_and_confirmation_are_throttled(self):
+        admin = make_user(role=Role.ADMIN)
+        self.client.force_login(admin)
+        request_url = reverse("adminpanel:password_link", args=[self.user.pk])
+        for _ in range(5):
+            self.assertEqual(self.client.post(request_url).status_code, 302)
+        self.assertContains(self.client.post(request_url), "Слишком много запросов", status_code=429)
+
+        client = Client()
+        token_url = reverse("accounts:set_password", args=[
+            urlsafe_base64_encode(force_bytes(self.user.pk)), default_token_generator.make_token(self.user),
+        ])
+        form_url = client.get(token_url).url
+        for _ in range(5):
+            self.assertEqual(client.post(form_url, {"new_password1": "слабый"}).status_code, 200)
+        self.assertContains(client.post(form_url), "Слишком много запросов", status_code=429)
+        self.assertEqual(client.get(form_url).status_code, 200)

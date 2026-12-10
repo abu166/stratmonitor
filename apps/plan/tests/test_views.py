@@ -174,7 +174,7 @@ class EventViewsTests(TestCase):
             make_report(event, period, state=state)
         self.client.force_login(self.staff)
         response = self.client.get(reverse("plan:tasks"))
-        groups = [list(group) for _, group in response.context["groups"]]
+        groups = [[item.event for item in group] for _, group in response.context["groups"]]
         self.assertCountEqual(groups[0], [self.event, events[0], events[3]])
         self.assertEqual(groups[1:], [[events[1]], [events[2]]])
         self.assertContains(response, "Нужно заполнить")

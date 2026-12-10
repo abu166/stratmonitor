@@ -128,3 +128,23 @@ class DashboardTests(TestCase):
         result = DashboardQuery(self.staff, {}, today=self.today).run()
         self.assertEqual(result["summary"].assigned, 3)
         self.assertEqual(result["summary"].reviewing, 0)
+
+    def test_department_ranking_uses_unrounded_execution_ratio(self):
+        from apps.analytics.queries import EventResult, department_summaries, with_assignments
+        from apps.plan.models import Event
+
+        lower, higher = make_department(short_name="Первый"), make_department(short_name="Второй")
+        reports = {}
+        for department, count, done, partial, day in ((lower, 23, 8, 1, 26), (higher, 27, 10, 0, 28)):
+            statuses = [ExecutionStatus.DONE] * done + [ExecutionStatus.PARTIAL] * partial
+            statuses.extend([ExecutionStatus.NOT_DONE] * (count - len(statuses)))
+            for status in statuses:
+                event = make_event(direction=self.direction, created_by=self.dsk)
+                make_assignee(event, department)
+                reports[event.pk] = make_report(event, self.period, state=ReportState.ACCEPTED, execution_status=status,
+                                                submitted_at=datetime(2026, 9, day, 6, tzinfo=UTC))
+        events = with_assignments(Event.objects.filter(pk__in=reports))
+        rating = department_summaries([EventResult(event, reports[event.pk]) for event in events], self.today)
+        self.assertEqual([summary.execution.index for _, summary in rating], [37, 37])
+        self.assertEqual([summary.timing.on_time for _, summary in rating], [0, 100])
+        self.assertEqual([department for department, _ in rating], [higher, lower])
