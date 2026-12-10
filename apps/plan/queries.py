@@ -1,11 +1,11 @@
 from datetime import timedelta
 
-from django.db import connections
 from django.db.models import DateField, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from apps.audit.models import AuditLog
+from apps.core.search import FoldedText
 from apps.reports.models import EventReport
 from apps.reports.obligations import outstanding_filter
 
@@ -71,12 +71,7 @@ def event_audit(event):
 
 
 def search_events(events, query):
-    if connections[events.db].vendor != "sqlite":
-        return events.filter(Q(title__icontains=query) | Q(code__icontains=query))
-    # SQLite's built-in case-insensitive LIKE only folds ASCII letters.
     query = query.casefold()
-    matches = [
-        pk for pk, title, code in events.values_list("pk", "title", "code").iterator()
-        if query in title.casefold() or query in code.casefold()
-    ]
-    return events.filter(pk__in=matches)
+    return events.alias(folded_title=FoldedText("title"), folded_code=FoldedText("code")).filter(
+        Q(folded_title__contains=query) | Q(folded_code__contains=query),
+    )
