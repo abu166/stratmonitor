@@ -18,8 +18,10 @@ urlpatterns = [
     path("contacts/", contacts_views.index, name="contacts"),
     path("review/", reports_views.review, name="review"),
     path("exports/", export_views.index, name="exports"),
+    path("exports/<int:pk>/regenerate/", export_views.regenerate, name="export_regenerate"),
     path("exports/<int:pk>/download/", export_views.download, name="export_download"),
     path("imports/", import_views.index, name="imports"),
     path("imports/<int:pk>/mapping/", import_views.mapping, name="import_mapping"),
+    path("imports/<int:pk>/generate-preview/", import_views.generate_preview, name="import_generate_preview"),
     path("imports/<int:pk>/preview/", import_views.preview, name="import_preview"),
 ]
