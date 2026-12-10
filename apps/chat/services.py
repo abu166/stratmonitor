@@ -42,3 +42,12 @@ def notify_participants(event, author):
 
 def message_queryset(event):
     return event.messages.select_related("user").order_by("pk")
+
+
+def message_page(event, *, before=None, size=50):
+    messages = message_queryset(event)
+    if before is not None:
+        messages = messages.filter(pk__lt=before)
+    rows = list(messages.order_by("-pk")[:size + 1])
+    older = rows[size - 1].pk if len(rows) > size else None
+    return list(reversed(rows[:size])), older

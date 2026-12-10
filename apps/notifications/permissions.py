@@ -1,18 +1,32 @@
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q, prefetch_related_objects
 
 from apps.plan.models import Event
 
 from .models import PERSONAL_EVENT_REMINDER, WEEKLY_DIGEST, DigestEntry
 
 
-def visible_notifications(user):
+def visible_notifications(user, *, include_digest_entries=True):
     events = Event.objects.visible_to(user)
     entries = DigestEntry.objects.filter(event__in=events)
-    return user.notifications.filter(
+    notifications = user.notifications.filter(
         Q(event__isnull=True) | Q(event__in=events),
         Q(personal_event__user=user) | (Q(personal_event__isnull=True) & ~Q(kind=PERSONAL_EVENT_REMINDER)),
         ~Q(kind=WEEKLY_DIGEST) | Exists(entries.filter(notification_id=OuterRef("pk"))),
-    ).prefetch_related(Prefetch("digest_entries", queryset=entries, to_attr="visible_digest_entries"))
+    )
+    return notifications.prefetch_related(digest_entries(user)) if include_digest_entries else notifications
+
+
+def digest_entries(user):
+    entries = DigestEntry.objects.filter(event__in=Event.objects.visible_to(user))
+    return Prefetch("digest_entries", queryset=entries, to_attr="visible_digest_entries")
+
+
+def latest_notifications(user, notifications):
+    latest = list(notifications[:10])
+    digests = [item for item in latest if item.kind == WEEKLY_DIGEST]
+    if digests:
+        prefetch_related_objects(digests, digest_entries(user))
+    return latest
 
 
 def can_mark_read(user, notification):

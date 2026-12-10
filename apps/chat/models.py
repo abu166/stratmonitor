@@ -11,3 +11,4 @@ class EventMessage(TimestampedModel):
     class Meta:
         db_table = "event_messages"
         ordering = ("created_at", "pk")
+        indexes = [models.Index(fields=["event", "-id"], name="chat_event_recent")]

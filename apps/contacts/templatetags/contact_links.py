@@ -1,6 +1,7 @@
 from django import template
 
-from apps.contacts.queries import active_head, phone_digits
+from apps.contacts.queries import active_head
+from apps.contacts.search import phone_digits
 
 register = template.Library()
 register.filter("active_head", active_head)

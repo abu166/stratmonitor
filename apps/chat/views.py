@@ -45,4 +45,7 @@ def save_message(request, event):
 
         return render_card(request, event, tab="chat", forms={"chat": form})
     post_message(event, request.user, form.cleaned_data["body"])
-    return redirect(reverse("plan:detail", kwargs={"pk": event.pk}, query={"tab": "chat"}, fragment="chat-end"))
+    query = {"tab": "chat"}
+    if period := request.GET.get("period"):
+        query["period"] = period
+    return redirect(reverse("plan:detail", kwargs={"pk": event.pk}, query=query, fragment="chat-end"))
