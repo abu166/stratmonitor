@@ -19,6 +19,7 @@ from django.utils.translation import gettext as _
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize
 from apps.core.enums import AuditAction
+from apps.core.private_files import open_private, private_directory
 from apps.core.system_settings import current_settings
 
 from .compound import CompoundFile
@@ -177,10 +178,10 @@ class AttachmentStorage:
         previous = report.attachments.filter(original_name=upload.name).order_by("-version").first()
         relative = Path("attachments") / str(report.pk) / f"{uuid4()}.{upload.extension}"
         path = settings.STORAGE_PRIVATE_ROOT / relative
-        path.parent.mkdir(parents=True, exist_ok=True)
+        private_directory(path.parent)
         digest = sha256()
         size = 0
-        with path.open("xb") as output:
+        with open_private(path) as output:
             paths.append(path)
             for chunk in upload.file.chunks():
                 size += len(chunk)

@@ -6,6 +6,7 @@ from apps.core.decimals import DECIMAL_PLACES, PORTABLE_DECIMAL_DIGITS
 from apps.core.enums import ExecutionStatus
 from apps.core.forms import ActionForm, DateInput, LocalizedDecimalField
 from apps.core.system_settings import current_settings
+from apps.core.uploads import upload_limits_hint
 from apps.plan.models import Direction
 
 from .files import AttachmentStorage
@@ -48,6 +49,7 @@ class ReportDraftForm(forms.Form):
         if field == "actual_binary" and actual is not None:
             actual = "yes" if actual else "no"
         super().__init__(*args, initial={field: actual, "executor_comment": report.executor_comment}, **kwargs)
+        self.fields["attachments"].help_text = upload_limits_hint()
         del self.fields["actual_value" if report.event.is_binary else "actual_binary"]
         if not report.event.is_binary and report.event.unit:
             self.fields["actual_value"].help_text = _("Единица измерения: %(unit)s.") % {"unit": report.event.unit}
