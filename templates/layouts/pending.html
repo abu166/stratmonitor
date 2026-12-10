@@ -1,0 +1,8 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{{ heading }} · {% translate "СтратМонитор" %}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+{% translate "Раздел пока недоступен." as text %}
+{% empty_state text %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Главная · СтратМонитор" %}{% endblock %}
+{% block content %}
+<h1>{% translate "Главная" %}</h1>
+<section class="surface">
+    <h2>{% translate "Стратегический план университета" %}</h2>
+    <a class="button primary mt-4" href="{% url 'plan:index' %}">{% translate "Перейти к мероприятиям" %}</a>
+</section>
+{% endblock %}

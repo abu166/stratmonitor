@@ -1,0 +1,35 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{% translate "Мероприятия · СтратМонитор" %}{% endblock %}
+{% block content %}
+{% if can_manage %}{% include "events/management_nav.html" %}{% endif %}
+<div class="page-heading">
+    <h1>{% translate "Мероприятия" %}</h1>
+    {% if can_manage %}<a class="button primary" href="{% url 'plan:create' %}">{% translate "Добавить мероприятие" %}</a>{% endif %}
+</div>
+{% filter_bar form %}
+{% if page.object_list %}
+<div class="surface table-wrap">
+<table>
+    <thead><tr>
+        <th scope="col">{% translate "Код и мероприятие" %}</th><th scope="col">{% translate "Направление" %}</th>
+        <th scope="col">{% translate "Срок мероприятия" %}</th><th scope="col">{% translate "Статус исполнения" %}</th>
+    </tr></thead>
+    <tbody>
+    {% for event in page %}
+        <tr>
+            <td><span class="muted block">{{ event.code }}</span><a class="font-semibold" href="{% url 'plan:detail' event.pk %}">{{ event.title }}</a></td>
+            <td>{% direction_badge event.direction %}</td>
+            <td class="whitespace-nowrap">{{ event.deadline|date:"d.m.Y" }}</td>
+            <td>{% status_badge event.current_status %}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% include "components/pagination.html" %}
+{% else %}
+{% translate "Подходящих мероприятий нет." as label %}
+{% empty_state label %}
+{% endif %}
+{% endblock %}

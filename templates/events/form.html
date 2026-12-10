@@ -1,0 +1,33 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Мероприятие · СтратМонитор" %}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% if event %}{% url 'plan:detail' event.pk %}{% else %}{% url 'plan:index' %}{% endif %}">← {% translate "Назад" %}</a>
+<h1>{% if event %}{% translate "Изменить мероприятие" %}{% else %}{% translate "Новое мероприятие" %}{% endif %}</h1>
+<form method="post" class="form-stack">
+    {% csrf_token %}
+    <section class="surface form-stack">
+        <h2>{% translate "Основные сведения" %}</h2>
+        {% include "components/fields.html" %}
+    </section>
+    <section class="surface form-stack" data-assignment-formset>
+        <h2>{% translate "Исполнители" %}</h2>
+        <p class="muted">{% translate "В каждом назначении выберите департамент или должностное лицо. Отметьте одного ведущего исполнителя." %}</p>
+        {{ assignments.management_form }}
+        {{ assignments.non_form_errors }}
+        <div class="form-stack" data-assignment-rows>
+            {% for assignment in assignments %}
+            <fieldset class="assignment-row">{% include "components/fields.html" with form=assignment %}</fieldset>
+            {% endfor %}
+        </div>
+        <template data-assignment-template>
+            <fieldset class="assignment-row">{% include "components/fields.html" with form=assignments.empty_form %}</fieldset>
+        </template>
+        <div><button class="button" type="button" data-add-assignment>{% translate "Добавить исполнителя" %}</button></div>
+    </section>
+    <div class="actions">
+        <button class="button primary" type="submit">{% translate "Сохранить мероприятие" %}</button>
+        <a class="button" href="{% if event %}{% url 'plan:detail' event.pk %}{% else %}{% url 'plan:index' %}{% endif %}">{% translate "Отмена" %}</a>
+    </div>
+</form>
+{% endblock %}

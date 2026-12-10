@@ -1,0 +1,54 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{{ event.code }} · {% translate "СтратМонитор" %}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'plan:index' %}">← {% translate "Мероприятия" %}</a>
+<div class="surface event-header">
+    <div class="page-heading">
+        <div><div class="actions"><span class="muted">{{ event.code }}</span>{% direction_badge event.direction %}</div>
+        <h1>{{ event.title }}</h1></div>
+        {% if can_manage %}<div class="actions">
+            <a class="button" href="{% url 'plan:edit' event.pk %}">{% translate "Изменить" %}</a>
+            <a class="button" href="{% url 'plan:delete' event.pk %}">{% translate "Удалить" %}</a>
+        </div>{% endif %}
+    </div>
+    {% if event.description %}<p>{{ event.description|linebreaksbr }}</p>{% endif %}
+    <dl class="key-values mt-4">
+        <dt>{% translate "Цель" %}</dt>
+        <dd>{% if event.is_binary %}{{ event.get_target_type_display }}{% else %}{{ event.target_value|default_if_none:"—" }} {{ event.unit|default_if_none:"" }}{% endif %}</dd>
+        <dt>{% translate "Целевой год" %}</dt><dd>{{ event.target_year|stringformat:"d" }}</dd>
+        <dt>{% translate "Срок мероприятия" %}</dt><dd>{% deadline_badge event.deadline %}</dd>
+    </dl>
+</div>
+<div class="event-people">
+    <section class="surface">
+        <h2>{% translate "Исполнители" %}</h2>
+        <ul class="people-list">
+        {% for assignment, can_assign in assignments %}
+            <li><strong>{{ assignment.assignable }}</strong>{% if assignment.is_lead %} <span class="badge bg-sky-100 text-sky-800">{% translate "Ведущий" %}</span>{% endif %}
+                {% if assignment.responsible_user %}<p class="muted">{% translate "Ответственный сотрудник" %} · {{ assignment.responsible_user }}</p>{% endif %}
+                {% if can_assign %}<a href="{% url 'plan:responsible' event.pk assignment.pk %}">{% translate "Назначить ответственного" %}</a>{% endif %}
+            </li>
+        {% empty %}<li class="muted">{% translate "Исполнители не назначены." %}</li>{% endfor %}
+        </ul>
+    </section>
+    <section class="surface">
+        <h2>{% translate "Наблюдатели" %}</h2>
+        <ul class="people-list">
+        {% for observer in observers %}<li>{{ observer.user }}</li>
+        {% empty %}<li class="muted">{% translate "Наблюдатели не назначены." %}</li>{% endfor %}
+        </ul>
+    </section>
+</div>
+<nav class="tabs" aria-label="{% translate 'Карточка мероприятия' %}">
+    {% for key, label in tabs.items %}
+    <a href="?tab={{ key }}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</nav>
+{% if journal is not None %}
+    {% include "components/audit_entries.html" with page=journal %}
+{% else %}
+    {% translate "Раздел пока недоступен." as label %}
+    {% empty_state label %}
+{% endif %}
+{% endblock %}

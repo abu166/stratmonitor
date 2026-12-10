@@ -1,0 +1,15 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Вход · СтратМонитор" %}{% endblock %}
+{% block content %}
+<section class="auth-card">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">СМ</span>{% translate "СтратМонитор" %}</div>
+    <h1>{% translate "Вход в систему" %}</h1>
+    <form method="post" class="form-stack">
+        {% csrf_token %}
+        {% include "components/fields.html" %}
+        {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+        <button class="button primary" type="submit">{% translate "Войти" %}</button>
+    </form>
+</section>
+{% endblock %}

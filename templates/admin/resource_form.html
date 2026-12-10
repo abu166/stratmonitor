@@ -1,0 +1,22 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{{ resource.singular }} · {% translate "СтратМонитор" %}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url resource.list_url %}">← {{ resource.title }}</a>
+<h1>{% if object %}{{ object }}{% else %}{{ resource.singular }}{% endif %}</h1>
+<form class="surface form-stack form-width" method="post">
+    {% csrf_token %}
+    {% if deleting %}<p>{% translate "Удалить эту запись?" %}</p>{% endif %}
+    {% include "components/fields.html" %}
+    <div class="actions">
+        {% if deleting %}<button class="button danger" type="submit">{% translate "Удалить" %}</button>
+        {% else %}<button class="button primary" type="submit">{% translate "Сохранить" %}</button>{% endif %}
+        <a class="button" href="{% url resource.list_url %}">{% translate "Отмена" %}</a>
+    </div>
+</form>
+{% if object and object.is_active and resource.slug == "users" and not deleting %}
+<form class="mt-4" method="post" action="{% url 'adminpanel:password_link' object.pk %}">
+    {% csrf_token %}<button class="button" type="submit">{% translate "Отправить ссылку «Установить пароль»" %}</button>
+</form>
+{% endif %}
+{% endblock %}

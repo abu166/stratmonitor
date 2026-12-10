@@ -4,7 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "npm run build:css && npm run build:js",
+    "build:css": "tailwindcss -i frontend/app.css -o static/dist/app.css --minify",
+    "build:js": "esbuild frontend/app.js frontend/charts/dashboard.js frontend/modules/*.js --bundle --minify --outbase=frontend --outdir=static/dist --format=esm"
   },
   "keywords": [],
   "author": "",

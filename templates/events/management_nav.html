@@ -1,0 +1,6 @@
+{% load i18n %}
+<nav class="tabs" aria-label="{% translate 'Управление стратегическим планом' %}">
+    <a href="{% url 'plan:index' %}">{% translate "Мероприятия" %}</a>
+    <a href="{% url 'plan:plans' %}">{% translate "Стратегические планы" %}</a>
+    <a href="{% url 'plan:directions' %}">{% translate "Направления" %}</a>
+</nav>

@@ -1,0 +1,9 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{% translate "Журнал аудита · СтратМонитор" %}{% endblock %}
+{% block content %}
+{% include "admin/nav.html" %}
+<h1>{% translate "Журнал аудита" %}</h1>
+{% filter_bar form %}
+{% include "components/audit_entries.html" %}
+{% endblock %}

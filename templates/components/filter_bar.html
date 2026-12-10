@@ -1,0 +1,10 @@
+{% load i18n %}
+<form method="get" class="surface filters">
+    <div class="filter-grid">
+        {% include "components/fields.html" with form=form %}
+    </div>
+    <div class="actions">
+        <button class="button primary" type="submit">{% translate "Применить" %}</button>
+        <a class="button" href="?">{% translate "Сбросить" %}</a>
+    </div>
+</form>

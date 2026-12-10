@@ -1,0 +1,18 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{% translate "Важные номера · СтратМонитор" %}{% endblock %}
+{% block content %}
+<div class="page-heading"><h1>{% translate "Важные номера" %}</h1>
+{% if can_manage_contacts %}<a href="{% url 'adminpanel:contacts' %}" class="button">{% translate "Управление номерами" %}</a>{% endif %}</div>
+{% if contacts %}
+<div class="card-grid">
+    {% for contact in contacts %}
+    <article class="surface">
+        <h2>{{ contact.title }}</h2>
+        <p class="mt-2"><a href="tel:{{ contact.phone }}">{{ contact.phone }}</a></p>
+        {% if contact.note %}<p>{{ contact.note }}</p>{% endif %}
+    </article>
+    {% endfor %}
+</div>
+{% else %}{% empty_state %}{% endif %}
+{% endblock %}

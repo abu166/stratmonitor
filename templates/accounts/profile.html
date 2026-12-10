@@ -1,0 +1,13 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Профиль · СтратМонитор" %}{% endblock %}
+{% block content %}
+<h1>{% translate "Профиль" %}</h1>
+<dl class="surface key-values">
+    <dt>{% translate "ФИО" %}</dt><dd>{{ user.get_full_name }}</dd>
+    <dt>{% translate "Роль" %}</dt><dd>{{ user.get_role_display }}</dd>
+    <dt>{% translate "Электронная почта" %}</dt><dd>{{ user.email }}</dd>
+    <dt>{% translate "Департамент" %}</dt><dd>{{ user.department|default:"—" }}</dd>
+    <dt>{% translate "Должность" %}</dt><dd>{{ user.position|default:"—" }}</dd>
+</dl>
+{% endblock %}

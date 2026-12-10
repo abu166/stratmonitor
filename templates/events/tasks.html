@@ -1,0 +1,20 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{% translate "Мои задачи · СтратМонитор" %}{% endblock %}
+{% block content %}
+<h1>{% translate "Мои задачи" %}</h1>
+<div class="form-stack">
+{% for name, tasks in groups %}
+<section class="surface">
+    <h2>{{ name }}</h2>
+    <ul class="people-list">
+    {% for event in tasks %}
+        <li class="task-entry"><a href="{% url 'plan:detail' event.pk %}">{{ event.code }} · {{ event.title }}</a>
+            <div class="actions">{% report_state_badge event.report_state %}{% deadline_badge event.effective_deadline %}</div>
+        </li>
+    {% empty %}<li class="muted">{% translate "В этой группе пока нет задач." %}</li>{% endfor %}
+    </ul>
+</section>
+{% endfor %}
+</div>
+{% endblock %}

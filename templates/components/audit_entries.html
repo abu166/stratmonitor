@@ -1,0 +1,24 @@
+{% load i18n ui %}
+{% if page.object_list %}
+<div class="surface table-wrap">
+<table>
+    <thead><tr><th scope="col">{% translate "Дата и время" %}</th><th scope="col">{% translate "Пользователь" %}</th><th scope="col">{% translate "Действие" %}</th><th scope="col">{% translate "Запись" %}</th><th scope="col">{% translate "Изменения" %}</th></tr></thead>
+    <tbody>
+    {% for entry in page %}
+        <tr><td class="whitespace-nowrap">{{ entry.created_at|date:"d.m.Y H:i" }}</td><td>{{ entry.user|default:"—" }}</td><td>{{ entry.get_action_display }}</td>
+        <td>{{ entry.get_subject_type_display }} #{{ entry.subject_id }}</td>
+        <td>
+            {% if entry.changes or entry.ip or entry.user_agent %}
+                <details><summary>{% translate "Подробнее" %}</summary>
+                    {% if entry.changes %}<pre class="audit-data">{{ entry.changes|pprint }}</pre>{% endif %}
+                    {% if entry.ip %}<p>IP {{ entry.ip }}</p>{% endif %}
+                    {% if entry.user_agent %}<p>{{ entry.user_agent }}</p>{% endif %}
+                </details>
+            {% else %}—{% endif %}
+        </td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% include "components/pagination.html" %}
+{% else %}{% empty_state %}{% endif %}
