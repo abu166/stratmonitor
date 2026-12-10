@@ -1,0 +1,80 @@
+from calendar import Calendar, monthrange
+from collections import defaultdict
+from datetime import date, timedelta
+
+from django.db.models import Q
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.translation import gettext as _, gettext_lazy
+
+from apps.core.enums import ExecutionStatus
+from apps.plan.models import Event
+from apps.plan.queries import annotate_reporting
+from apps.reports.deadlines import DeadlineResolver
+from apps.reports.models import EventReport, ReportingPeriod
+
+WEEKDAYS = (
+    gettext_lazy("Пн"), gettext_lazy("Вт"), gettext_lazy("Ср"), gettext_lazy("Чт"),
+    gettext_lazy("Пт"), gettext_lazy("Сб"), gettext_lazy("Вс"),
+)
+
+
+def deadline_entry(label, url, status=None):
+    return {
+        "label": label, "url": url, "color": ExecutionStatus(status).color if status else "bg-slate-100 text-slate-700",
+    }
+
+
+def calendar_entries(user, start, end):
+    days = defaultdict(list)
+    period = DeadlineResolver.current_period()
+    events = Event.objects.visible_to(user)
+    for event in annotate_reporting(events.filter(deadline__range=(start, end)), period):
+        days[event.deadline].append(deadline_entry(
+            _("%(code)s · %(title)s") % {"code": event.code, "title": event.title},
+            reverse("plan:detail", args=[event.pk]), event.current_status,
+        ))
+    if period:
+        reports = EventReport.objects.filter(event__in=events, reporting_period=period).filter(
+            Q(deadline_override__range=(start, end))
+            | Q(deadline_override__isnull=True, reporting_period__submission_deadline__range=(start, end)),
+        ).select_related("event", "reporting_period")
+        for report in reports:
+            deadline = DeadlineResolver.effective_deadline(period, report)
+            days[deadline].append(deadline_entry(
+                _("Отчёт · %(code)s") % {"code": report.event.code},
+                reverse("plan:detail", args=[report.event_id], query={"period": period.pk}), report.execution_status,
+            ))
+    for reporting_period in ReportingPeriod.objects.filter(submission_deadline__range=(start, end)):
+        days[reporting_period.submission_deadline].append(deadline_entry(
+            _("Приём отчётов · %(period)s") % {"period": reporting_period}, reverse("plan:index", query={"period": reporting_period.pk}),
+        ))
+    personal = user.personal_events.filter(starts_at__date__lte=end).filter(
+        Q(starts_at__date__gte=start) | Q(ends_at__date__gte=start),
+    ).order_by("starts_at", "pk")
+    for event in personal:
+        local = timezone.localtime(event.starts_at)
+        until = timezone.localdate(max(event.starts_at, event.ends_at - timedelta(microseconds=1))) if event.ends_at else local.date()
+        first, last = max(local.date(), start), min(until, end)
+        for offset in range((last - first).days + 1):
+            day = first + timedelta(days=offset)
+            days[day].append({
+                "label": event.title, "time": local if day == local.date() else None,
+                "url": reverse("personal:detail", args=[event.pk]), "color": "bg-indigo-100 text-indigo-800",
+            })
+    return days
+
+
+def month_context(user, month):
+    year, number = month.year, month.month
+    end = date(year, number, monthrange(year, number)[1])
+    days = calendar_entries(user, month, end)
+    weeks = [[{
+        "day": day, "entries": days.get(date(year, number, day), []) if day else [],
+    } for day in week] for week in Calendar().monthdayscalendar(year, number)]
+    return {
+        "month": month, "weekdays": WEEKDAYS, "weeks": weeks,
+        "previous": (month - timedelta(days=1)).strftime("%Y-%m") if month != date.min else None,
+        "next_month": (end + timedelta(days=1)).strftime("%Y-%m") if end != date.max else None,
+        "agenda": sorted(days.items()),
+    }

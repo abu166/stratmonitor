@@ -4,7 +4,7 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.core.forms import ActionForm
 
-from .models import UserManager
+from .models import User, UserManager
 
 
 class EmailLoginForm(AuthenticationForm):
@@ -44,3 +44,9 @@ class PasswordLinkForm(ActionForm):
 
 class SignOutForm(ActionForm):
     pass
+
+
+class MailPreferenceForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ("mail_optional",)

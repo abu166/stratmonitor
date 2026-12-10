@@ -115,6 +115,7 @@ def seed_plan(departments, accounts, reset):
     plans = StrategicPlan.objects.update_or_create if reset else StrategicPlan.objects.get_or_create
     plan, _created = plans(approval_ref="ДЕМО-01/2025", defaults=plan_defaults)
     department_type, user_type = assignment_types()
+    seeded_events = []
     for number, (title, color, department_slug, titles) in enumerate(DIRECTIONS, 1):
         directions = Direction.objects.update_or_create if reset else Direction.objects.get_or_create
         direction, _created = directions(strategic_plan=plan, number=number, defaults={"title": title, "color": color})
@@ -133,6 +134,7 @@ def seed_plan(departments, accounts, reset):
                 "deadline": date(year, (3, 6, 9, 12)[(index - 1) % 4], 20),
                 "created_by": accounts["dsk"], "deleted_at": None,
             })
+            seeded_events.append(event)
             if not reset and not created:
                 continue
             if reset:
@@ -149,6 +151,8 @@ def seed_plan(departments, accounts, reset):
                 )
             if index % 2 == 0:
                 EventObserver.objects.create(event=event, user=accounts["leader"], added_by=accounts["dsk"])
+
+    return seeded_events
 
 
 def seed_periods(reset):

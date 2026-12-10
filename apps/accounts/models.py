@@ -64,6 +64,7 @@ class User(AbstractUser, TimestampedModel):
     phone_mobile = models.CharField(_("Мобильный телефон"), max_length=40, blank=True)
     phone_internal = models.CharField(_("Внутренний номер"), max_length=20, blank=True)
     is_active = models.BooleanField(_("Активен"), default=True)
+    mail_optional = models.BooleanField(_("Получать необязательные письма"), default=True)
     last_login_at = models.DateTimeField(null=True, blank=True)
 
     objects = UserManager()

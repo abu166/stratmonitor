@@ -4,6 +4,8 @@ from django.db import connection, transaction
 from django.utils.translation import gettext as _
 
 from apps.core.demo import PASSWORD, seed_departments, seed_periods, seed_plan, seed_users
+from apps.core.demo_reports import seed_personal_events, seed_reports
+from apps.reports.files import AttachmentStorage
 
 
 class Command(BaseCommand):
@@ -19,11 +21,13 @@ class Command(BaseCommand):
         reset = options["reset"]
         if reset and connection.vendor != "sqlite":
             raise CommandError(_("Восстановление демонстрационных данных доступно только на локальной базе SQLite."))
-        with transaction.atomic():
+        with AttachmentStorage.cleanup_on_error() as paths, transaction.atomic():
             departments = seed_departments(reset)
             accounts = seed_users(departments, reset)
-            seed_plan(departments, accounts, reset)
+            events = seed_plan(departments, accounts, reset)
             seed_periods(reset)
+            seed_reports(events, accounts, reset, paths)
+            seed_personal_events(accounts, reset)
         self.stdout.write(self.style.SUCCESS(_("Демонстрационные данные готовы.")))
         for user in accounts.values():
             self.stdout.write(f"{user.email} / {PASSWORD}")

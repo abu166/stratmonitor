@@ -1,3 +1,4 @@
+from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import INTERNAL_RESET_SESSION_TOKEN, LoginView, PasswordResetConfirmView
@@ -6,14 +7,15 @@ from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.views.decorators.http import require_POST
+from django.utils.translation import gettext as _
+from django.views.decorators.http import require_POST, require_http_methods
 
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize
 from apps.core.enums import AuditAction
 from apps.core.ratelimit import client_ip, rate_limit
 
-from .forms import EmailLoginForm, PasswordSetupForm, SignOutForm
+from .forms import EmailLoginForm, MailPreferenceForm, PasswordSetupForm, SignOutForm
 from .permissions import can_view_profile
 
 
@@ -71,6 +73,12 @@ def sign_out(request):
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
 def profile(request):
     authorize(request.user, can_view_profile, request.user)
-    return render(request, "accounts/profile.html")
+    form = MailPreferenceForm(request.POST if request.method == "POST" else None, instance=request.user)
+    if request.method == "POST" and form.is_valid():
+        request.user.save(update_fields=["mail_optional", "updated_at"])
+        messages.success(request, _("Настройки уведомлений сохранены."))
+        return redirect("accounts:profile")
+    return render(request, "accounts/profile.html", {"form": form})

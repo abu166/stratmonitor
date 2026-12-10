@@ -1,6 +1,7 @@
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.enums import Role
+from apps.notifications.permissions import visible_notifications
 
 
 def navigation(request):
@@ -21,10 +22,12 @@ def navigation(request):
         (_("Периоды"), "adminpanel:periods") if role == Role.DSK else None,
         (_("Журнал аудита"), "adminpanel:audit") if role == Role.DSK else None,
     ]
+    notifications = visible_notifications(user)
     return {
         "navigation": [item for item in items if item],
         "is_admin_role": role == Role.ADMIN,
         "can_manage_periods": role in {Role.ADMIN, Role.DSK},
         "can_manage_contacts": role in {Role.ADMIN, Role.DSK},
-        "notification_unread_count": user.notifications.filter(read_at__isnull=True).count(),
+        "notification_unread_count": notifications.filter(read_at__isnull=True).count(),
+        "latest_notifications": notifications[:10],
     }

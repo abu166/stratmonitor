@@ -39,11 +39,14 @@ def bucket_lock(bucket):
             yield
 
 
-def rate_limit(action, limit, seconds, *, identity=None):
+def rate_limit(action, limit, seconds, *, identity=None, cost=None):
     def decorator(view):
         @wraps(view)
         def limited(request, *args, **kwargs):
             if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+                return view(request, *args, **kwargs)
+            units = cost(request) if cost else 1
+            if not units:
                 return view(request, *args, **kwargs)
             actor = identity(request) if identity else request.user.pk or client_ip(request)
             digest = sha256(f"{action}:{actor}".encode()).hexdigest()
@@ -51,11 +54,13 @@ def rate_limit(action, limit, seconds, *, identity=None):
             with bucket_lock(int(digest[:2], 16) % len(_LOCKS)):
                 now = time()
                 recent = [stamp for stamp in cache.get(key, ()) if stamp > now - seconds]
-                if len(recent) >= limit:
+                if len(recent) + units > limit:
                     response = HttpResponse(_("Слишком много запросов. Повторите попытку позже."), status=429)
-                    response["Retry-After"] = str(max(1, int(recent[0] + seconds - now) + 1))
+                    if units <= limit:
+                        expires = recent[len(recent) + units - limit - 1] + seconds
+                        response["Retry-After"] = str(max(1, int(expires - now) + 1))
                     return response
-                cache.set(key, [*recent, now], timeout=seconds)
+                cache.set(key, [*recent, *([now] * units)], timeout=seconds)
             return view(request, *args, **kwargs)
         return limited
     return decorator
