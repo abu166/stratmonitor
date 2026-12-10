@@ -2,16 +2,16 @@ from datetime import date
 
 from django.core import mail
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import Department, User
 from apps.audit.models import AuditLog
 from apps.contacts.models import ImportantContact
-from apps.core.enums import AuditAction, Half, Role
+from apps.core.enums import AuditAction, ExecutionStatus, Half, ReportState, Role
 from apps.core.tests.factories import (
-    make_assignee, make_audit, make_contact, make_department, make_event, make_notification, make_user,
+    make_assignee, make_audit, make_contact, make_department, make_event, make_notification, make_period, make_user,
 )
 from apps.reports.models import ReportingPeriod
 
@@ -195,3 +195,73 @@ class AdministrationTests(TestCase):
         self.assertCountEqual(Notification.objects.filter(kind="DeadlineChanged").values_list("event_id", "user_id"),
                               [(event.pk, user.pk) for event in (missing, standard) for user in (head, staff)])
         self.assertFalse(missing.reports.exists())
+
+    def test_resource_deletions_show_confirmation_and_flash_after_csrf_post(self):
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.admin)
+        for resource, obj in (("departments", make_department()), ("users", make_user()), ("contacts", make_contact())):
+            with self.subTest(resource=resource):
+                index = reverse(f"adminpanel:{resource}")
+                url = reverse(f"adminpanel:{resource}_delete", args=[obj.pk])
+                self.assertContains(csrf.get(index), f'href="{url}"')
+                self.assertEqual(csrf.post(url).status_code, 403)
+                confirm = csrf.get(url)
+                self.assertContains(confirm, "Удалить эту запись?")
+                self.assertContains(confirm, str(obj))
+                self.assertContains(confirm, 'name="csrfmiddlewaretoken"')
+                self.assertTrue(type(obj).objects.filter(pk=obj.pk).exists())
+                result = csrf.post(url, {"csrfmiddlewaretoken": csrf.cookies["csrftoken"].value}, follow=True)
+                self.assertRedirects(result, index)
+                self.assertContains(result, "Запись удалена.")
+                self.assertFalse(type(obj).objects.filter(pk=obj.pk).exists())
+
+    def test_period_state_confirmation_names_period_and_flashes_on_change(self):
+        period = make_period()
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.dsk)
+        index = reverse("adminpanel:periods")
+        for verb, label, flash, was_closed in (
+            ("close", "больше не смогут", "Отчётный период закрыт.", False),
+            ("reopen", "снова смогут", "Отчётный период открыт повторно.", True),
+        ):
+            with self.subTest(action=verb):
+                confirm = reverse(f"adminpanel:confirm_{verb}_period", args=[period.pk])
+                submit = reverse(f"adminpanel:{verb}_period", args=[period.pk])
+                self.assertContains(csrf.get(index), f'href="{confirm}"')
+                page = csrf.get(confirm)
+                self.assertContains(page, str(period))
+                self.assertContains(page, label)
+                self.assertContains(page, f'method="post" action="{submit}"')
+                self.assertEqual(csrf.get(submit).status_code, 405)
+                self.assertEqual(csrf.post(submit).status_code, 403)
+                period.refresh_from_db()
+                self.assertEqual(bool(period.closed_at), was_closed)
+                page = csrf.post(submit, {"csrfmiddlewaretoken": csrf.cookies["csrftoken"].value}, follow=True)
+                self.assertContains(page, flash)
+                period.refresh_from_db()
+                self.assertEqual(bool(period.closed_at), not was_closed)
+        csrf.force_login(make_user(role=Role.LEADERSHIP))
+        self.assertEqual(csrf.get(confirm).status_code, 403)
+
+    def test_russian_audit_change_labels_and_values_on_both_routes(self):
+        event = make_event(created_by=self.dsk)
+        entry = make_audit(self.dsk, subject_id=str(event.pk), action=AuditAction.STATUS_ASSIGNED, changes={
+            "execution_status": {"before": ExecutionStatus.DONE, "after": ExecutionStatus.PARTIAL},
+            "state": {"before": ReportState.SUBMITTED, "after": ReportState.ACCEPTED},
+            "assignments": {"after": [{"is_lead": True}]},
+            "role": Role.OFFICIAL, "comment": "<подтверждение>",
+        })
+        self.client.force_login(self.dsk)
+        journal = reverse("plan:detail", args=[event.pk], query={"tab": "journal"})
+        for url in (reverse("adminpanel:audit"), journal):
+            response = self.client.get(url)
+            for label in ("Присвоение статуса", "Статус исполнения", "Было", "Стало",
+                          "ЧАСТИЧНО ИСПОЛНЕНО", "Состояние отчёта", "Принят", "Ведущий исполнитель",
+                          "Должностное лицо (ректор, проректор)", "&lt;подтверждение&gt;"):
+                self.assertContains(response, label)
+            for raw in entry.changes.keys() - {"comment"} | {"status_assigned", "is_lead"}:
+                self.assertNotContains(response, f"<dt>{raw}</dt>")
+            self.assertNotContains(response, "<подтверждение>")
+        official = make_user(role=Role.OFFICIAL)
+        self.client.force_login(official)
+        self.assertContains(self.client.get(reverse("accounts:profile")), "Должностное лицо (ректор, проректор)")

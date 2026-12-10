@@ -51,6 +51,10 @@ class ScheduledNotificationsTests(TestCase):
         self.assertEqual(Notification.objects.filter(kind="DeadlineReminder").count(), 18)
         self.assertEqual(Notification.objects.filter(kind="OverdueEscalation").count(), 7)
         self.assertFalse(Notification.objects.filter(user=self.unassigned_staff).exists())
+        self.client.force_login(self.head)
+        link = reverse("plan:detail", args=[self.event.pk], query={"period": self.period.pk})
+        self.assertContains(self.client.get(reverse("contacts")), f'<a href="{link}">')
+        self.assertTrue(all(link in message.body for message in mail.outbox))
         deliveries = [message.to[0] for message in mail.outbox]
         self.assertEqual(deliveries.count(self.staff.email), 4)
         self.assertEqual(deliveries.count(self.head.email), 8)
@@ -88,6 +92,10 @@ class ScheduledNotificationsTests(TestCase):
             self.assertNotIn(completed.title, notification.display_text)
             self.assertEqual(notification.digest_entries.get().event_id, self.event.pk)
         self.assertCountEqual([message.to[0] for message in mail.outbox], [self.head.email, self.official.email])
+        self.client.force_login(self.official)
+        link = reverse("plan:detail", args=[self.event.pk], query={"period": self.period.pk})
+        self.assertContains(self.client.get(reverse("contacts")), f'<a href="{link}">')
+        self.assertTrue(all(link in message.body for message in mail.outbox))
 
     def test_bell_rechecks_each_digest_entry_when_assignments_are_removed(self):
         other = make_event(title="Другое доступное мероприятие")

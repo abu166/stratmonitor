@@ -1,4 +1,6 @@
 from datetime import timedelta
+from decimal import Decimal
+from html import escape
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -10,7 +12,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.core.enums import ExecutionStatus, ReportState, Role
+from apps.core.enums import ExecutionStatus, ReportState, Role, TargetType
 from apps.core.tests.factories import (
     make_assignee, make_attachment, make_current_period, make_department, make_event, make_observer, make_period, make_report, make_user,
 )
@@ -58,15 +60,15 @@ class ReportViewsTests(TestCase):
             with self.subTest(role=user.role):
                 self.client.force_login(user)
                 self.assertEqual(self.client.get(self.card()).status_code, 200)
-                self.assertEqual(self.client.post(self.route("status"), {"status": ExecutionStatus.DONE}).status_code, 403)
+                self.assertEqual(self.client.post(self.route("status"), {"status-status": ExecutionStatus.DONE}).status_code, 403)
         self.client.force_login(self.outsider)
-        self.assertEqual(self.client.post(self.route("status"), {"status": ExecutionStatus.DONE}).status_code, 404)
+        self.assertEqual(self.client.post(self.route("status"), {"status-status": ExecutionStatus.DONE}).status_code, 404)
         self.client.force_login(self.dsk)
         response = self.client.get(self.card())
         self.assertContains(response, "ЧАСТИЧНО ИСПОЛНЕНО")
-        response = self.client.post(self.route("status"), {"status": ExecutionStatus.PARTIAL})
+        response = self.client.post(self.route("status"), {"status-status": ExecutionStatus.PARTIAL})
         self.assertContains(response, "Для выбранного статуса укажите комментарий.")
-        self.assertEqual(self.client.post(self.route("status"), {"status": ExecutionStatus.DONE}).status_code, 302)
+        self.assertEqual(self.client.post(self.route("status"), {"status-status": ExecutionStatus.DONE}).status_code, 302)
         report.refresh_from_db()
         self.assertEqual(report.state, ReportState.ACCEPTED)
         self.assertContains(self.client.get(self.card(tab="history")), "ИСПОЛНЕНО")
@@ -101,18 +103,18 @@ class ReportViewsTests(TestCase):
 
     def test_review_routes_and_russian_invalid_transition_message(self):
         self.client.force_login(self.dsk)
-        self.assertContains(self.client.post(self.route("return"), {"comment": "Уточните"}, follow=True), "Сначала заполните отчёт.")
+        self.assertContains(self.client.post(self.route("return"), {"return-comment": "Уточните"}, follow=True), "Сначала заполните отчёт.")
         response = self.client.post(self.route("deadline"), {"deadline": self.period.submission_deadline.isoformat()})
         self.assertEqual(response.status_code, 302)
         report = EventReport.objects.get()
         self.assertEqual(report.deadline_override, self.period.submission_deadline)
         self.client.post(self.route("submit"), {"actual_binary": "yes"})
-        self.assertContains(self.client.post(self.route("return"), {"comment": ""}), "Обязательное поле.")
-        self.assertEqual(self.client.post(self.route("return"), {"comment": "Уточните"}).status_code, 302)
+        self.assertContains(self.client.post(self.route("return"), {"return-comment": ""}), "Обязательное поле.")
+        self.assertEqual(self.client.post(self.route("return"), {"return-comment": "Уточните"}).status_code, 302)
         report.refresh_from_db()
         self.assertEqual(report.state, ReportState.RETURNED)
         self.client.post(self.route("submit"), {"actual_binary": "yes"})
-        self.client.post(self.route("status"), {"status": ExecutionStatus.DONE})
+        self.client.post(self.route("status"), {"status-status": ExecutionStatus.DONE})
         self.assertEqual(self.client.post(self.route("reopen")).status_code, 302)
         report.refresh_from_db()
         self.assertEqual(report.state, ReportState.DRAFT)
@@ -209,17 +211,17 @@ class ReportViewsTests(TestCase):
         make_attachment(report)
         assignment_types()
         url = self.card(tab="documents")
-        with self.assertNumQueries(14):
+        with self.assertNumQueries(16):
             self.assertContains(self.client.get(url), "Приказ.pdf")
         for year in range(2016, 2025):
             make_assignee(self.event, make_department(), is_lead=False)
             other = make_report(self.event, make_period(year=year))
             make_attachment(other, original_name=f"Приказ {year}.pdf")
             make_attachment(other, original_name=f"Протокол {year}.pdf")
-        with self.assertNumQueries(14):
+        with self.assertNumQueries(16):
             response = self.client.get(url)
             self.assertContains(response, "Протокол 2024.pdf")
-            self.assertContains(response, "Удалить", count=19)
+            self.assertContains(response, ">Удалить</a>", count=19)
 
     def test_submitted_card_loads_actor_in_the_report_query(self):
         submitter = make_user(first_name="Егор", last_name="Волков")
@@ -227,7 +229,7 @@ class ReportViewsTests(TestCase):
                     submitted_at=timezone.now(), submitted_by=submitter)
         self.client.force_login(self.dsk)
         assignment_types()
-        with self.assertNumQueries(13):
+        with self.assertNumQueries(14):
             response = self.client.get(self.card(period=self.period.pk))
             self.assertContains(response, submitter.get_full_name(), count=1)
 
@@ -238,7 +240,7 @@ class ReportViewsTests(TestCase):
         response = self.client.get(self.card(tab="history", period=old_period.pk))
         self.assertContains(response, f'?tab=report&amp;period={old_period.pk}')
         response = self.client.get(self.card(period=old_period.pk))
-        for field in ("status_comment", "return_comment"):
+        for field in ("id_status-comment", "id_return-comment"):
             self.assertContains(response, f'id="{field}"', count=1)
             self.assertContains(response, f'for="{field}"', count=1)
         invalid = (old_period.submission_opens_on - timedelta(days=1)).isoformat()
@@ -266,3 +268,90 @@ class ReportViewsTests(TestCase):
                          (ReportState.DRAFT, False, "Сохранённый черновик"))
         self.assertFalse(Attachment.objects.exists())
         self.assertFalse(list(self.root.rglob("*.pdf")))
+
+    def test_numeric_report_accepts_russian_decimal_and_grouped_amount(self):
+        self.event.target_type = TargetType.AMOUNT
+        self.event.target_value = Decimal("2000000")
+        self.event.save()
+        self.client.force_login(self.responsible)
+        self.assertContains(self.client.get(self.card(period=self.period.pk)), 'inputmode="decimal"')
+        for value, stored in (("12,5", "12.50"), ("1 250 000,50", "1250000.50"), ("1 250 000,50", "1250000.50")):
+            with self.subTest(value=value):
+                response = self.client.post(self.route("draft"), {"actual_value": value}, follow=True)
+                self.assertContains(response, "Отчёт сохранён.")
+                self.assertEqual(EventReport.objects.get().actual_value, Decimal(stored))
+
+    def test_review_form_errors_preserve_prefixed_field_values_in_rendered_panel(self):
+        report = make_report(self.event, self.period, state=ReportState.ACCEPTED, execution_status=ExecutionStatus.DONE)
+        self.client.force_login(self.dsk)
+        response = self.client.post(self.route("status"), {
+            "status-status": ExecutionStatus.PARTIAL, "status-comment": "Подготовили часть документов",
+        })
+        self.assertContains(response, "Укажите причину изменения статуса.")
+        self.assertContains(response, "Подготовили часть документов")
+        self.assertContains(response, 'name="status-comment"')
+        self.assertContains(response, 'id="id_status-reason_error"')
+        response = self.client.post(self.route("status"), {
+            "status-status": ExecutionStatus.DONE, "status-comment": "Комментарий остался",
+        })
+        self.assertContains(response, "Этот статус уже присвоен.")
+        self.assertContains(response, "Комментарий остался")
+        response = self.client.post(self.route("return"), {"return-comment": "Уточните список документов"})
+        self.assertContains(response, "Вернуть на доработку можно только отчёт на проверке.")
+        self.assertContains(response, "Уточните список документов")
+        self.assertContains(response, 'for="id_return-comment"')
+        report.refresh_from_db()
+        self.assertEqual(report.state, ReportState.ACCEPTED)
+        self.assertEqual(report.status_comment, "")
+
+    def test_documents_group_each_filename_per_period_and_confirm_the_selected_version(self):
+        other = make_period(year=self.period.year - 1)
+        current, older = make_report(self.event, self.period), make_report(self.event, other)
+        filename = "Приказ <экземпляр>.pdf"
+        first = make_attachment(current, original_name=filename)
+        second = make_attachment(current, original_name=filename, previous=first, version=2)
+        another_period = make_attachment(older, original_name=filename)
+        self.client.force_login(self.responsible)
+        documents = self.card(tab="documents", period=self.period.pk)
+        response = self.client.get(documents)
+        self.assertContains(response, f"<h3 class=\"font-semibold wrap-anywhere\">{escape(filename)}</h3>", count=2)
+        self.assertContains(response, "Предыдущие версии", count=1)
+        html = response.content.decode()
+        links = [self.route("download", pk=attachment.pk) for attachment in (second, first, another_period)]
+        self.assertEqual([html.index(link) for link in links], sorted(html.index(link) for link in links))
+        query = {"period": self.period.pk}
+        confirm = reverse("plan:reports:confirm_attachment_delete", args=[self.event.pk, second.pk], query=query)
+        delete = reverse("plan:reports:delete_attachment", args=[self.event.pk, second.pk], query=query)
+        self.assertContains(response, f'href="{confirm}"')
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.responsible)
+        response = csrf.get(confirm)
+        self.assertContains(response, f"Удалить файл «{escape(filename)}», версия 2?")
+        self.assertContains(response, f'method="post" action="{delete}"')
+        second.refresh_from_db()
+        self.assertIsNone(second.deleted_at)
+        self.assertEqual(csrf.post(delete).status_code, 403)
+        response = csrf.post(delete, {"csrfmiddlewaretoken": csrf.cookies["csrftoken"].value}, follow=True)
+        self.assertRedirects(response, documents)
+        self.assertContains(response, "Документ удалён.")
+        self.assertNotContains(response, "Предыдущие версии")
+        self.assertContains(response, self.route("download", pk=first.pk))
+        remaining = self.route("confirm_attachment_delete", pk=first.pk)
+        csrf.force_login(self.outsider)
+        self.assertEqual(csrf.get(remaining).status_code, 404)
+        csrf.force_login(self.observer)
+        self.assertEqual(csrf.get(remaining).status_code, 403)
+
+    def test_report_notifications_open_the_exact_non_current_period(self):
+        earlier = make_period(year=self.period.year - 1)
+        self.client.force_login(self.responsible)
+        self.assertEqual(self.client.post(self.route("submit", pk=earlier.pk), {"actual_binary": "yes"}).status_code, 302)
+        self.client.force_login(self.dsk)
+        card = self.card(period=earlier.pk)
+        response = self.client.get(reverse("contacts"))
+        self.assertContains(response, f'<a href="{card}#review">Отчёт отправлен на проверку.')
+        self.assertEqual(self.client.post(self.route("return", pk=earlier.pk), {"return-comment": "Дополните сведения."})
+                         .status_code, 302)
+        self.client.force_login(self.responsible)
+        response = self.client.get(reverse("contacts"))
+        self.assertContains(response, f'<a href="{card}">Отчёт возвращён на доработку.')

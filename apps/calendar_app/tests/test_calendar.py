@@ -1,9 +1,9 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 
 from django.core import mail
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -34,6 +34,7 @@ class CalendarTests(TestCase):
         self.assertContains(response, f"Отчёт · {report.event.code}")
         self.assertContains(response, "Приём отчётов")
         self.assertContains(response, "bg-amber-100")
+        self.assertContains(response, "ЧАСТИЧНО ИСПОЛНЕНО")
         self.assertContains(response, mine.title)
         self.assertNotContains(response, "Чужое")
         self.assertContains(response, "Предыдущий месяц")
@@ -93,4 +94,32 @@ class CalendarTests(TestCase):
         row = Notification.objects.get(kind="PersonalEventReminder")
         self.assertEqual(row.user_id, event.user_id)
         self.assertIsNone(row.event_id)
+        self.client.force_login(event.user)
+        link = reverse("personal:detail", args=[event.pk])
+        response = self.client.get(reverse("contacts"))
+        self.assertContains(response, f'<a href="{link}">Напоминание:')
+        self.assertIn(link, mail.outbox[0].body)
         self.assertEqual([message.to for message in mail.outbox], [[event.user.email]])
+
+    def test_personal_delete_confirms_and_returns_to_local_event_month_with_empty_state(self):
+        owner = make_user()
+        # 20:00 UTC is the first day of the following month in Almaty.
+        event = make_personal_event(owner, starts_at=datetime(2024, 7, 31, 20, tzinfo=UTC),
+                                    title="Д" * 200, notes="З" * 250)
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(owner)
+        detail, delete = (reverse(f"personal:{action}", args=[event.pk]) for action in ("detail", "delete"))
+        response = csrf.get(detail)
+        self.assertContains(response, f'<h1 class="wrap-anywhere">{event.title}</h1>')
+        self.assertContains(response, f'<p class="wrap-anywhere">{event.notes}</p>')
+        self.assertEqual(csrf.post(delete).status_code, 403)
+        response = csrf.get(delete)
+        self.assertContains(response, "Удалить личное событие")
+        self.assertContains(response, event.title)
+        self.assertTrue(PersonalEvent.objects.filter(pk=event.pk).exists())
+        response = csrf.post(delete, {"csrfmiddlewaretoken": csrf.cookies["csrftoken"].value}, follow=True)
+        self.assertRedirects(response, reverse("calendar", query={"month": "2024-08"}))
+        self.assertContains(response, "Личное событие удалено.")
+        self.assertContains(response, "В этом месяце событий нет.", count=1)
+        html = response.content.decode()
+        self.assertLess(html.index("В этом месяце событий нет."), html.index('class="space-y-3 md:hidden"'))

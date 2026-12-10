@@ -70,7 +70,7 @@ class RouteSmokeTests(TestCase):
             "review": {Role.DSK}, "imports": {Role.DSK}, "exports": EXPORTERS,
             "adminpanel:audit": REVIEWERS, "adminpanel:periods": REVIEWERS, "adminpanel:periods_create": REVIEWERS,
             "adminpanel:contacts": REVIEWERS, "adminpanel:contacts_create": REVIEWERS,
-            "adminpanel:users": {Role.ADMIN}, "adminpanel:users_create": {Role.ADMIN},
+            "adminpanel:settings": {Role.ADMIN}, "adminpanel:users": {Role.ADMIN}, "adminpanel:users_create": {Role.ADMIN},
             "adminpanel:departments": {Role.ADMIN}, "adminpanel:departments_create": {Role.ADMIN},
         }
         exceptions = {"accounts:login": 302, "accounts:logout": 405, "notifications:read_all": 405}

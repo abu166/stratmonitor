@@ -31,7 +31,7 @@ class ContactDirectoryTests(TestCase):
         self.assertContains(response, department.room)
         self.assertContains(response, 'href="tel:+77172333222"')
         self.assertContains(response, 'href="mailto:office@university.test"')
-        self.assertNotContains(response, "Неактивный")
+        self.assertContains(response, f"{inactive.get_full_name()} · неактивен")
         self.assertContains(self.client.get(url, {"tab": "important", "q": "103"}), contact.title)
 
 
@@ -49,3 +49,17 @@ class ContactDirectoryTests(TestCase):
             self.assertEqual(list(page), matching[-2:])
         self.assertEqual(page.paginator.count, 27)
         self.assertEqual(list(directory("staff", "+7 (701) 222-33-44")), list(directory("staff", "77012223344")))
+
+    def test_inactive_department_and_recorded_inactive_head_appear_in_department_search(self):
+        inactive_department = make_department(name="Архивный департамент", is_active=False)
+        head = make_user(department=inactive_department, last_name="Касымова", is_active=False)
+        inactive_department.head_user = head
+        inactive_department.save(update_fields=["head_user"])
+        self.client.force_login(make_user())
+        url = reverse("contacts")
+        response = self.client.get(url, {"tab": "departments", "q": "КАСЫМОВА"})
+        self.assertContains(response, inactive_department.name)
+        self.assertContains(response, "Неактивный департамент")
+        self.assertContains(response, f"{head.get_full_name()} · неактивен")
+        response = self.client.get(url, {"tab": "staff", "q": "КАСЫМОВА"})
+        self.assertNotContains(response, head.get_full_name())

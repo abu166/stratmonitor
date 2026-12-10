@@ -1,6 +1,8 @@
 from datetime import timedelta
+from decimal import Decimal
+from html import escape
 
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -83,7 +85,15 @@ class EventViewsTests(TestCase):
         delete_url = reverse("plan:delete", args=[event.pk])
         self.assertContains(self.client.get(delete_url), "Удалить мероприятие?")
         self.assertTrue(Event.objects.visible_to(self.dsk).filter(pk=event.pk).exists())
-        self.assertRedirects(self.client.post(delete_url), reverse("plan:index"))
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.dsk)
+        self.assertEqual(csrf.post(delete_url).status_code, 403)
+        response = csrf.get(delete_url)
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertContains(response, event.title)
+        response = csrf.post(delete_url, {"csrfmiddlewaretoken": csrf.cookies["csrftoken"].value}, follow=True)
+        self.assertRedirects(response, reverse("plan:index"))
+        self.assertContains(response, "Мероприятие удалено.")
         event.refresh_from_db()
         self.assertIsNotNone(event.deleted_at)
         self.assertTrue(audit.filter(action="delete").exists())
@@ -205,3 +215,63 @@ class EventViewsTests(TestCase):
         self.assertContains(response, "review_page=1&amp;complete_page=2")
         self.assertContains(response, "review_page=2&amp;complete_page=1")
         self.assertContains(response, f'{reverse("plan:detail", args=[self.event.pk])}?period={past.pk}')
+
+    def test_filtered_list_and_review_links_keep_origin_on_every_card_tab(self):
+        self.client.force_login(self.dsk)
+        period = make_period(year=2024)
+        make_report(self.event, period, state=ReportState.SUBMITTED, submitted_at=timezone.now())
+        detail = reverse("plan:detail", args=[self.event.pk])
+        for route, filters, fragment in (
+            ("plan:index", {"q": "внешнюю оценку", "sort": "-deadline", "page": 1}, ""),
+            ("review", {"department": self.department.pk, "page": 1}, "review"),
+        ):
+            with self.subTest(route=route):
+                origin = reverse(route, query=filters | {"direction": self.direction.pk, "period": period.pk})
+                entry = reverse("plan:detail", args=[self.event.pk],
+                                query={"period": period.pk, "from": origin}, fragment=fragment or None)
+                response = self.client.get(origin)
+                self.assertContains(response, f'href="{escape(entry)}"')
+                response = self.client.get(entry)
+                self.assertContains(response, f'class="back-link" href="{escape(origin)}"')
+                self.assertContains(response, f'name="from" value="{escape(origin)}"')
+                for tab in ("report", "history", "documents", "chat", "journal"):
+                    href = reverse("plan:detail", args=[self.event.pk],
+                                   query={"tab": tab, "period": period.pk, "from": origin})
+                    self.assertContains(response, f'href="{escape(href)}"')
+                    result = self.client.get(href)
+                    self.assertEqual(result.context["period"], period)
+                    self.assertContains(result, f'class="back-link" href="{escape(origin)}"')
+                form_url = reverse("plan:reports:return", args=[self.event.pk, period.pk], query={"from": origin})
+                self.assertContains(response, f'action="{escape(form_url)}"')
+                result = self.client.post(form_url, {"return-comment": ""})
+                self.assertContains(result, f'class="back-link" href="{escape(origin)}"')
+        result = self.client.get(detail, {"from": "//example.test/", "period": period.pk})
+        fallback = reverse("plan:index", query={"period": period.pk})
+        self.assertContains(result, f'class="back-link" href="{fallback}"')
+
+    def test_local_decimal_goal_forms_store_comma_and_grouped_input(self):
+        self.client.force_login(self.dsk)
+        url = reverse("plan:create")
+        self.assertContains(self.client.get(url), 'inputmode="decimal"')
+        for index, (value, stored) in enumerate((("12,5", "12.50"), ("1 250 000,50", "1250000.50"))):
+            with self.subTest(value=value):
+                code = f"6.{index}"
+                response = self.client.post(url, self.event_data(code) | {
+                    "target_type": TargetType.AMOUNT, "target_value": value, "unit": "тг",
+                }, follow=True)
+                self.assertContains(response, "Мероприятие сохранено.")
+                self.assertEqual(Event.objects.get(code=code).target_value, Decimal(stored))
+
+    def test_event_deadlines_explain_urgency_and_long_text_can_wrap(self):
+        self.client.force_login(self.dsk)
+        today = timezone.localdate()
+        for days, label in ((-1, "Просрочено"), (0, "Сегодня"), (4, "через 4 дн.")):
+            self.event.deadline = today + timedelta(days=days)
+            self.event.title = "М" * 200
+            self.event.description = "О" * 300
+            self.event.save()
+            response = self.client.get(reverse("plan:detail", args=[self.event.pk]))
+            self.assertContains(response, f"{self.event.deadline:%d.%m.%Y} · {label}")
+            self.assertContains(response, f'<h1 class="wrap-anywhere">{self.event.title}</h1>')
+            self.assertContains(response, f'<p class="wrap-anywhere">{self.event.description}</p>')
+            self.assertContains(response, '<div class="min-w-0"><div class="actions">')

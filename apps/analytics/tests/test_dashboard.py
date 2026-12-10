@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from html import escape
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
@@ -177,3 +178,30 @@ class DashboardTests(TestCase):
                          .context["summary"].assigned, 5)
         self.assertEqual(self.client.get(reverse("home"), params | {"year": 2025})
                          .context["summary"].assigned, 0)
+
+    def test_dashboard_renders_keyed_status_and_keyboard_links_for_all_charts(self):
+        self.client.force_login(self.dsk)
+        response = self.client.get(reverse("home"), {"period": self.period.pk, "plan_year": 2026})
+        query = {"plan_year": 2026, "period": self.period.pk}
+        for chart, extra in (
+            ("status", {"status": ExecutionStatus.DONE}),
+            ("direction", {"direction": self.direction.pk, "status": ExecutionStatus.PARTIAL}),
+            ("department", {"department": self.dept1.pk}),
+            ("period", {}),
+        ):
+            with self.subTest(chart=chart):
+                self.assertContains(response, f'id="chart-{chart}" role="img" aria-labelledby="{chart}-title"')
+                href = reverse("plan:index", query=query | extra)
+                section = response.content.decode().split(f'aria-labelledby="{chart}-title">', 1)[1].split("</section>", 1)[0]
+                self.assertIn(f'href="{escape(href)}"', section)
+                self.assertContains(self.client.get(href), "Мероприятия")
+        self.assertContains(response, 'class="direction-dot" style="background-color:#059669" aria-hidden="true"')
+
+    def test_dashboard_timeline_shows_an_empty_state_when_no_report_is_assessed(self):
+        unassessed = make_period(year=self.period.year + 1)
+        make_report(self.done, unassessed)
+        self.client.force_login(self.dsk)
+        response = self.client.get(reverse("home"), {"period": unassessed.pk})
+        self.assertContains(response, "Нет оценённых отчётов за выбранные периоды.")
+        self.assertNotContains(response, 'id="chart-period"')
+        self.assertContains(response, str(unassessed))
