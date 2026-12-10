@@ -23,6 +23,10 @@ class WorkflowError(ValidationError):
     pass
 
 
+class ReportEditabilityError(WorkflowError):
+    pass
+
+
 def lock_report(report):
     event = Event.objects.select_for_update().get(pk=report.event_id)
     period = ReportingPeriod.objects.select_for_update().get(pk=report.reporting_period_id)
@@ -34,11 +38,12 @@ def lock_report(report):
 class ReportWorkflow:
     reviewed_states = {ReportState.SUBMITTED, ReportState.ACCEPTED}
 
-    def __init__(self, actor, *, request=None, now=timezone.now, mail=True):
+    def __init__(self, actor, *, request=None, now=timezone.now, mail=True, timestamp_ceiling=None):
         self.actor = actor
         self.request = request
         self.now = now
         self.mail = mail
+        self.timestamp_ceiling = timestamp_ceiling
 
     @transaction.atomic
     def get_or_create(self, event, period):
@@ -69,9 +74,10 @@ class ReportWorkflow:
         if not DeadlineResolver.submissions_open(report.reporting_period, DeadlineResolver.local_date(now)):
             raise WorkflowError(_("Приём отчётов за этот период ещё не начался."))
         deadline = DeadlineResolver.effective_deadline(report.reporting_period, report)
-        late = DeadlineResolver.local_date(now) > deadline
+        submitted_at = self._timestamp(now)
+        late = DeadlineResolver.local_date(submitted_at) > deadline
         self._transition(report, ReportState.SUBMITTED, AuditAction.REPORT_SUBMITTED,
-                         submitted_at=now, submitted_by=self.actor, submitted_late=late,
+                         submitted_at=submitted_at, submitted_by=self.actor, submitted_late=late,
                          submitted_deadline=deadline)
         self._announce(report, "ReportSubmitted", _("Отчёт отправлен на проверку."),
                        User.objects.filter(role=Role.DSK))
@@ -87,7 +93,7 @@ class ReportWorkflow:
         if not comment:
             raise WorkflowError(_("Укажите комментарий для доработки."))
         self._transition(report, ReportState.RETURNED, AuditAction.REPORT_RETURNED,
-                         returned_at=self.now(), return_comment=comment)
+                         returned_at=self._timestamp(), return_comment=comment)
         self._announce(report, "ReportReturned", _("Отчёт возвращён на доработку."), executor_users(report.event))
         return report
 
@@ -152,7 +158,7 @@ class ReportWorkflow:
         )
         self._transition(
             report, ReportState.ACCEPTED, AuditAction.STATUS_ASSIGNED, execution_status=status,
-            status_comment=comment, status_set_by=self.actor, status_set_at=self.now(),
+            status_comment=comment, status_set_by=self.actor, status_set_at=self._timestamp(),
             audit_extra={"from_status": previous, "to_status": status, "comment": comment, "reason": reason},
         )
         self._announce(
@@ -187,11 +193,15 @@ class ReportWorkflow:
             ) % {"period": report.reporting_period, "code": report.event.code}, mail=self.mail)
         return report
 
+    def _timestamp(self, now=None):
+        now = self.now() if now is None else now
+        return min(now, self.timestamp_ceiling) if self.timestamp_ceiling is not None else now
+
     def _require_editable(self, report):
         authorize(self.actor, is_report_editor, report.event)
         error = self.editability_error(report.reporting_period, report.state)
         if error:
-            raise WorkflowError(error)
+            raise ReportEditabilityError(error)
 
     @staticmethod
     def editability_error(period, state):

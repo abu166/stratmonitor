@@ -8,11 +8,14 @@ from apps.analytics.progress import ProgressCalculator
 from .deadlines import DeadlineResolver
 from .forms import DeadlineForm, ReportDraftForm, ReturnForm, StatusForm
 from .models import Attachment, EventReport, ReportingPeriod, ReportStatusHistory
-from .permissions import can_edit_report, can_set_status, can_submit_report
+from .permissions import can_set_status, report_is_editable
 
 
 def report_for(event, period):
-    return event.reports.filter(reporting_period=period).first() or EventReport(event=event, reporting_period=period)
+    report = event.reports.select_related("submitted_by", "reporting_period").filter(
+        reporting_period=period,
+    ).first()
+    return report or EventReport(event=event, reporting_period=period)
 
 
 def selected_period(request):
@@ -24,21 +27,21 @@ def selected_period(request):
     return DeadlineResolver.current_period()
 
 
-def report_context(user, event, period, forms):
+def report_context(user, event, period, forms, *, can_edit_event):
     context = {"periods": ReportingPeriod.objects.all(), "period": period}
     if period is None:
         return context
     report = report_for(event, period)
-    editable = can_edit_report(user, report)
+    editable = can_edit_event and report_is_editable(report)
     context.update(
         report=report, submitted_late=DeadlineResolver.was_submitted_late(report),
         deadline=DeadlineResolver.effective_deadline(period, report),
         progress=ProgressCalculator.percent(event, report), editable=editable,
-        submittable=editable and can_submit_report(user, report),
+        submittable=editable and DeadlineResolver.submissions_open(period),
     )
     if editable:
         context["draft_form"] = forms.get("draft") or ReportDraftForm(report=report)
-    if can_set_status(user, report):
+    if can_set_status(user, report, event_is_visible=True):
         context.update(
             review_panel=True,
             status_form=(forms.get("status") or StatusForm(report=report)) if report.state in {
@@ -48,6 +51,10 @@ def report_context(user, event, period, forms):
             can_reopen=report.state == ReportState.ACCEPTED and not period.closed_at,
             deadline_form=forms.get("deadline") or DeadlineForm(initial={"deadline": report.deadline_override}),
         )
+    bound_forms = (context.get(key) for key in ("draft_form", "status_form", "return_form", "deadline_form"))
+    shown = {id(form) for form in bound_forms if form is not None}
+    context["report_errors"] = [error for form in forms.values() if id(form) not in shown
+                                for errors in form.errors.values() for error in errors]
     return context
 
 
@@ -57,11 +64,11 @@ def period_history(event):
     ), to_attr="event_reports"))
 
 
-def evidence_groups(user, event):
+def evidence_groups(event, *, can_edit_event):
     files = Attachment.objects.filter(deleted_at__isnull=True).select_related("uploaded_by").order_by(
         "original_name", "-version",
     )
     reports = event.reports.select_related("reporting_period").prefetch_related(
         Prefetch("attachments", queryset=files, to_attr="evidence"),
     ).order_by("-reporting_period__year", "-reporting_period__half")
-    return [(report, can_edit_report(user, report)) for report in reports if report.evidence]
+    return [(report, can_edit_event and report_is_editable(report)) for report in reports if report.evidence]

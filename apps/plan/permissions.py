@@ -35,8 +35,8 @@ def executor_assignments(user):
     return Q(pk__in=[])
 
 
-def can_assign_responsible(user, assignment):
-    if not can_view_event(user, assignment.event):
+def can_assign_responsible(user, assignment, *, event_is_visible=False):
+    if not event_is_visible and not can_view_event(user, assignment.event):
         return False
     department_type, _ = assignment_types()
     return assignment.assignable_type_id == department_type.pk and (

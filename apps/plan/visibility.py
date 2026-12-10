@@ -25,6 +25,9 @@ class EventQuerySet(models.QuerySet):
             assignments |= Q(assignable_type=department_type, assignable_id=user.department_id)
         return events.match_assignments(assignments, observer=user)
 
+    def for_plan_year(self, year):
+        return self.filter(strategic_plan__year_from__lte=year, strategic_plan__year_to__gte=year)
+
     def match_assignments(self, conditions, *, observer=None):
         from .models import EventAssignee, EventObserver
 

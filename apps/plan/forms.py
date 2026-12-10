@@ -137,6 +137,7 @@ class EventFilterForm(SearchForm):
         required=False, label=_("Статус исполнения"),
     )
     period = forms.ModelChoiceField(queryset=ReportingPeriod.objects.all(), required=False, label=_("Отчётный период"))
+    plan_year = forms.IntegerField(required=False, min_value=1, max_value=9999, label=_("Год плана"))
     year = forms.IntegerField(required=False, min_value=1, max_value=9999, label=_("Целевой год"))
     overdue = forms.BooleanField(required=False, label=_("Просрочено"))
     due_this_week = forms.BooleanField(required=False, label=_("Срок на этой неделе"))

@@ -15,29 +15,29 @@ def can_view_report(user, report):
     return can_view_event(user, report.event)
 
 
-def is_report_editor(user, event):
-    events = Event.objects.visible_to(user).filter(pk=event.pk)
-    if not has_role(user, Role.DSK):
-        if not has_role(user, Role.DEPT_HEAD, Role.STAFF, Role.OFFICIAL):
-            return False
-        events = events.match_assignments(executor_assignments(user))
-    return events.exists()
+def is_report_editor(user, event, *, event_is_visible=False):
+    if has_role(user, Role.DSK):
+        return event_is_visible or can_view_event(user, event)
+    if not has_role(user, Role.DEPT_HEAD, Role.STAFF, Role.OFFICIAL):
+        return False
+    events = Event.objects.all() if event_is_visible else Event.objects.visible_to(user)
+    return events.filter(pk=event.pk).match_assignments(executor_assignments(user)).exists()
+
+
+def report_is_editable(report):
+    return report.state in OUTSTANDING_STATES and not report.reporting_period.closed_at
 
 
 def can_edit_report(user, report):
-    return (
-        report.state in OUTSTANDING_STATES
-        and not report.reporting_period.closed_at
-        and is_report_editor(user, report.event)
-    )
+    return report_is_editable(report) and is_report_editor(user, report.event)
 
 
 def can_submit_report(user, report):
     return can_edit_report(user, report) and DeadlineResolver.submissions_open(report.reporting_period)
 
 
-def can_set_status(user, report):
-    return has_role(user, Role.DSK) and can_view_report(user, report)
+def can_set_status(user, report, *, event_is_visible=False):
+    return has_role(user, Role.DSK) and (event_is_visible or can_view_report(user, report))
 
 
 def can_return_report(user, report):

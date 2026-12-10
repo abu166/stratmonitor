@@ -59,6 +59,7 @@ class StatusForm(forms.Form):
     reason = forms.CharField(label=_("Причина изменения статуса"), required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, report, **kwargs):
+        kwargs.setdefault("auto_id", "status_%s")
         super().__init__(*args, initial={"status": report.execution_status, "comment": report.status_comment}, **kwargs)
 
     def clean(self):
@@ -73,6 +74,10 @@ class StatusForm(forms.Form):
 
 class ReturnForm(forms.Form):
     comment = forms.CharField(label=_("Комментарий для доработки"), widget=forms.Textarea(attrs={"rows": 2}))
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("auto_id", "return_%s")
+        super().__init__(*args, **kwargs)
 
 
 class ReopenForm(ActionForm):

@@ -1,6 +1,5 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
@@ -22,13 +21,12 @@ from .forms import (
 from .models import Attachment, ReportingPeriod
 from .permissions import can_delete_attachment, can_edit_report, can_set_status, can_submit_report, can_view_attachment
 from .queries import review_queue
-from .updates import save_report_update
-from .workflow import ReportWorkflow
+from .updates import assess_report, save_report_update
+from .workflow import ReportEditabilityError, ReportWorkflow
 
 
 def report_url(event, period, anchor=""):
-    query = {"period": period.pk} if period else {}
-    return reverse("plan:detail", kwargs={"pk": event.pk}, query=query, fragment=anchor)
+    return reverse("plan:detail", kwargs={"pk": event.pk}, query={"period": period.pk}, fragment=anchor)
 
 
 def render_invalid(request, event, period, key, form):
@@ -56,15 +54,15 @@ def save_report(request, report, *, submit):
     form = form_class(request.POST, request.FILES, report=report)
     if not form.is_valid():
         return render_invalid(request, event, period, "draft", form)
-    workflow = ReportWorkflow(request.user, request=request)
-    values = form.cleaned_data.copy()
-    uploads = values.pop("attachments")
     try:
-        save_report_update(workflow, event, period, values, uploads, submit=submit)
-    except ValidationError as error:
+        save_report_update(request, report, form.cleaned_data, submit=submit)
+    except ReportEditabilityError as error:
         messages.error(request, error.messages[0])
-    else:
-        messages.success(request, _("Отчёт отправлен на проверку.") if submit else _("Отчёт сохранён."))
+        return redirect(report_url(event, period))
+    except ValidationError as error:
+        form.add_error(None, error)
+        return render_invalid(request, event, period, "draft", form)
+    messages.success(request, _("Отчёт отправлен на проверку.") if submit else _("Отчёт сохранён."))
     return redirect(report_url(event, period))
 
 
@@ -75,30 +73,16 @@ def assess(request, event, period_id, *, action):
     period = get_object_or_404(ReportingPeriod, pk=period_id)
     report = report_for(event, period)
     authorize(request.user, can_set_status, report)
-    workflow = ReportWorkflow(request.user, request=request)
-    forms = {
-        "status": (StatusForm, workflow.assign_status),
-        "return": (ReturnForm, workflow.return_for_rework),
-        "reopen": (ReopenForm, workflow.reopen),
-        "deadline": (DeadlineForm, workflow.change_deadline),
-    }
-    form_class, transition = forms[action]
+    form_class = {"status": StatusForm, "return": ReturnForm, "reopen": ReopenForm, "deadline": DeadlineForm}[action]
     form = form_class(request.POST, report=report) if action == "status" else form_class(request.POST)
     if not form.is_valid():
         return render_invalid(request, event, period, action, form)
     try:
-        with transaction.atomic():
-            if not report.pk:
-                if action != "deadline":
-                    raise ValidationError(_("Сначала заполните отчёт."))
-                if form.cleaned_data["deadline"] is None:
-                    return redirect(report_url(event, period, "review"))
-                report = workflow.get_or_create(event, period)
-            transition(report, **form.cleaned_data)
+        assess_report(request, report, action, form.cleaned_data)
     except ValidationError as error:
-        messages.error(request, error.messages[0])
-    else:
-        messages.success(request, _("Изменения сохранены."))
+        form.add_error("deadline" if action == "deadline" else None, error)
+        return render_invalid(request, event, period, action, form)
+    messages.success(request, _("Изменения сохранены."))
     return redirect(report_url(event, period, "review"))
 
 

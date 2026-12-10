@@ -4,12 +4,10 @@ from django.db import connections
 from django.db.models import DateField, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
-from django.utils.translation import gettext_lazy as _
 
 from apps.audit.models import AuditLog
-from apps.core.enums import ReportState
 from apps.reports.models import EventReport
-from apps.reports.obligations import Obligation, assigned_events, outstanding_filter, outstanding_obligations
+from apps.reports.obligations import outstanding_filter
 
 from .visibility import assignment_types
 
@@ -34,6 +32,8 @@ def event_list(events, form, current_period):
     for field, lookup in (("direction", "direction"), ("year", "target_year")):
         if filters.get(field):
             events = events.filter(**{lookup: filters[field]})
+    if plan_year := filters.get("plan_year"):
+        events = events.for_plan_year(plan_year)
     if filters.get("department") or filters.get("executor"):
         department_type, user_type = assignment_types()
         if department := filters.get("department"):
@@ -62,25 +62,6 @@ def event_list(events, form, current_period):
         monday = today - timedelta(days=today.weekday())
         events = events.filter(**{f"{deadline_field}__range": (monday, monday + timedelta(days=6))})
     return events.select_related("direction").order_by(filters.get("sort") or "code", "pk")
-
-
-def task_groups(user):
-    action = list(outstanding_obligations(user=user))
-    events = assigned_events(user=user)
-    finished = EventReport.objects.filter(
-        event__in=events, state__in=[ReportState.SUBMITTED, ReportState.ACCEPTED],
-    ).select_related("event__direction", "reporting_period")
-    review, complete = [], []
-    for report in finished:
-        item = Obligation(report.event, report.reporting_period, report)
-        (review if report.state == ReportState.SUBMITTED else complete).append(item)
-
-    def sort_key(item):
-        return item.deadline, item.event.code, item.period.starts_on, item.event.pk
-
-    return [(label, sorted(items, key=sort_key)) for label, items in (
-        (_("Требует действия"), action), (_("На проверке"), review), (_("Завершено"), complete),
-    )]
 
 
 def event_audit(event):
