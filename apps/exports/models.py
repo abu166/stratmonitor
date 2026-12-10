@@ -24,6 +24,12 @@ class Export(TimestampedModel):
         return self.status == JobStatus.DONE and bool(self.path)
 
     @property
+    def has_source_scope(self):
+        return isinstance(self.source_scope, dict) and all(
+            isinstance(self.source_scope.get(name), list) for name in ("events", "attachments")
+        )
+
+    @property
     def display_range(self):
         start, end = self.filters.get("start"), self.filters.get("end")
         if not start or not end:

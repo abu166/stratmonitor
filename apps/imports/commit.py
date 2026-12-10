@@ -38,7 +38,7 @@ class ImportCommitter:
         if plan is None or period is None:
             raise ValidationError(_("План или открытый отчётный период больше недоступен."))
 
-        preview = ImportPreview(self.user, plan, lock=True)
+        preview = ImportPreview(self.user, plan, period, lock=True)
         rows = list(batch.rows.exclude(action=ImportAction.SKIP))
         if not rows:
             raise ValidationError(_("Нет строк для применения."))

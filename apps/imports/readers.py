@@ -80,7 +80,52 @@ class WordTableReader:
     @staticmethod
     def table(document, index):
         table = document.tables[index]
-        return read_table((cell.text for cell in row.cells) for row in table.rows)
+        WordTableReader._check_layout(table)
+        texts = {}
+
+        def text(cell):
+            # Merged positions share an XML cell. Extract and trim its text only once.
+            if cell._tc not in texts:
+                texts[cell._tc] = cell_text(cell.text)
+            return texts[cell._tc]
+
+        return read_table((text(cell) for cell in row.cells) for row in table.rows)
+
+    @staticmethod
+    def _check_layout(table):
+        limits = settings.STRATMONITOR
+        max_columns = limits["import_max_columns"]
+        max_span = limits["import_max_cell_span"]
+        max_cells = limits["import_max_logical_cells"]
+        error = _("Таблица Word превышает допустимые размеры или содержит некорректное объединение ячеек.")
+        if len(table.columns) > max_columns or len(table.rows) > 2 * limits["import_max_rows"]:
+            raise ValidationError(error)
+
+        total = 0
+        previous_merges = {}
+        for row in table.rows:
+            # Inspect the XML before row.cells expands horizontal and vertical merges.
+            column, trailing = row.grid_cols_before, row.grid_cols_after
+            if min(column, trailing) < 0 or column + trailing > max_columns:
+                raise ValidationError(error)
+            merges = {}
+            for cell in row._tr.tc_lst:
+                span = cell.grid_span
+                if not 1 <= span <= max_span or column + span + trailing > max_columns:
+                    raise ValidationError(error)
+                key = (column, span)
+                if cell.vMerge == "continue":
+                    length = previous_merges.get(key)
+                    if length is None or length >= max_span:
+                        raise ValidationError(error)
+                    merges[key] = length + 1
+                elif cell.vMerge == "restart":
+                    merges[key] = 1
+                column += span
+            total += column + trailing
+            if total > max_cells:
+                raise ValidationError(error)
+            previous_merges = merges
 
 
 @contextmanager

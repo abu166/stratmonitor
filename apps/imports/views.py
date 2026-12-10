@@ -17,7 +17,7 @@ from .mapping import ImportMapper
 from .models import ImportBatch
 from .permissions import can_import
 from .readers import batch_reader
-from .services import save_preview, upload_batch
+from .services import preview_page, save_preview, upload_batch
 
 
 def owned_batch(request, pk):
@@ -45,7 +45,7 @@ def index(request):
 
 @role_required(Role.DSK)
 @require_http_methods(["GET", "HEAD", "POST"])
-@rate_limit("imports", 5, 60)
+@rate_limit("imports", 5, 60, methods=("GET", "HEAD", "POST"))
 def mapping(request, pk):
     batch = owned_batch(request, pk)
     if batch.status == ImportStatus.COMMITTED:
@@ -97,4 +97,4 @@ def preview(request, pk):
             else:
                 messages.success(request, _("Импорт применён."))
                 return redirect("import_preview", pk=pk)
-    return render(request, "imports/preview.html", {"batch": batch, "form": form, "page": paginate(request, batch.rows.all())})
+    return render(request, "imports/preview.html", {"batch": batch, "form": form, "page": preview_page(request, batch)})

@@ -8,6 +8,8 @@ from django.utils.translation import gettext as _
 from apps.accounts.models import Department, User
 from apps.core.enums import ExecutionStatus, ImportAction, Role, TargetType
 from apps.plan.models import Direction, Event
+from apps.reports.models import EventReport
+from apps.reports.workflow import ReportWorkflow
 
 from .mapping import FIELDS, normalized
 from .models import ImportRow
@@ -43,14 +45,19 @@ def decimal_text(value):
     return "".join(value.split()).replace(",", ".")
 
 
+def unavailable_row(number, raw):
+    return ImportRow(row_number=number, raw=raw, parsed={"code": raw.get("code", "")},
+                     errors=[_("Код недоступен")], action=ImportAction.SKIP)
+
+
 class ImportPreview:
-    def __init__(self, user, plan, *, lock=False):
+    def __init__(self, user, plan, period=None, *, lock=False):
+        self.plan = plan
+        self.period = period
         self.directions = Direction.objects.filter(strategic_plan=plan).in_bulk()
         self.by_number = {direction.number: direction for direction in self.directions.values()}
         events = Event.objects.visible_to(user).filter(strategic_plan=plan)
         self.events = events.select_for_update() if lock else events
-        self.deleted = set(Event.objects.filter(strategic_plan=plan, deleted_at__isnull=False)
-                           .values_list("code", flat=True))
         self.names = defaultdict(dict)
         for department in Department.objects.filter(is_active=True):
             for name in {department.name, department.short_name}:
@@ -65,14 +72,28 @@ class ImportPreview:
         source_rows = list(source_rows)
         counts = Counter(raw.get("code", "") for _, raw in source_rows)
         codes = [code for code in counts if code]
-        events = {}
+        events, unavailable, states = {}, set(), {}
         for start in range(0, len(codes), 500):
-            for event in self.events.filter(code__in=codes[start:start + 500]).order_by("pk"):
-                events[event.code] = event
-        return [self._parse(number, raw, counts[raw.get("code", "")] > 1, events.get(raw.get("code", "")))
-                for number, raw in source_rows]
+            selected = set(codes[start:start + 500])
+            visible = {event.code: event for event in self.events.filter(code__in=selected).order_by("pk")}
+            events.update(visible)
+            unavailable.update(Event.objects.filter(strategic_plan=self.plan, code__in=selected - visible.keys())
+                               .values_list("code", flat=True))
+            if self.period and visible:
+                states.update(EventReport.objects.filter(
+                    reporting_period=self.period, event_id__in=[event.pk for event in visible.values()],
+                ).values_list("event_id", "state"))
+        rows = []
+        for number, raw in source_rows:
+            code = raw.get("code", "")
+            if code in unavailable:
+                rows.append(unavailable_row(number, raw))
+            else:
+                event = events.get(code)
+                rows.append(self._parse(number, raw, counts[code] > 1, event, states.get(event.pk) if event else None))
+        return rows
 
-    def _parse(self, number, raw, duplicate, event):
+    def _parse(self, number, raw, duplicate, event, report_state):
         form = RowValues(raw)
         form.is_valid()
         errors = [f"{FIELDS[field][0]} · {error}"
@@ -81,8 +102,6 @@ class ImportPreview:
         parsed = {"code": raw.get("code", ""), "title": values.get("title") or (event.title if event else "")}
         if parsed["code"] and duplicate:
             errors.append(_("Код повторяется в исходном файле."))
-        if parsed["code"] in self.deleted:
-            errors.append(_("Мероприятие с этим кодом удалено."))
 
         direction = self.by_number.get(values.get("direction"))
         if not direction and not raw.get("direction") and event:
@@ -106,6 +125,10 @@ class ImportPreview:
                       updated_at=event.updated_at.isoformat() if event else None)
         parsed["status"] = STATUSES.get(normalized(parsed["status_text"]))
         self._values(raw, values, event, parsed, errors)
+        if self.period and (parsed["actual"] is not None or parsed["status_text"]):
+            error = ReportWorkflow.editability_error(self.period, report_state)
+            if error:
+                errors.append(error)
         action = ImportAction.SKIP if errors else ImportAction.UPDATE if event else ImportAction.CREATE
         return ImportRow(row_number=number, raw=raw, parsed=parsed, errors=errors, action=action)
 

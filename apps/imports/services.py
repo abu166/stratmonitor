@@ -7,14 +7,15 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils.translation import gettext as _
 
-from apps.audit.services import AuditLogger
 from apps.core.authz import authorize
-from apps.core.enums import AuditAction, ImportAction, ImportStatus
+from apps.core.enums import ImportStatus
+from apps.core.pagination import paginate
+from apps.plan.models import Event
 
 from .mapping import ImportMapper
 from .models import ImportBatch, ImportRow
 from .permissions import can_import
-from .preview import ImportPreview
+from .preview import ImportPreview, unavailable_row
 from .readers import open_reader
 
 
@@ -46,7 +47,7 @@ def save_preview(user, batch, table, index, data, mapping):
     plan, period = data["plan"], data["period"]
     source_rows = [(number, {key: values[column] if column < len(values) else "" for key, column in mapping.items()})
                    for number, values in table.rows]
-    rows = ImportPreview(user, plan).rows(source_rows)
+    rows = ImportPreview(user, plan, period).rows(source_rows)
     if not rows:
         raise ValidationError(_("Выбранная таблица не содержит строк данных."))
     batch.rows.all().delete()
@@ -62,3 +63,21 @@ def save_preview(user, batch, table, index, data, mapping):
     }
     batch.save(update_fields=["headers", "mapping", "status", "summary", "updated_at"])
     ImportMapper(table.headers).remember(user, mapping)
+
+
+def preview_page(request, batch):
+    page = paginate(request, batch.rows.all())
+    rows = list(page)
+    visible = Event.objects.visible_to(request.user)
+    source_ids = {row.parsed["event"] for row in rows if row.parsed.get("event")}
+    hidden_ids = source_ids.difference(visible.filter(pk__in=source_ids).values_list("pk", flat=True))
+    codes = {row.raw["code"] for row in rows if row.raw.get("code")}
+    unavailable_codes = set(Event.objects.filter(
+        strategic_plan_id=batch.summary.get("plan"), code__in=codes,
+    ).exclude(pk__in=visible).values_list("code", flat=True))
+    page.object_list = [
+        unavailable_row(row.row_number, row.raw)
+        if row.parsed.get("event") in hidden_ids or row.raw.get("code") in unavailable_codes
+        else row for row in rows
+    ]
+    return page
