@@ -172,3 +172,16 @@ class ExportTests(TestCase):
         self.event.deleted_at = timezone.now()
         self.event.save(update_fields=["deleted_at"])
         self.assertEqual(self.client.get(reverse("export_download", args=[export.pk])).status_code, 404)
+
+    def test_export_with_unknown_source_scope_requires_regeneration(self):
+        export = self.request_export()
+        self.assertTrue((self.root / export.path).is_file())
+        export.source_scope = {}
+        export.save(update_fields=["source_scope"])
+        self.assertEqual(self.client.get(reverse("export_download", args=[export.pk])).status_code, 404)
+        self.assertContains(self.client.get(reverse("exports")), "Сформируйте выгрузку заново.")
+
+    def test_generated_export_with_empty_source_scope_is_downloadable(self):
+        export = self.request_export(direction=make_event().direction_id)
+        self.assertEqual(export.source_scope, {"events": [], "attachments": []})
+        self.download(export)

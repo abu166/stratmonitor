@@ -14,6 +14,7 @@ from django.utils.http import urlsafe_base64_encode
 from apps.accounts.models import User
 from apps.audit.models import AuditLog
 from apps.core.enums import Role
+from apps.core.jobs import Job, run_job
 from apps.core.tests.factories import make_user
 
 
@@ -101,6 +102,20 @@ class AuthenticationTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.check_password("Наука20261234"))
         self.assertFalse(client.get(urlsplit(url).path).context["validlink"])
+        self.assertTrue(AuditLog.objects.filter(action="password_set", user=user, subject_id=str(user.pk)).exists())
+
+    @override_settings(JOBS_EAGER=False)
+    def test_password_link_worker_resolves_current_address(self):
+        self.client.force_login(make_user(role=Role.ADMIN))
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse("adminpanel:password_link", args=[self.user.pk]))
+        self.assertEqual(response.status_code, 302)
+        job = Job.objects.get()
+        self.assertEqual(job.payload, {"user_id": self.user.pk})
+        self.user.email = "updated-address@university.test"
+        self.user.save(update_fields=["email"])
+        run_job(job.pk)
+        self.assertEqual([message.to for message in mail.outbox], [[self.user.email]])
 
     def test_inactive_password_link_is_rejected(self):
         self.user.is_active = False
@@ -109,3 +124,17 @@ class AuthenticationTests(TestCase):
             urlsafe_base64_encode(force_bytes(self.user.pk)), default_token_generator.make_token(self.user),
         ])
         self.assertFalse(self.client.get(url).context["validlink"])
+
+    def test_successful_password_link_redemption_is_audited(self):
+        url = reverse("accounts:set_password", args=[
+            urlsafe_base64_encode(force_bytes(self.user.pk)), default_token_generator.make_token(self.user),
+        ])
+        form_url = self.client.get(url).url
+        data = {"new_password1": "Новыйпароль2026", "new_password2": "Новыйпароль2026"}
+        self.client.post(form_url, data | {"new_password2": "несовпадение"})
+        self.assertFalse(AuditLog.objects.filter(action="password_set").exists())
+        response = self.client.post(form_url, data, REMOTE_ADDR="192.0.2.33", HTTP_USER_AGENT="Проверка пароля")
+        self.assertRedirects(response, reverse("accounts:password_done"))
+        log = AuditLog.objects.get(action="password_set", user=self.user)
+        self.assertEqual((log.subject_id, log.ip, log.user_agent), (str(self.user.pk), "192.0.2.33", "Проверка пароля"))
+        self.assertEqual(log.changes, {})

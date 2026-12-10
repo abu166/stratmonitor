@@ -4,6 +4,7 @@ from unittest.mock import patch
 from django.core import mail
 from django.core.management import call_command
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.core.enums import ReportState, Role
@@ -11,6 +12,7 @@ from apps.core.tests.factories import (
     make_assignee, make_department, make_event, make_period, make_report, make_user,
 )
 from apps.notifications.models import Notification, NotificationLog
+from apps.notifications.permissions import visible_notifications
 
 
 class ScheduledNotificationsTests(TestCase):
@@ -79,8 +81,28 @@ class ScheduledNotificationsTests(TestCase):
         notifications = Notification.objects.filter(kind="WeeklyDigest")
         self.assertCountEqual(notifications.values_list("user_id", flat=True),
                               [self.staff.pk, self.head.pk, self.official.pk])
-        for notification in notifications:
-            self.assertIn(self.event.title, notification.text)
-            self.assertIn("30.09.2026", notification.text)
-            self.assertNotIn(completed.title, notification.text)
+        for user in (self.staff, self.head, self.official):
+            notification = visible_notifications(user).get(kind="WeeklyDigest")
+            self.assertIn(self.event.title, notification.display_text)
+            self.assertIn("30.09.2026", notification.display_text)
+            self.assertNotIn(completed.title, notification.display_text)
+            self.assertEqual(notification.digest_entries.get().event_id, self.event.pk)
         self.assertCountEqual([message.to[0] for message in mail.outbox], [self.head.email, self.official.email])
+
+    def test_bell_rechecks_each_digest_entry_when_assignments_are_removed(self):
+        other = make_event(title="Другое доступное мероприятие")
+        assignment = make_assignee(other, self.official)
+        make_report(other, self.period, deadline_override=self.due)
+        self.run_command("weekly_digest", date(2026, 9, 21))
+        self.client.force_login(self.official)
+        url = reverse("contacts")
+        self.assertContains(self.client.get(url), self.event.title)
+        self.event.assignees.filter(assignable_id=self.official.pk, is_lead=False).delete()
+        response = self.client.get(url)
+        self.assertNotContains(response, self.event.title)
+        self.assertContains(response, other.title)
+        self.assertEqual(response.context["notification_unread_count"], 1)
+        assignment.delete()
+        response = self.client.get(url)
+        self.assertNotContains(response, other.title)
+        self.assertEqual(response.context["notification_unread_count"], 0)

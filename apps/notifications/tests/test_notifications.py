@@ -3,10 +3,13 @@ from django.core.management import call_command
 from django.db import transaction
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.core.enums import JobStatus, Role
-from apps.core.jobs import Job
-from apps.core.tests.factories import make_assignee, make_department, make_event, make_notification, make_user
+from apps.core.jobs import Job, run_job
+from apps.core.tests.factories import (
+    make_assignee, make_department, make_event, make_job, make_notification, make_personal_event, make_user,
+)
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
 
@@ -100,7 +103,52 @@ class NotificationWorkerTests(TransactionTestCase):
         with transaction.atomic():
             notify([user], "AssignedToEvent", None, "Новое назначение", mail=True)
             self.assertFalse(Job.objects.exists())
-        self.assertEqual(Job.objects.get().status, JobStatus.QUEUED)
+        job = Job.objects.get()
+        self.assertEqual(job.status, JobStatus.QUEUED)
+        self.assertEqual(job.payload, {"user_id": user.pk, "notification_id": user.notifications.get().pk})
         call_command("run_worker", once=True)
         self.assertEqual(Job.objects.get().status, JobStatus.DONE)
         self.assertEqual([message.to for message in mail.outbox], [[user.email]])
+
+    @override_settings(JOBS_EAGER=False)
+    def test_worker_skips_deactivated_recipients_and_revoked_event_visibility(self):
+        event = make_event()
+        revoked = make_user(role=Role.OFFICIAL)
+        inactive = make_user(role=Role.OFFICIAL)
+        revoked_assignment = make_assignee(event, revoked)
+        make_assignee(event, inactive, is_lead=False)
+        notify([revoked, inactive], "AssignedToEvent", event, "Мероприятие", mail=True)
+        self.assertEqual(Job.objects.count(), 2)
+        revoked_assignment.delete()
+        inactive.is_active = False
+        inactive.save(update_fields=["is_active"])
+        for job in Job.objects.all():
+            run_job(job.pk)
+        self.assertEqual(mail.outbox, [])
+
+    @override_settings(JOBS_EAGER=False)
+    def test_worker_resolves_current_email_and_checks_personal_event_owner(self):
+        recipient, other = make_user(), make_user()
+        event = make_personal_event(recipient, remind_at=timezone.now(), title="Моё напоминание")
+        moved = make_personal_event(recipient, remind_at=timezone.now(), title="Чужое напоминание")
+        call_command("personal_reminders")
+        self.assertEqual(Job.objects.count(), 2)
+        recipient.email = "new-address@example.test"
+        recipient.save(update_fields=["email"])
+        moved.user = other
+        moved.save(update_fields=["user"])
+        for job in Job.objects.all():
+            run_job(job.pk)
+        self.assertEqual([message.to for message in mail.outbox], [[recipient.email]])
+        self.assertIn(event.title, mail.outbox[0].body)
+        self.assertNotIn(moved.title, mail.outbox[0].body)
+
+    def test_worker_discards_legacy_jobs_without_recipient_and_source_ids(self):
+        job = make_job(payload={
+            "recipient_list": ["previous-address@example.test"], "subject": "Сохранённое письмо",
+            "message": "Данные из прежнего задания", "from_email": "notifications@example.test",
+        })
+        run_job(job.pk)
+        self.assertEqual(mail.outbox, [])
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.payload), (JobStatus.DONE, {}))

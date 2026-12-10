@@ -10,7 +10,9 @@ from apps.accounts.models import Department, User
 from apps.audit.models import AuditLog
 from apps.contacts.models import ImportantContact
 from apps.core.enums import AuditAction, Half, Role
-from apps.core.tests.factories import make_audit, make_contact, make_notification, make_user
+from apps.core.tests.factories import (
+    make_assignee, make_audit, make_contact, make_department, make_event, make_notification, make_user,
+)
 from apps.reports.models import ReportingPeriod
 
 
@@ -110,6 +112,18 @@ class AdministrationTests(TestCase):
                 self.assertEqual(self.client.post(url).status_code, 302)
         self.assertEqual(self.client.post(url).status_code, 429)
         self.assertEqual(len(mail.outbox), 5)
+
+    def test_admin_must_reassign_responsible_staff_before_deleting_account(self):
+        department = make_department()
+        user = make_user(department=department)
+        assignment = make_assignee(make_event(), department, responsible_user=user)
+        self.client.force_login(self.admin)
+        delete = reverse("adminpanel:users_delete", args=[user.pk])
+        self.assertContains(self.client.post(delete), "переназначьте")
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.responsible_user_id, user.pk)
+        self.assertTrue(User.objects.filter(pk=user.pk).exists())
+        self.assertFalse(AuditLog.objects.filter(action=AuditAction.DELETE, subject_id=str(user.pk)).exists())
 
     def test_audit_view_filters_paginates_and_refuses_writes(self):
         url = reverse("adminpanel:audit")

@@ -8,18 +8,19 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from docx import Document
 from openpyxl import Workbook
 
 from apps.audit.models import AuditLog
 from apps.core.enums import ExecutionStatus, ImportAction, ImportStatus, ReportState, Role
 from apps.core.tests.factories import (
-    make_assignee, make_department, make_direction, make_event, make_import_batch, make_period, make_user,
+    make_assignee, make_department, make_direction, make_event, make_import_batch, make_period, make_report, make_user,
 )
 from apps.imports.mapping import ImportMapper
 from apps.imports.models import ImportBatch
 from apps.imports.preview import ImportPreview
-from apps.imports.readers import read_table
+from apps.imports.readers import WordTableReader, read_table
 from apps.plan.models import Event
 from apps.reports.models import EventReport
 from apps.reports.files import MIME
@@ -173,6 +174,80 @@ class ImportTests(TestCase):
         self.assertContains(self.client.post(preview, {"preview_key": "2fbcd869-8013-43ff-a306-a70dea667806"}),
                             "Предпросмотр изменился.")
         self.assertFalse(Event.objects.exists())
-        for _ in range(2):
-            self.client.post(reverse("imports"), {})
         self.assertContains(self.client.post(reverse("imports"), {}), "Слишком много запросов", status_code=429)
+
+    def test_report_rows_are_skipped_when_submitted_or_accepted(self):
+        for state, code in ((ReportState.SUBMITTED, self.row[0]), (ReportState.ACCEPTED, "1.9.8")):
+            event = make_event(direction=self.direction, code=code)
+            make_report(event, self.period, state=state, actual_value=2, executor_comment="До импорта")
+        batch, url = self.upload(rows=[self.row, ["1.9.8", *self.row[1:]]])
+        preview = self.preview(batch, url)
+        self.assertContains(self.client.get(preview), "недоступен для редактирования", count=2)
+        self.assertEqual(list(batch.rows.values_list("action", flat=True)), [ImportAction.SKIP] * 2)
+        self.assertContains(self.client.post(preview, {"preview_key": batch.summary["preview_key"],
+                                                      "apply_statuses": True}), "Нет строк для применения")
+        for report in EventReport.objects.all():
+            self.assertEqual((report.actual_value, report.executor_comment), (2, "До импорта"))
+            self.assertFalse(report.status_history.exists())
+
+    def test_commit_revalidates_report_state_after_preview(self):
+        event = make_event(direction=self.direction, code=self.row[0])
+        report = make_report(event, self.period, actual_value=2, executor_comment="До импорта")
+        batch, url = self.upload()
+        preview = self.preview(batch, url)
+        report.state = ReportState.SUBMITTED
+        report.save(update_fields=["state"])
+        self.assertContains(self.client.post(preview, {"preview_key": batch.summary["preview_key"]}),
+                            "Сформируйте предпросмотр заново.")
+        report.refresh_from_db()
+        self.assertEqual((report.actual_value, report.executor_comment), (2, "До импорта"))
+
+    def test_saved_preview_suppresses_event_values_after_deletion(self):
+        event = make_event(direction=self.direction, code=self.row[0], title="Скрытое название мероприятия")
+        batch, url = self.upload(rows=[[event.code, None, None, None, None, None, None] + self.row[7:]])
+        preview = self.preview(batch, url)
+        self.assertContains(self.client.get(preview), event.title)
+        event.deleted_at = timezone.now()
+        event.save(update_fields=["deleted_at"])
+        response = self.client.get(preview)
+        self.assertNotContains(response, event.title)
+        self.assertContains(response, "Код недоступен")
+
+    def test_reserved_unavailable_codes_have_generic_error(self):
+        for deleted in (None, timezone.now()):
+            event = make_event(direction=self.direction, deleted_at=deleted)
+            preview = ImportPreview(make_user(), self.direction.strategic_plan)
+            row, = preview.rows([(2, {"code": event.code})])
+            self.assertEqual(row.action, ImportAction.SKIP)
+            self.assertEqual(row.errors, ["Код недоступен"])
+
+    def test_mapping_get_and_head_share_import_write_budget(self):
+        batch, url = self.upload()
+        self.assertContains(self.client.get(url), "Предпросмотр")
+        self.assertEqual(self.client.head(url).status_code, 200)
+        self.assertContains(self.client.get(url), "Предпросмотр")
+        self.assertContains(self.client.get(url), "Слишком много запросов", status_code=429)
+        self.assertContains(self.client.post(reverse("imports"), {}), "Слишком много запросов", status_code=429)
+
+    def test_docx_bounds_width_spans_and_logical_cell_count(self):
+        for setting, limit in (("import_max_columns", 3), ("import_max_cell_span", 2),
+                               ("import_max_logical_cells", 12)):
+            with self.subTest(setting=setting), override_settings(STRATMONITOR=settings.STRATMONITOR | {setting: limit}):
+                document = Document()
+                table = document.add_table(rows=4, cols=4)
+                for cell, title in zip(table.rows[0].cells, HEADERS):
+                    cell.text = title
+                if setting == "import_max_cell_span":
+                    table.cell(1, 0).merge(table.cell(3, 0))
+                with self.assertRaisesMessage(ValidationError, "Таблица Word"):
+                    WordTableReader.table(document, 0)
+
+    def test_docx_bounds_horizontal_cell_span(self):
+        with override_settings(STRATMONITOR=settings.STRATMONITOR | {"import_max_cell_span": 2}):
+            document = Document()
+            table = document.add_table(rows=2, cols=5)
+            for cell, title in zip(table.rows[0].cells, HEADERS):
+                cell.text = title
+            table.cell(1, 0).merge(table.cell(1, 2))
+            with self.assertRaisesMessage(ValidationError, "Таблица Word"):
+                WordTableReader.table(document, 0)
