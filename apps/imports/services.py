@@ -12,6 +12,7 @@ from django.utils.translation import gettext as _
 from apps.core.authz import authorize
 from apps.core.enums import ImportStatus
 from apps.core.pagination import paginate
+from apps.core.private_files import open_private, private_directory
 from apps.plan.models import Event, StrategicPlan
 from apps.reports.models import ReportingPeriod
 
@@ -35,9 +36,9 @@ def upload_batch(user, upload):
             raise ValidationError(_("В документе нет листов или таблиц."))
     relative = Path("imports") / str(user.pk) / f"{uuid4()}.{upload.extension}"
     path = settings.STORAGE_PRIVATE_ROOT / relative
-    path.parent.mkdir(parents=True, exist_ok=True)
+    private_directory(path.parent)
     try:
-        with path.open("xb") as output:
+        with open_private(path) as output:
             for chunk in upload.file.chunks():
                 output.write(chunk)
         return ImportBatch.objects.create(user=user, original_name=upload.name, path=relative.as_posix(),

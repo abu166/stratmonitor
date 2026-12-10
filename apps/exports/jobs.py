@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from apps.core.enums import ExportFormat, JobStatus
+from apps.core.private_files import private_directory
 
 from .archive import EvidenceZipBuilder
 from .data import ExportData
@@ -53,7 +54,7 @@ class GenerateExportJob:
         if not cls._lock_attempt(export, job):
             return None
         destination, workspace = cls._paths(export)
-        workspace.mkdir(parents=True)
+        private_directory(workspace)
         return workspace / destination.name
 
     @classmethod

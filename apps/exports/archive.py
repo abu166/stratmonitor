@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.http import Http404
 from django.utils.translation import gettext as _
 
+from apps.core.private_files import ensure_directory, open_private
 from apps.reports.files import AttachmentStorage
 
 from .excel import ExcelReportBuilder
@@ -58,12 +59,13 @@ class EvidenceZipBuilder:
     def build(self, data, destination):
         evidence, paths = self.evidence_entries(data)
         with TemporaryDirectory(dir=destination.parent) as temporary:
+            ensure_directory(Path(temporary))
             spreadsheet = Path(temporary) / "report.xlsx"
             ExcelReportBuilder().build(data, spreadsheet, evidence_paths=paths)
             total = spreadsheet.stat().st_size
             self._check_size(total)
             zip_path = Path(temporary) / "evidence.zip"
-            with ZipFile(zip_path, "w", compression=ZIP_DEFLATED) as archive:
+            with open_private(zip_path) as output, ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
                 archive.write(spreadsheet, "report.xlsx")
                 for _result, attachment in evidence:
                     self._check_size(total + attachment.size)

@@ -2,6 +2,7 @@ from django import forms
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 
+from apps.core.uploads import upload_limits_hint
 from apps.plan.models import StrategicPlan
 from apps.reports.files import AttachmentStorage
 from apps.reports.models import ReportingPeriod
@@ -13,6 +14,12 @@ class ImportUploadForm(forms.Form):
     file = forms.FileField(label=_("Файл Excel или Word"), widget=forms.ClearableFileInput(
         attrs={"accept": ".xlsx,.docx"},
     ))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["file"].help_text = _("Один файл размером до %(limit)s МБ. %(request_limits)s") % {
+            "limit": settings.STRATMONITOR["import_max_mb"], "request_limits": upload_limits_hint(),
+        }
 
     def clean_file(self):
         return AttachmentStorage.validate(self.cleaned_data["file"], allowed_extensions=("xlsx", "docx"),

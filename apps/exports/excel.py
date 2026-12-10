@@ -8,6 +8,7 @@ from openpyxl.cell import Cell
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from apps.core.private_files import open_private
 from apps.analytics.metrics import DEPARTMENT_HEADERS, STATUS_LABELS
 from apps.core.decimals import PORTABLE_DECIMAL_DIGITS
 from apps.reports.deadlines import DeadlineResolver
@@ -88,4 +89,5 @@ class ExcelReportBuilder:
             + ([evidence_paths[file.pk]] if evidence_paths is not None else [])
             for result, file in data.evidence()
         ), widths)
-        book.save(destination)
+        with open_private(destination, "wb") as output:
+            book.save(output)

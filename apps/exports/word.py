@@ -8,6 +8,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.shared import Mm, Pt
 
+from apps.core.private_files import open_private
 from apps.analytics.metrics import STATUS_LABELS
 from apps.reports.deadlines import DeadlineResolver
 
@@ -96,4 +97,5 @@ class WordReportBuilder:
                         document.add_paragraph(text(_("%(name)s (версия %(version)s)") % {
                             "name": file.original_name, "version": file.version,
                         }), style="List Bullet")
-        document.save(destination)
+        with open_private(destination, "wb") as output:
+            document.save(output)
