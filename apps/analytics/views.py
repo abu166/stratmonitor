@@ -1,11 +1,10 @@
-from urllib.parse import urlencode
-
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_safe
 
+from apps.core.system_settings import current_settings
 from apps.plan.models import Event
 
 from .forms import DashboardFilterForm
@@ -13,19 +12,28 @@ from .metrics import DEPARTMENT_HEADERS, STATUS_LABELS
 from .queries import DashboardQuery
 
 
+STATUS_COLORS = {
+    "done": "#059669",
+    "partial": "#d97706",
+    "in_progress": "#0284c7",
+    "not_done": "#e11d48",
+    "unassessed": "#64748b",
+}
+
+
 def chart_data(data, filters):
     query = {key: getattr(value, "pk", value) for key, value in filters.items() if value}
 
     def link(**overrides):
-        return f"{reverse('plan:index')}?{urlencode(query | overrides)}"
+        return reverse("plan:index", query=query | overrides)
 
     return {
         "statuses": [{
             "key": key, "label": label, "count": data["summary"].execution.counts[key],
-            "url": link(status=key),
+            "url": link(status=key), "color": STATUS_COLORS[key],
         } for key, label in STATUS_LABELS.items()],
         "directions": [{
-            "label": str(direction), "counts": summary.execution.counts,
+            "label": str(direction), "counts": summary.execution.counts, "url": link(direction=direction.pk),
             "urls": {key: link(direction=direction.pk, status=key) for key in STATUS_LABELS},
         } for direction, summary in data["directions"]],
         "departments": [{
@@ -45,10 +53,11 @@ def dashboard(request):
     context = {"form": form}
     if form.is_valid():
         dashboard_query = DashboardQuery(request.user, form.cleaned_data)
-        data = dashboard_query.run()
+        data = dashboard_query.run(weight=current_settings(request=request).partial_weight)
         context |= data | {
             "active_period": dashboard_query.period,
-            "charts": chart_data(data, form.cleaned_data),
+            "charts": chart_data(data, form.cleaned_data | {"period": dashboard_query.period}),
+            "timeline_assessed": any(index is not None for _, index in data["periods"]),
             "department_headers": DEPARTMENT_HEADERS,
         }
     return render(request, "dashboard/index.html", context)

@@ -10,6 +10,7 @@ from apps.analytics.progress import ProgressCalculator
 from apps.analytics.queries import (
     EventResult, department_summaries, direction_summaries, filtered_events, filtered_reports, summarize, with_assignments,
 )
+from apps.core.system_settings import current_settings
 from apps.plan.models import EventAssignee
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.models import Attachment, EventReport
@@ -49,9 +50,11 @@ class ExportData:
                      .select_related("uploaded_by").order_by("original_name", "version", "pk")),
         )
         self.results = [EventResult(report.event, report) for report in reports if report.event is not None]
-        self.summary = summarize(self.results, self.today)
-        self.directions = direction_summaries(self.results, self.today)
-        self.departments = department_summaries(self.results, self.today, department=filters.get("department"))
+        weight = current_settings().partial_weight
+        self.summary = summarize(self.results, self.today, weight=weight)
+        self.directions = direction_summaries(self.results, self.today, weight=weight)
+        self.departments = department_summaries(self.results, self.today, department=filters.get("department"),
+                                                weight=weight)
 
     @property
     def date_range(self):

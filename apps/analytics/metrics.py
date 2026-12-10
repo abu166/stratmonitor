@@ -19,13 +19,14 @@ def percentage(value, total):
 
 
 class ExecutionIndex:
-    def __init__(self, reports):
+    def __init__(self, reports, *, weight=None):
         self.counts = dict.fromkeys(STATUS_LABELS, 0)
         for report in reports:
             status = report.execution_status if report else None
             self.counts[status if status in ExecutionStatus.values else UNASSESSED] += 1
         self.assessed = sum(self.counts[status] for status in ExecutionStatus.values)
-        weight = Decimal(str(settings.STRATMONITOR["partial_weight"]))
+        if weight is None:
+            weight = Decimal(str(settings.STRATMONITOR["partial_weight"]))
         self.ratio = Fraction(self.done + weight * self.partial) / self.assessed if self.assessed else None
         self.index = percentage(self.done + weight * self.partial, self.assessed)
         self.done_percent = percentage(self.done, self.assessed)
