@@ -9,7 +9,10 @@
     <h2>{{ name }}</h2>
     <ul class="people-list">
     {% for event in tasks %}
-        <li class="task-entry"><a href="{% url 'plan:detail' event.pk %}">{{ event.code }} · {{ event.title }}</a>
+        <li class="task-entry"><div>
+            <a href="{% url 'plan:detail' event.pk %}">{{ event.code }} · {{ event.title }}</a>
+            <p class="muted">{% translate "Цель" %} · {% include "components/event_target.html" %}</p>
+            </div>
             <div class="actions">{% report_state_badge event.report_state %}{% deadline_badge event.effective_deadline %}</div>
         </li>
     {% empty %}<li class="muted">{% translate "В этой группе пока нет задач." %}</li>{% endfor %}

@@ -22,7 +22,7 @@
     </div>
     <dl class="key-values">
         {% if not event.is_binary and progress is not None %}
-        <dt>{% translate "Прогресс" %}</dt><dd>{{ progress }} %</dd>
+        <dt>{% translate "Прогресс" %}</dt><dd>{{ progress|ru_number }} %</dd>
         {% endif %}
         {% if report.submitted_at %}
         <dt>{% translate "Отправлен" %}</dt><dd>{{ report.submitted_at|date:"d.m.Y H:i" }} · {{ report.submitted_by }}{% if report.submitted_late %} · {% translate "С опозданием" %}{% endif %}</dd>
@@ -46,9 +46,7 @@
     {% elif report.pk %}
     <dl class="key-values">
         <dt>{% translate "Фактическое значение" %}</dt>
-        <dd>{% if event.is_binary %}
-            {% if report.actual_binary is None %}—{% elif report.actual_binary %}{% translate "Да" %}{% else %}{% translate "Нет" %}{% endif %}
-        {% else %}{{ report.actual_value|default_if_none:"—" }}{% if report.actual_value is not None %} {{ event.unit|default_if_none:"" }}{% endif %}{% endif %}</dd>
+        <dd>{% include "components/report_actual.html" %}</dd>
         <dt>{% translate "Комментарий исполнителя" %}</dt><dd>{{ report.executor_comment|default:"—"|linebreaksbr }}</dd>
     </dl>
     {% endif %}

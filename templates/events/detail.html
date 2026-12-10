@@ -15,7 +15,7 @@
     {% if event.description %}<p>{{ event.description|linebreaksbr }}</p>{% endif %}
     <dl class="key-values mt-4">
         <dt>{% translate "Цель" %}</dt>
-        <dd>{% if event.is_binary %}{{ event.get_target_type_display }}{% else %}{{ event.target_value|default_if_none:"—" }} {{ event.unit|default_if_none:"" }}{% endif %}</dd>
+        <dd>{% include "components/event_target.html" %}</dd>
         <dt>{% translate "Целевой год" %}</dt><dd>{{ event.target_year|stringformat:"d" }}</dd>
         <dt>{% translate "Срок мероприятия" %}</dt><dd>{% deadline_badge event.deadline %}</dd>
     </dl>

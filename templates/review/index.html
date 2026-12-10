@@ -13,12 +13,13 @@
 {% if page %}
 <div class="surface table-wrap">
 <table>
-    <thead><tr><th>{% translate "Мероприятие" %}</th><th>{% translate "Направление" %}</th><th>{% translate "Период" %}</th><th>{% translate "Отправлен" %}</th></tr></thead>
+    <thead><tr><th>{% translate "Мероприятие" %}</th><th>{% translate "Направление" %}</th><th>{% translate "Фактическое значение" %}</th><th>{% translate "Период" %}</th><th>{% translate "Отправлен" %}</th></tr></thead>
     <tbody>
     {% for report in page %}
     <tr>
         <td><a href="{% url 'plan:detail' report.event_id %}?period={{ report.reporting_period_id }}#review">{{ report.event.code }} · {{ report.event.title }}</a></td>
         <td>{% direction_badge report.event.direction %}</td>
+        <td>{% include "components/report_actual.html" with event=report.event %}</td>
         <td>{{ report.reporting_period }}</td>
         <td>{{ report.submitted_at|date:"d.m.Y H:i" }}<br>{{ report.submitted_by }}</td>
     </tr>

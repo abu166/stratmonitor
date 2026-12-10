@@ -11,8 +11,8 @@
 <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
     {% for label, value, percent in summary.kpis %}
         {% if value is None %}{% kpi_tile label "—" %}
-        {% elif percent %}{% with formatted=value|floatformat:"-1"|add:"%" %}{% kpi_tile label formatted %}{% endwith %}
-        {% else %}{% kpi_tile label value %}{% endif %}
+        {% elif percent %}{% with formatted=value|ru_number|add:" %" %}{% kpi_tile label formatted %}{% endwith %}
+        {% else %}{% kpi_tile label value|ru_number %}{% endif %}
     {% endfor %}
 </div>
 {% if summary.assigned or periods %}
@@ -68,7 +68,7 @@
                 <tbody>
                     {% for department, stats in departments %}
                         <tr><th scope="row">{{ department.short_name }}</th>
-                            {% for value in stats.table_values %}<td>{{ value|default_if_none:"—" }}</td>{% endfor %}
+                            {% for value in stats.table_values %}<td>{{ value|ru_number }}</td>{% endfor %}
                         </tr>
                     {% endfor %}
                 </tbody>

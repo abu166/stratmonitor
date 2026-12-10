@@ -1,0 +1,4 @@
+{% load i18n ui %}
+{% if event.is_binary %}
+    {% if report.actual_binary is None %}—{% elif report.actual_binary %}{% translate "Да" %}{% else %}{% translate "Нет" %}{% endif %}
+{% else %}{{ report.actual_value|ru_number }}{% if report.actual_value is not None and event.unit %} {{ event.unit }}{% endif %}{% endif %}
