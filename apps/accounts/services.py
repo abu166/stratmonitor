@@ -32,15 +32,21 @@ def send_password_link_mail(user_id, credential_version=0):
         return
     if not settings.PUBLIC_BASE_URL:
         raise ValueError("PUBLIC_BASE_URL is required to send a password link.")
-    path = reverse("accounts:set_password", kwargs={
-        "uidb64": urlsafe_base64_encode(force_bytes(user.pk)),
-        "token": credential_token_generator.make_token(user),
-    })
-    context = {"recipient": user.get_full_name(), "url": f"{settings.PUBLIC_BASE_URL}{path}"}
-    send_mail(
+    context = {"recipient": user.get_full_name(), "url": password_setup_url(user)}
+    delivered = send_mail(
         recipient_list=[user.email],
         subject=_("СтратМонитор · Установить пароль"),
         message=render_to_string("accounts/password_email.txt", context),
         html_message=render_to_string("accounts/password_email.html", context),
         from_email=settings.DEFAULT_FROM_EMAIL,
     )
+    if delivered != 1:
+        raise RuntimeError("Mail backend did not deliver the message.")
+
+
+def password_setup_url(user):
+    path = reverse("accounts:set_password", kwargs={
+        "uidb64": urlsafe_base64_encode(force_bytes(user.pk)),
+        "token": credential_token_generator.make_token(user),
+    })
+    return f"{settings.PUBLIC_BASE_URL}{path}"

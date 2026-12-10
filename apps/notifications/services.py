@@ -53,7 +53,7 @@ def enqueue_pending_mail(ids=None):
             if job and settings.JOBS_EAGER:
                 run_job(job.pk)
         except Exception:
-            logger.exception("Не удалось поставить письмо в очередь для уведомления %s", pk)
+            logger.error("mail_enqueue_failed", extra={"event": "mail_enqueue_failed"})
 
 
 @transaction.atomic
@@ -90,10 +90,14 @@ def send_notification_mail(user_id, notification_id, mandatory=False):
                for entry in notification.visible_digest_entries]
     context = {"recipient": user.get_full_name(), "text": notification.text, "entries": entries,
                "url": f"{base}{path}" if base and not entries else ""}
-    send_mail(
+    if base and not mandatory:
+        context["preferences_url"] = f'{base}{reverse("accounts:profile")}'
+    delivered = send_mail(
         subject=_("СтратМонитор · Уведомление"),
         message=unescape(render_to_string("notifications/email.txt", context)),
         html_message=render_to_string("notifications/email.html", context),
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[user.email],
     )
+    if delivered != 1:
+        raise RuntimeError("Mail backend did not deliver the message.")

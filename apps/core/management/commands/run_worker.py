@@ -1,4 +1,6 @@
-from time import monotonic, sleep
+from signal import SIGTERM, signal
+from threading import Event
+from time import monotonic
 
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
@@ -17,8 +19,20 @@ class Command(BaseCommand):
         parser.add_argument("--once", action="store_true", help="Обработать доступные задания и завершиться.")
 
     def handle(self, *args, **options):
+        stop = Event()
+        if options["once"]:
+            self.work(stop, once=True)
+            return
+        previous = signal(SIGTERM, lambda *_: stop.set())
+        try:
+            self.work(stop, once=False)
+        finally:
+            signal(SIGTERM, previous)
+
+    @staticmethod
+    def work(stop, *, once):
         next_prune = monotonic()
-        while True:
+        while not stop.is_set():
             close_old_connections()
             if monotonic() >= next_prune:
                 prune_expired_buckets()
@@ -30,8 +44,10 @@ class Command(BaseCommand):
                 status=JobStatus.QUEUED, run_after__lte=timezone.now(),
             ).order_by("run_after", "pk").values_list("pk", flat=True)[:100])
             for pk in ids:
+                if stop.is_set():
+                    return
                 run_job(pk, renew_lease=True)
             if not ids:
-                if options["once"]:
+                if once:
                     return
-                sleep(2)
+                stop.wait(2)
