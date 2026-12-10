@@ -1,0 +1,183 @@
+from datetime import timedelta
+
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.audit.models import AuditLog
+from apps.core.enums import ExecutionStatus, Half, ReportState, Role, TargetType
+from apps.core.tests.factories import (
+    make_assignee, make_department, make_direction, make_event, make_observer, make_period, make_report, make_user,
+)
+from apps.plan.models import Event
+
+
+class EventViewsTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.department, cls.other = make_department(), make_department()
+        cls.staff = make_user(department=cls.department)
+        cls.stranger = make_user(department=cls.other)
+        cls.head = make_user(role=Role.DEPT_HEAD, department=cls.department)
+        cls.dsk = make_user(role=Role.DSK)
+        cls.admin = make_user(role=Role.ADMIN)
+        cls.official = make_user(role=Role.OFFICIAL)
+        cls.direction = make_direction()
+        cls.event = make_event(direction=cls.direction, code="1.5.1",
+                               title="Провести внешнюю оценку обучения", created_by=cls.dsk)
+        cls.assignment = make_assignee(cls.event, cls.department, responsible_user=cls.staff)
+
+    def event_data(self, code="1.8.3"):
+        return {
+            "code": code, "title": "Организовать обучение преподавателей", "direction": self.direction.pk,
+            "target_type": TargetType.PERCENT, "target_value": "75,00", "unit": "%", "target_year": 2026,
+            "deadline": "2026-07-30", "observers": [self.stranger.pk],
+            "assignments-TOTAL_FORMS": 2, "assignments-INITIAL_FORMS": 0,
+            "assignments-0-department": self.department.pk, "assignments-0-responsible_user": self.staff.pk,
+            "assignments-0-is_lead": "on", "assignments-1-official": self.official.pk,
+        }
+
+    def test_scoped_list_detail_and_child_lookups(self):
+        self.client.force_login(self.stranger)
+        urls = [reverse(f"plan:{name}", args=[self.event.pk]) for name in ("detail", "edit", "delete")]
+        urls += [reverse("plan:responsible", args=[self.event.pk, self.assignment.pk])]
+        self.assertNotContains(self.client.get(reverse("plan:index")), self.event.title)
+        for url in urls:
+            self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_login(self.staff)
+        self.assertContains(self.client.get(urls[0]), self.event.title)
+        self.assertEqual(self.client.post(urls[1]).status_code, 403)
+        self.assertEqual(self.client.post(urls[2]).status_code, 403)
+        self.assertEqual(self.client.post(urls[3]).status_code, 403)
+        different_event = make_event()
+        different_assignment = make_assignee(different_event, self.department)
+        self.client.force_login(self.head)
+        self.assertEqual(self.client.get(reverse("plan:responsible", args=[
+            self.event.pk, different_assignment.pk,
+        ])).status_code, 404)
+
+    def test_dsk_event_crud_audit_and_soft_delete(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(reverse("plan:create"), self.event_data()).status_code, 403)
+        self.client.force_login(self.dsk)
+        self.assertContains(self.client.get(reverse("plan:create")), "Ведущий исполнитель")
+        response = self.client.post(reverse("plan:create"), self.event_data() | {"created_by": self.admin.pk})
+        self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
+        event = Event.objects.get(code="1.8.3")
+        self.assertEqual(event.created_by, self.dsk)
+        self.assertEqual(event.strategic_plan_id, self.direction.strategic_plan_id)
+        self.assertEqual(event.assignees.count(), 2)
+        self.assertEqual(event.assignees.filter(is_lead=True).count(), 1)
+        self.assertTrue(event.observers.filter(user=self.stranger, added_by=self.dsk).exists())
+        edit_url = reverse("plan:edit", args=[event.pk])
+        self.assertContains(self.client.get(edit_url), "Изменить мероприятие")
+        self.assertRedirects(self.client.post(edit_url, self.event_data() | {
+            "deadline": "2026-08-30", "observers": [], "assignments-INITIAL_FORMS": 2,
+            "assignments-1-DELETE": "on",
+        }), reverse("plan:detail", args=[event.pk]))
+        self.assertEqual(event.assignees.count(), 1)
+        self.assertFalse(event.observers.exists())
+        audit = AuditLog.objects.filter(subject_type="event", subject_id=str(event.pk))
+        self.assertTrue(audit.filter(action="deadline_changed").exists())
+        self.assertContains(self.client.get(reverse("plan:detail", args=[event.pk]), {"tab": "journal"}), "Изменение срока")
+        delete_url = reverse("plan:delete", args=[event.pk])
+        self.assertContains(self.client.get(delete_url), "Удалить мероприятие?")
+        self.assertTrue(Event.objects.visible_to(self.dsk).filter(pk=event.pk).exists())
+        self.assertRedirects(self.client.post(delete_url), reverse("plan:index"))
+        event.refresh_from_db()
+        self.assertIsNotNone(event.deleted_at)
+        self.assertTrue(audit.filter(action="delete").exists())
+        self.assertEqual(self.client.get(reverse("plan:detail", args=[event.pk])).status_code, 404)
+
+    def test_responsible_and_lead_validation(self):
+        self.client.force_login(self.dsk)
+        url = reverse("plan:create")
+        response = self.client.post(url, self.event_data() | {"assignments-0-responsible_user": self.stranger.pk})
+        self.assertContains(response, "Выберите сотрудника назначенного департамента.")
+        response = self.client.post(url, self.event_data() | {"assignments-1-is_lead": "on"})
+        self.assertContains(response, "Укажите ровно одного ведущего исполнителя.")
+        response = self.client.post(url, self.event_data() | {"assignments-0-is_lead": ""})
+        self.assertContains(response, "Укажите ровно одного ведущего исполнителя.")
+        response = self.client.post(url, self.event_data() | {
+            "assignments-1-official": "", "assignments-1-department": self.department.pk,
+        })
+        self.assertContains(response, "Уберите повторяющихся исполнителей.")
+        self.assertFalse(Event.objects.filter(code="1.8.3").exists())
+
+    def test_head_can_assign_only_own_department(self):
+        make_assignee(self.event, self.other, responsible_user=self.stranger)
+        another_staff = make_user(department=self.department)
+        self.client.force_login(self.head)
+        url = reverse("plan:responsible", args=[self.event.pk, self.assignment.pk])
+        self.assertContains(self.client.get(url), "Назначить ответственного")
+        self.assertContains(self.client.post(url, {"responsible_user": self.stranger.pk}), "Выберите корректный вариант")
+        self.assertRedirects(self.client.post(url, {"responsible_user": another_staff.pk}), reverse("plan:detail", args=[self.event.pk]))
+        self.assignment.refresh_from_db()
+        self.assertEqual(self.assignment.responsible_user, another_staff)
+        other = self.event.assignees.exclude(pk=self.assignment.pk).get()
+        self.assertEqual(self.client.post(reverse("plan:responsible", args=[self.event.pk, other.pk])).status_code, 403)
+
+    def test_filters_search_cyrillic_explicit_period_and_executor(self):
+        today = timezone.localdate()
+        current_half = Half.FIRST if today.month <= 9 else Half.SECOND
+        current = make_period(year=today.year, half=current_half)
+        old = make_period(year=today.year - 1)
+        make_report(self.event, old, execution_status=ExecutionStatus.DONE)
+        make_report(self.event, current, execution_status=ExecutionStatus.PARTIAL)
+        make_assignee(self.event, self.official)
+        self.client.force_login(self.admin)
+        index = reverse("plan:index")
+        self.assertContains(self.client.get(index, {
+            "q": "внешнюю ОЦЕНКУ", "status": ExecutionStatus.PARTIAL, "year": 2026,
+            "direction": self.direction.pk, "department": self.department.pk, "executor": self.official.pk,
+        }), self.event.title)
+        self.assertNotContains(self.client.get(index, {"status": ExecutionStatus.DONE}), self.event.title)
+        self.assertContains(self.client.get(index, {"status": ExecutionStatus.DONE, "period": old.pk}), self.event.title)
+        unreported = make_event(title="Открыть ресурсный центр")
+        response = self.client.get(index, {"period": old.pk})
+        self.assertContains(response, self.event.title)
+        self.assertNotContains(response, unreported.title)
+
+    def test_event_card_escapes_user_supplied_content(self):
+        self.event.description = "<script>alert(1)</script>\nСтрока отчёта"
+        self.event.save()
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("plan:detail", args=[self.event.pk]))
+        self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;<br>Строка отчёта", html=True)
+        self.assertNotContains(response, "<script>alert(1)</script>")
+
+    def test_event_deadline_filters_and_sort(self):
+        today = timezone.localdate()
+        monday = today - timedelta(days=today.weekday())
+        overdue = make_event(title="Прошедший срок", deadline=monday - timedelta(days=1))
+        due = make_event(title="Срок на этой неделе", deadline=monday + timedelta(days=6))
+        self.client.force_login(self.admin)
+        index = reverse("plan:index")
+        response = self.client.get(index, {"overdue": "on"})
+        self.assertIn(overdue, response.context["page"].object_list)
+        self.assertNotIn(due, response.context["page"].object_list)
+        response = self.client.get(index, {"due_this_week": "on"})
+        self.assertNotIn(overdue, response.context["page"].object_list)
+        self.assertIn(due, response.context["page"].object_list)
+        response = self.client.get(index, {"sort": "-deadline"})
+        deadlines = [event.deadline for event in response.context["page"]]
+        self.assertEqual(deadlines, sorted(deadlines, reverse=True))
+
+    def test_tasks_group_current_period_report_states_and_show_only_eligible_events(self):
+        today = timezone.localdate()
+        period = make_period(year=today.year, half=Half.FIRST if today.month <= 9 else Half.SECOND)
+        events = [make_event(direction=self.direction) for _ in range(5)]
+        for event in events[:4]:
+            make_assignee(event, self.department, responsible_user=self.staff)
+        make_observer(events[4], self.staff)
+        for event, state in zip(events[:3], [ReportState.RETURNED, ReportState.SUBMITTED, ReportState.ACCEPTED]):
+            make_report(event, period, state=state)
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("plan:tasks"))
+        groups = [list(group) for _, group in response.context["groups"]]
+        self.assertCountEqual(groups[0], [self.event, events[0], events[3]])
+        self.assertEqual(groups[1:], [[events[1]], [events[2]]])
+        self.assertContains(response, "Нужно заполнить")
+        self.assertNotIn(events[4], groups[0])
+        self.client.force_login(self.official)
+        self.assertContains(self.client.get(reverse("plan:tasks")), "Мои задачи")

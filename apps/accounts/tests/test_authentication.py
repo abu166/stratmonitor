@@ -1,0 +1,111 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
+
+from django.contrib.auth.tokens import default_token_generator
+from django.contrib.sessions.models import Session
+from django.core import mail
+from django.core.cache import cache
+from django.test import Client, TestCase, override_settings
+from django.urls import reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+
+from apps.accounts.models import User
+from apps.audit.models import AuditLog
+from apps.core.enums import Role
+from apps.core.tests.factories import make_user
+
+
+class AuthenticationTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = make_user(email="ivan.petrov@university.test", password="Университет2026")
+        self.login_url = reverse("accounts:login")
+
+    def test_login_rotates_session_and_audits(self):
+        session = self.client.session
+        session["before"] = "данные сессии"
+        session.save()
+        old_key = session.session_key
+        response = self.client.post(
+            self.login_url, {"username": " IVAN.PETROV@university.test ", "password": "Университет2026"},
+            REMOTE_ADDR="192.0.2.1", HTTP_USER_AGENT="Проверка входа",
+        )
+        self.assertRedirects(response, reverse("home"))
+        self.assertNotEqual(old_key, self.client.session.session_key)
+        self.assertFalse(Session.objects.filter(session_key=old_key).exists())
+        self.user.refresh_from_db()
+        self.assertIsNotNone(self.user.last_login_at)
+        log = AuditLog.objects.get(action="login", user=self.user)
+        self.assertEqual(log.ip, "192.0.2.1")
+        self.assertEqual(log.user_agent, "Проверка входа")
+        self.assertEqual(log.subject_id, str(self.user.pk))
+
+    def assert_login_limit(self):
+        for _ in range(5):
+            response = self.client.post(self.login_url, {"username": self.user.email.upper(), "password": "ошибка"})
+            self.assertContains(response, "Неверная электронная почта или пароль.")
+        response = Client().post(self.login_url, {"username": self.user.email, "password": "Университет2026"})
+        self.assertContains(response, "Слишком много запросов", status_code=429)
+        self.assertGreater(int(response["Retry-After"]), 0)
+        self.assertEqual(self.client.post(self.login_url, {"username": "other@university.test", "password": "x"}).status_code, 200)
+        self.assertEqual(self.client.post(
+            self.login_url, {"username": self.user.email, "password": "Университет2026"}, REMOTE_ADDR="192.0.2.2",
+        ).status_code, 302)
+
+    def test_login_limit_groups_case_variants_per_email_and_ip(self):
+        self.assert_login_limit()
+
+    def test_login_limit_uses_shared_file_cache(self):
+        with TemporaryDirectory() as folder:
+            with self.settings(RATE_LIMIT_CACHE_DIR=Path(folder), CACHES={"default": {
+                "BACKEND": "django.core.cache.backends.filebased.FileBasedCache", "LOCATION": folder,
+            }}):
+                self.assert_login_limit()
+                self.assertTrue(list((Path(folder) / "locks").iterdir()))
+
+    def test_profile_and_post_only_logout(self):
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse("accounts:profile")), self.user.email)
+        self.assertEqual(self.client.get(reverse("accounts:logout")).status_code, 405)
+        self.assertRedirects(self.client.post(reverse("accounts:logout")), self.login_url)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_admin_provisions_first_password_with_one_use_link(self):
+        admin = make_user(role=Role.ADMIN)
+        self.client.force_login(admin)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse("adminpanel:users_create"), {
+                "email": "olga.smirnova@university.test", "first_name": "Ольга", "last_name": "Смирнова",
+                "role": Role.STAFF, "is_active": "on", "is_superuser": "on", "password": "Пароль12345",
+            })
+        self.assertRedirects(response, reverse("adminpanel:users"))
+        user = User.objects.get(email="olga.smirnova@university.test")
+        self.assertFalse(user.has_usable_password())
+        self.assertFalse(user.is_superuser)
+        self.assertEqual(mail.outbox[0].to, [user.email])
+        self.assertIn("Установить пароль", mail.outbox[0].subject)
+        self.assertIn(">Установить пароль</a>", mail.outbox[0].alternatives[0].content)
+        url = next(line.split()[-1] for line in mail.outbox[0].body.splitlines() if "/set-password/" in line)
+        client = Client()
+        response = client.get(urlsplit(url).path)
+        self.assertNotIn(urlsplit(url).path, response.url)
+        form_url = response.url
+        for password in ("Буквы123", "Бездобавленияцифр", "123456789012"):
+            response = client.post(form_url, {"new_password1": password, "new_password2": password})
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.context["form"].errors)
+        response = client.post(form_url, {"new_password1": "Наука20261234", "new_password2": "Наука20261234"})
+        self.assertRedirects(response, reverse("accounts:password_done"))
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Наука20261234"))
+        self.assertFalse(client.get(urlsplit(url).path).context["validlink"])
+
+    def test_inactive_password_link_is_rejected(self):
+        self.user.is_active = False
+        self.user.save()
+        url = reverse("accounts:set_password", args=[
+            urlsafe_base64_encode(force_bytes(self.user.pk)), default_token_generator.make_token(self.user),
+        ])
+        self.assertFalse(self.client.get(url).context["validlink"])

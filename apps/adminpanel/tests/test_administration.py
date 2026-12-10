@@ -1,0 +1,146 @@
+from datetime import date
+
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.accounts.models import Department, User
+from apps.audit.models import AuditLog
+from apps.contacts.models import ImportantContact
+from apps.core.enums import AuditAction, Half, Role
+from apps.core.tests.factories import make_audit, make_contact, make_notification, make_user
+from apps.reports.models import ReportingPeriod
+
+
+class AdministrationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.admin = make_user(role=Role.ADMIN)
+        cls.dsk = make_user(role=Role.DSK)
+
+    def test_department_and_contact_management(self):
+        self.client.force_login(self.admin)
+        data = {"name": "Департамент развития кампуса", "short_name": "Кампус", "is_active": "on"}
+        self.assertContains(self.client.get(reverse("adminpanel:departments_create")), "Краткое название")
+        self.assertRedirects(self.client.post(reverse("adminpanel:departments_create"), data), reverse("adminpanel:departments"))
+        department = Department.objects.get(name=data["name"])
+        self.assertContains(self.client.get(reverse("adminpanel:departments")), department.name)
+        edit_url = reverse("adminpanel:departments_edit", args=[department.pk])
+        self.assertContains(self.client.get(edit_url), department.name)
+        self.assertRedirects(self.client.post(edit_url, data | {"room": "507"}), reverse("adminpanel:departments"))
+        department.refresh_from_db()
+        self.assertEqual(department.room, "507")
+        delete_url = reverse("adminpanel:departments_delete", args=[department.pk])
+        self.assertContains(self.client.get(delete_url), department.name)
+        self.assertRedirects(self.client.post(delete_url), reverse("adminpanel:departments"))
+        self.assertFalse(Department.objects.filter(pk=department.pk).exists())
+
+        self.client.force_login(self.dsk)
+        self.assertEqual(self.client.get(reverse("adminpanel:departments")).status_code, 403)
+        contact_data = {"title": "Служба охраны", "phone": "+7 7172 33 22 11", "note": "Круглосуточно", "sort": 2}
+        self.assertContains(self.client.get(reverse("adminpanel:contacts_create")), "Телефон")
+        self.assertRedirects(self.client.post(reverse("adminpanel:contacts_create"), contact_data), reverse("adminpanel:contacts"))
+        contact = ImportantContact.objects.get(title=contact_data["title"])
+        self.assertContains(self.client.get(reverse("adminpanel:contacts")), contact.title)
+        self.assertContains(self.client.get(reverse("contacts")), contact.phone)
+        edit_url = reverse("adminpanel:contacts_edit", args=[contact.pk])
+        self.assertContains(self.client.get(edit_url), contact.title)
+        self.assertRedirects(self.client.post(edit_url, contact_data | {"phone": "1100"}), reverse("adminpanel:contacts"))
+        delete_url = reverse("adminpanel:contacts_delete", args=[contact.pk])
+        self.assertContains(self.client.get(delete_url), contact.title)
+        self.assertRedirects(self.client.post(delete_url), reverse("adminpanel:contacts"))
+
+    def test_period_crud_closing_and_reopening_for_both_roles(self):
+        self.client.force_login(self.dsk)
+        data = {"year": 2027, "half": Half.SECOND, "submission_opens_on": "2027-12-01", "submission_deadline": "2027-12-31"}
+        self.assertContains(self.client.get(reverse("adminpanel:periods_create")), "Крайний срок приёма")
+        self.assertRedirects(self.client.post(reverse("adminpanel:periods_create"), data), reverse("adminpanel:periods"))
+        period = ReportingPeriod.objects.get()
+        self.assertEqual((period.starts_on, period.ends_on), (date(2027, 10, 1), date(2027, 12, 31)))
+        self.assertContains(self.client.get(reverse("adminpanel:periods")), "31.12.2027")
+        self.assertContains(self.client.get(reverse("adminpanel:periods_edit", args=[period.pk])), "31")
+        self.assertRedirects(self.client.post(reverse("adminpanel:periods_edit", args=[period.pk]),
+                                             data | {"submission_deadline": "2028-01-05"}), reverse("adminpanel:periods"))
+        close = reverse("adminpanel:close_period", args=[period.pk])
+        self.assertEqual(self.client.get(close).status_code, 405)
+        self.assertRedirects(self.client.post(close), reverse("adminpanel:periods"))
+        period.refresh_from_db()
+        self.assertIsNotNone(period.closed_at)
+        self.client.force_login(self.admin)
+        self.assertRedirects(self.client.post(reverse("adminpanel:reopen_period", args=[period.pk])), reverse("adminpanel:periods"))
+        period.refresh_from_db()
+        self.assertIsNone(period.closed_at)
+        self.assertTrue(AuditLog.objects.filter(user=self.dsk, action=AuditAction.PERIOD_CLOSED).exists())
+        self.assertTrue(AuditLog.objects.filter(user=self.admin, action=AuditAction.PERIOD_REOPENED).exists())
+        delete = reverse("adminpanel:periods_delete", args=[period.pk])
+        self.assertContains(self.client.get(delete), "Отчётный период")
+        self.assertRedirects(self.client.post(delete), reverse("adminpanel:periods"))
+
+    def test_admin_updates_roles_and_active_state_and_can_delete_unreferenced_user(self):
+        user = make_user()
+        self.client.force_login(self.admin)
+        data = {
+            "email": user.email, "first_name": "Мария", "last_name": "Иванова", "role": Role.LEADERSHIP,
+            "position": "Руководитель аппарата", "phone_internal": "331",
+        }
+        edit = reverse("adminpanel:users_edit", args=[user.pk])
+        self.assertContains(self.client.get(edit), "Установить пароль")
+        self.assertRedirects(self.client.post(edit, data), reverse("adminpanel:users"))
+        user.refresh_from_db()
+        self.assertEqual(user.role, Role.LEADERSHIP)
+        self.assertEqual(user.phone_internal, "331")
+        self.assertFalse(user.is_active)
+        self.assertTrue(AuditLog.objects.filter(action=AuditAction.ROLE_CHANGED, subject_id=str(user.pk)).exists())
+        delete = reverse("adminpanel:users_delete", args=[user.pk])
+        self.assertContains(self.client.get(delete), "Удалить эту запись?")
+        self.assertRedirects(self.client.post(delete), reverse("adminpanel:users"))
+        self.assertFalse(User.objects.filter(pk=user.pk).exists())
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_password_resend_throttled_and_post_only(self):
+        cache.clear()
+        self.client.force_login(self.admin)
+        user = make_user()
+        url = reverse("adminpanel:password_link", args=[user.pk])
+        self.assertEqual(self.client.get(url).status_code, 405)
+        with self.captureOnCommitCallbacks(execute=True):
+            for _ in range(5):
+                self.assertEqual(self.client.post(url).status_code, 302)
+        self.assertEqual(self.client.post(url).status_code, 429)
+        self.assertEqual(len(mail.outbox), 5)
+
+    def test_audit_view_filters_paginates_and_refuses_writes(self):
+        url = reverse("adminpanel:audit")
+        entry = make_audit(user=self.admin, action=AuditAction.UPDATE, subject_id="101")
+        for pk in range(26):
+            make_audit(user=self.dsk, action=AuditAction.CREATE, subject_id=str(pk))
+        for user in (self.admin, self.dsk):
+            self.client.force_login(user)
+            response = self.client.get(url)
+            self.assertTrue(response.context["page"].has_next())
+            self.assertContains(response, "Страница 1 из 2")
+            response = self.client.get(url, {"user": self.admin.pk, "action": AuditAction.UPDATE,
+                                            "date_from": timezone.localdate().isoformat()})
+            self.assertEqual(list(response.context["page"]), [entry])
+            self.assertEqual(self.client.post(url, {"action": "delete"}).status_code, 405)
+
+    def test_role_navigation_and_notification_count(self):
+        make_notification(self.admin)
+        make_notification(self.admin, read_at=timezone.now())
+        make_notification(self.dsk)
+        make_contact()
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "Администрирование")
+        self.assertNotContains(response, "Проверка")
+        self.assertEqual(response.context["notification_unread_count"], 1)
+        self.assertContains(self.client.get(reverse("contacts")), "Служба безопасности кампуса")
+        self.client.force_login(self.dsk)
+        response = self.client.get(reverse("home"))
+        self.assertContains(response, "Периоды")
+        self.assertContains(response, "Проверка")
+        self.assertNotContains(response, "Администрирование")
+        for name in ("calendar", "review", "exports", "imports"):
+            self.assertContains(self.client.get(reverse(name)), "Раздел пока недоступен.")
