@@ -10,6 +10,7 @@ from apps.accounts.models import Department, User
 from apps.core.decimals import DECIMAL_PLACES, PORTABLE_DECIMAL_DIGITS
 from apps.core.enums import ExecutionStatus, ImportAction, Role, TargetType
 from apps.plan.models import Direction, Event
+from apps.plan.visibility import assignment_types
 from apps.reports.models import EventReport
 from apps.reports.workflow import ReportWorkflow
 
@@ -167,12 +168,29 @@ class ImportPreview:
             )
             if review_only:
                 parsed["review_only"] = True
+                if self._plan_changes(event, parsed):
+                    errors.append(_("Строка изменения статуса отчёта не может изменять мероприятие или исполнителей."))
             elif error := ReportWorkflow.editability_error(self.period, report_state):
                 errors.append(error)
         elif self.period and self.period.closed_at:
             errors.append(ReportWorkflow.editability_error(self.period, None))
         action = ImportAction.SKIP if errors else ImportAction.UPDATE if event else ImportAction.CREATE
         return ImportRow(row_number=number, raw=raw, parsed=parsed, errors=errors, action=action)
+
+    @staticmethod
+    def _plan_changes(event, parsed):
+        target = Decimal(parsed["target"]) if parsed["target"] is not None else None
+        if (parsed.get("direction"), parsed["title"], parsed["target_type"], target,
+                parsed["unit"], parsed["deadline"]) != (
+                event.direction_id, event.title, event.target_type, event.target_value,
+                event.unit or "", event.deadline.isoformat()):
+            return True
+        if parsed["executors"]:
+            department_type, user_type = assignment_types()
+            types = {"department": department_type.pk, "official": user_type.pk}
+            selected = {(types[row["kind"]], row["id"]) for row in parsed["executors"]}
+            return selected != set(event.assignees.values_list("assignable_type_id", "assignable_id"))
+        return False
 
     def _executors(self, value, errors):
         selected = {}
@@ -189,7 +207,9 @@ class ImportPreview:
     @staticmethod
     def _values(raw, values, event, parsed, errors, unit):
         target = values.get("target") if raw.get("target") else (event.target_value if event else None)
-        if target is None:
+        if event and not raw.get("target") and unit == (event.unit or ""):
+            target_type = event.target_type
+        elif target is None:
             target_type = event.target_type if event else TargetType.BINARY
         elif normalized(unit or "") in {"тг", "тг.", "₸", "тенге", "kzt"}:
             target_type = TargetType.AMOUNT

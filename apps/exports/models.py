@@ -7,7 +7,7 @@ from apps.core.models import TimestampedModel
 
 
 class Export(TimestampedModel):
-    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="exports")
+    user = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="exports")
     format = models.CharField(max_length=4, choices=ExportFormat)
     filters = models.JSONField(default=dict)
     source_scope = models.JSONField(default=dict, editable=False)

@@ -60,6 +60,15 @@ class ImportCommitter:
         event_id = values["event"]
         event = (Event.objects.visible_to(self.user).get(pk=event_id) if event_id
                  else Event(target_year=period.year))
+        if values.get("review_only"):
+            report = event.reports.get(reporting_period=period)
+            if report.execution_status != values["status"] or report.state != ReportState.ACCEPTED:
+                self.workflow.set_status(
+                    report, values["status"], comment=_("Импорт"),
+                    reason=_("Импорт") if report.execution_status and report.execution_status != values["status"] else "",
+                )
+            return
+
         before = snapshot(event, EventForm.Meta.fields) if event_id else {}
         event.direction_id = values["direction"]
         event.code, event.title = values["code"], values["title"]
@@ -73,14 +82,7 @@ class ImportCommitter:
         if changed_deadline:
             notify_deadline(event)
 
-        if values.get("review_only"):
-            report = event.reports.get(reporting_period=period)
-            if report.execution_status != values["status"] or report.state != ReportState.ACCEPTED:
-                self.workflow.set_status(
-                    report, values["status"], comment=_("Импорт"),
-                    reason=_("Импорт") if report.execution_status and report.execution_status != values["status"] else "",
-                )
-        elif values["actual"] is not None or values["status_text"] or (
+        if values["actual"] is not None or values["status_text"] or (
             values.get("report_state") and values["comment"]
         ):
             report = self.workflow.get_or_create(event, period)

@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
 from docx import Document
 from openpyxl import load_workbook
-from openpyxl.utils.cell import range_boundaries
+from openpyxl.utils.cell import coordinate_to_tuple, range_boundaries
 
 from apps.core.enums import ImportSource
 from apps.reports.files import MAX_XML_BYTES, read_xml
@@ -82,21 +82,70 @@ class SpreadsheetTableReader:
     @staticmethod
     def table(book, index, *, headers_only=False):
         sheet = book.worksheets[index]
-        sheet.reset_dimensions()
         # Read-only openpyxl preserves number formats but does not expose merged ranges.
         xml = read_xml(book._archive, sheet._worksheet_path, MAX_XML_BYTES)
-        starts = {}
-        for merge in xml.findall(f"{SPREADSHEET_NS}mergeCells/{SPREADSHEET_NS}mergeCell"):
-            col, start, _, end = range_boundaries(merge.attrib["ref"])
-            if start < end:
-                starts.setdefault(start, []).append((col - 1, end))
-        return _read_table(((cells, None) for cells in SpreadsheetTableReader._rows(sheet, starts)),
+        height, width, starts = SpreadsheetTableReader._check_layout(xml)
+        rows = sheet.iter_rows(max_row=height, max_col=width) if height and width else ()
+        return _read_table(((cells, None) for cells in SpreadsheetTableReader._rows(rows, starts)),
                            headers_only=headers_only)
 
     @staticmethod
-    def _rows(sheet, starts):
+    def _check_layout(xml):
+        limits = settings.STRATMONITOR
+        max_rows = HEADER_SCAN_ROWS + limits["import_max_rows"]
+        max_columns = limits["import_max_columns"]
+        max_span = limits["import_max_cell_span"]
+        max_cells = limits["import_max_logical_cells"]
+        error = _("Лист Excel превышает допустимые размеры или содержит некорректное объединение ячеек.")
+        height = width = 0
+
+        def include(row, column):
+            nonlocal height, width
+            height, width = max(height, row), max(width, column)
+            if row < 1 or column < 1 or height > max_rows or width > max_columns or height * width > max_cells:
+                raise ValidationError(error)
+
+        starts = {}
+        try:
+            for dimension in xml.iter(f"{SPREADSHEET_NS}dimension"):
+                left, top, right, bottom = range_boundaries(dimension.attrib["ref"])
+                if not (1 <= left <= right and 1 <= top <= bottom):
+                    raise ValidationError(error)
+                include(bottom, right)
+
+            previous_row = 0
+            for row in xml.iter(f"{SPREADSHEET_NS}row"):
+                number = int(row.get("r", previous_row + 1))
+                if number <= previous_row:
+                    raise ValidationError(error)
+                include(number, 1)
+                previous_row, previous_column = number, 0
+                for cell in row:
+                    reference = cell.get("r")
+                    cell_row, column = coordinate_to_tuple(reference) if reference else (number, previous_column + 1)
+                    if cell_row != number or column <= previous_column:
+                        raise ValidationError(error)
+                    include(cell_row, column)
+                    previous_column = column
+
+            merged_cells = 0
+            for merge in xml.iter(f"{SPREADSHEET_NS}mergeCell"):
+                left, top, right, bottom = range_boundaries(merge.attrib["ref"])
+                rows, columns = bottom - top + 1, right - left + 1
+                merged_cells += rows * columns
+                if min(left, top, rows, columns) < 1 or max(rows, columns) > max_span or merged_cells > max_cells:
+                    raise ValidationError(error)
+                include(bottom, right)
+                if top < bottom:
+                    starts.setdefault(top, []).append((left - 1, bottom))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValidationError(error) from exc
+        return height, width, starts
+
+    @staticmethod
+    def _rows(rows, starts):
         active = {}
-        for number, cells in enumerate(sheet.iter_rows(), 1):
+        for number, cells in enumerate(rows, 1):
             values = []
             for cell in cells:
                 value = cell.value

@@ -1,5 +1,5 @@
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from shutil import rmtree
 from uuid import uuid4
 
 from django.conf import settings
@@ -27,10 +27,34 @@ class GenerateExportJob:
     def start(cls, export_id, job):
         if job is not None and not job.claim().select_for_update().first():
             return None
-        running = Export.objects.filter(pk=export_id, status=JobStatus.QUEUED)
-        if running.update(status=JobStatus.RUNNING, updated_at=timezone.now()):
-            return Export.objects.select_related("user").get(pk=export_id)
-        return None
+        export = Export.objects.select_for_update().filter(pk=export_id, status=JobStatus.QUEUED).first()
+        if export is not None:
+            export.status = JobStatus.RUNNING
+            export.path = (Path("exports") / str(export.user_id) / f"{uuid4()}.{export.format}").as_posix()
+            export.save(update_fields=["status", "path", "updated_at"])
+        return export
+
+    @staticmethod
+    def _lock_attempt(export, job):
+        if job is not None and not job.claim().select_for_update().first():
+            return False
+        return Export.objects.select_for_update().filter(
+            pk=export.pk, status=JobStatus.RUNNING, path=export.path,
+        ).first() is not None
+
+    @staticmethod
+    def _paths(export):
+        destination = settings.STORAGE_PRIVATE_ROOT / export.path
+        return destination, destination.with_name(f"{destination.name}.work")
+
+    @classmethod
+    @transaction.atomic
+    def prepare(cls, export, job):
+        if not cls._lock_attempt(export, job):
+            return None
+        destination, workspace = cls._paths(export)
+        workspace.mkdir(parents=True)
+        return workspace / destination.name
 
     @classmethod
     def run(cls, export_id, job=None):
@@ -40,52 +64,64 @@ class GenerateExportJob:
         try:
             if not can_export(export.user, export):
                 raise ValidationError(_("Доступ к выгрузке отозван."))
-            cls._generate(export)
+            output = cls.prepare(export, job)
+            if output is None:
+                return
+            cls._generate(export, output)
+            cls.finish(export, job, output=output)
         except Exception as error:
-            export.status = JobStatus.FAILED
             export.error = " ".join(error.messages) if isinstance(error, ValidationError) else _(
                 "Не удалось сформировать выгрузку.",
             )
             cls.finish(export, job)
             raise
-        else:
-            export.status = JobStatus.DONE
-            cls.finish(export, job)
 
-    @staticmethod
+    @classmethod
     @transaction.atomic
-    def finish(export, job):
-        if job is not None and not job.claim().select_for_update().first():
-            if export.path:
-                (settings.STORAGE_PRIVATE_ROOT / export.path).unlink(missing_ok=True)
+    def finish(cls, export, job, *, output=None):
+        if not cls._lock_attempt(export, job):
             return
+        destination, workspace = cls._paths(export)
+        if output is not None:
+            output.replace(destination)
+        else:
+            destination.unlink(missing_ok=True)
+        cls._remove_workspace(workspace)
+        export.status = JobStatus.DONE if output is not None else JobStatus.FAILED
+        if output is None:
+            export.path, export.source_scope = "", {}
         export.finished_at = timezone.now()
         export.save(update_fields=["status", "path", "source_scope", "error", "finished_at", "updated_at"])
 
     @staticmethod
-    def recover(export_id, status, error):
+    def _remove_workspace(workspace):
+        try:
+            rmtree(workspace)
+        except FileNotFoundError:
+            pass
+
+    @classmethod
+    def recover(cls, export_id, status, error):
         export = Export.objects.select_for_update().filter(pk=export_id).first()
         if export is None:
             return JobStatus.FAILED
         if export.status in {JobStatus.DONE, JobStatus.FAILED}:
             return export.status
+        if export.path:
+            destination, workspace = cls._paths(export)
+            destination.unlink(missing_ok=True)
+            cls._remove_workspace(workspace)
+        export.path, export.source_scope = "", {}
         export.status = status
         export.error = error if status == JobStatus.FAILED else ""
         export.finished_at = timezone.now() if status == JobStatus.FAILED else None
-        export.save(update_fields=["status", "error", "finished_at", "updated_at"])
+        export.save(update_fields=["status", "path", "source_scope", "error", "finished_at", "updated_at"])
         return status
 
     @classmethod
-    def _generate(cls, export):
+    def _generate(cls, export, output):
         data = ExportData(export.user, export.filters)
-        relative = Path("exports") / str(export.user_id) / f"{uuid4()}.{export.format}"
-        destination = settings.STORAGE_PRIVATE_ROOT / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        with TemporaryDirectory(dir=destination.parent) as temporary:
-            output = Path(temporary) / destination.name
-            cls.builders[export.format]().build(data, output)
-            output.replace(destination)
-        export.path = relative.as_posix()
+        cls.builders[export.format]().build(data, output)
         export.source_scope = {
             "events": sorted({result.event.pk for result in data.results}),
             "attachments": sorted({attachment.pk for _, attachment in data.evidence()}),
