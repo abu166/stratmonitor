@@ -1,12 +1,14 @@
 from django.urls import include, path
 
+from apps.analytics.views import dashboard
 from apps.calendar_app import views as calendar_views
 from apps.contacts import views as contacts_views
-from apps.core import views
+from apps.exports import views as export_views
+from apps.imports import views as import_views
 from apps.reports import views as reports_views
 
 urlpatterns = [
-    path("", views.home, name="home"),
+    path("", dashboard, name="home"),
     path("accounts/", include("apps.accounts.urls")),
     path("events/", include("apps.plan.urls")),
     path("administration/", include("apps.adminpanel.urls")),
@@ -15,6 +17,9 @@ urlpatterns = [
     path("notifications/", include("apps.notifications.urls")),
     path("contacts/", contacts_views.index, name="contacts"),
     path("review/", reports_views.review, name="review"),
-    path("exports/", views.exports, name="exports"),
-    path("imports/", views.imports, name="imports"),
+    path("exports/", export_views.index, name="exports"),
+    path("exports/<int:pk>/download/", export_views.download, name="export_download"),
+    path("imports/", import_views.index, name="imports"),
+    path("imports/<int:pk>/mapping/", import_views.mapping, name="import_mapping"),
+    path("imports/<int:pk>/preview/", import_views.preview, name="import_preview"),
 ]
