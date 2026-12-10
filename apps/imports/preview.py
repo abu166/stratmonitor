@@ -1,0 +1,151 @@
+import re
+from collections import Counter, defaultdict
+
+from django import forms
+from django.core.exceptions import ValidationError
+from django.utils.translation import gettext as _
+
+from apps.accounts.models import Department, User
+from apps.core.enums import ExecutionStatus, ImportAction, Role, TargetType
+from apps.plan.models import Direction, Event
+
+from .mapping import FIELDS, normalized
+from .models import ImportRow
+
+STATUSES = {
+    "исполнено": ExecutionStatus.DONE, "+": ExecutionStatus.DONE,
+    "частично исполнено": ExecutionStatus.PARTIAL, "в работе": ExecutionStatus.IN_PROGRESS,
+    "не исполнено": ExecutionStatus.NOT_DONE, "-": ExecutionStatus.NOT_DONE, "−": ExecutionStatus.NOT_DONE,
+} | {status.value: status for status in ExecutionStatus}
+BINARY = {"+": True, "да": True, "1": True, "-": False, "−": False, "нет": False, "0": False}
+
+
+class RowValues(forms.Form):
+    code = forms.CharField(max_length=50)
+    title = forms.CharField(max_length=255, required=False)
+    unit = forms.CharField(max_length=40, required=False)
+    target = forms.DecimalField(max_digits=18, decimal_places=2, required=False)
+    actual = forms.CharField(required=False)
+    direction = forms.IntegerField(required=False, min_value=1, max_value=5)
+    deadline = forms.DateField(required=False, input_formats=["%d.%m.%Y", "%Y-%m-%d"])
+    executors = forms.CharField(required=False)
+    status = forms.CharField(required=False)
+    comment = forms.CharField(required=False)
+
+    def __init__(self, raw):
+        raw = raw.copy()
+        if raw.get("target"):
+            raw["target"] = decimal_text(raw["target"])
+        super().__init__(raw)
+
+
+def decimal_text(value):
+    return "".join(value.split()).replace(",", ".")
+
+
+class ImportPreview:
+    def __init__(self, user, plan, *, lock=False):
+        self.directions = Direction.objects.filter(strategic_plan=plan).in_bulk()
+        self.by_number = {direction.number: direction for direction in self.directions.values()}
+        events = Event.objects.visible_to(user).filter(strategic_plan=plan)
+        self.events = events.select_for_update() if lock else events
+        self.deleted = set(Event.objects.filter(strategic_plan=plan, deleted_at__isnull=False)
+                           .values_list("code", flat=True))
+        self.names = defaultdict(dict)
+        for department in Department.objects.filter(is_active=True):
+            for name in {department.name, department.short_name}:
+                self.names[normalized(name)][("department", department.pk)] = name
+        for official in User.objects.filter(role=Role.OFFICIAL, is_active=True):
+            full_name = official.get_full_name()
+            names = {full_name, f"{official.last_name} {official.first_name}", f"{official.first_name} {official.last_name}"}
+            for name in filter(str.strip, names):
+                self.names[normalized(name)][("official", official.pk)] = full_name
+
+    def rows(self, source_rows):
+        source_rows = list(source_rows)
+        counts = Counter(raw.get("code", "") for _, raw in source_rows)
+        codes = [code for code in counts if code]
+        events = {}
+        for start in range(0, len(codes), 500):
+            for event in self.events.filter(code__in=codes[start:start + 500]).order_by("pk"):
+                events[event.code] = event
+        return [self._parse(number, raw, counts[raw.get("code", "")] > 1, events.get(raw.get("code", "")))
+                for number, raw in source_rows]
+
+    def _parse(self, number, raw, duplicate, event):
+        form = RowValues(raw)
+        form.is_valid()
+        errors = [f"{FIELDS[field][0]} · {error}"
+                  for field, entries in form.errors.items() for error in entries]
+        values = form.cleaned_data
+        parsed = {"code": raw.get("code", ""), "title": values.get("title") or (event.title if event else "")}
+        if parsed["code"] and duplicate:
+            errors.append(_("Код повторяется в исходном файле."))
+        if parsed["code"] in self.deleted:
+            errors.append(_("Мероприятие с этим кодом удалено."))
+
+        direction = self.by_number.get(values.get("direction"))
+        if not direction and not raw.get("direction") and event:
+            direction = self.directions.get(event.direction_id)
+        if not direction:
+            errors.append(_("Укажите существующий номер направления в выбранном плане."))
+        else:
+            parsed.update(direction=direction.pk, direction_name=str(direction))
+        if not parsed["title"]:
+            errors.append(_("Укажите название мероприятия."))
+        deadline = values.get("deadline") or (event.deadline if event else None)
+        if not deadline:
+            errors.append(_("Укажите срок мероприятия."))
+        parsed["deadline"] = deadline.isoformat() if deadline else None
+
+        executors = self._executors(values.get("executors", ""), errors)
+        if not executors and event is None:
+            errors.append(_("Укажите хотя бы одного исполнителя."))
+        parsed.update(executors=executors, comment=values.get("comment", ""),
+                      status_text=values.get("status", ""), event=event.pk if event else None,
+                      updated_at=event.updated_at.isoformat() if event else None)
+        parsed["status"] = STATUSES.get(normalized(parsed["status_text"]))
+        self._values(raw, values, event, parsed, errors)
+        action = ImportAction.SKIP if errors else ImportAction.UPDATE if event else ImportAction.CREATE
+        return ImportRow(row_number=number, raw=raw, parsed=parsed, errors=errors, action=action)
+
+    def _executors(self, value, errors):
+        selected = {}
+        for token in filter(None, map(str.strip, re.split(r"[,;]", value))):
+            matches = self.names.get(normalized(token), {})
+            if len(matches) == 1:
+                selected.update(matches)
+            elif matches:
+                errors.append(_("Несколько исполнителей подходят под «%(name)s».") % {"name": token})
+            else:
+                errors.append(_("Не найден департамент или должностное лицо «%(name)s».") % {"name": token})
+        return [{"kind": kind, "id": pk, "name": name} for (kind, pk), name in selected.items()]
+
+    @staticmethod
+    def _values(raw, values, event, parsed, errors):
+        unit = values.get("unit") if "unit" in raw else (event.unit if event else "")
+        target = values.get("target") if raw.get("target") else (event.target_value if event else None)
+        if target is None:
+            target_type = event.target_type if event else TargetType.BINARY
+        elif normalized(unit or "") in {"тг", "тг.", "₸", "тенге", "kzt"}:
+            target_type = TargetType.AMOUNT
+        elif event and not raw.get("unit") and not event.is_binary:
+            target_type = event.target_type
+        else:
+            target_type = TargetType.PERCENT
+        actual = values.get("actual")
+        parsed.update(unit=unit, target_type=target_type, target=str(target) if target is not None else None, actual=None)
+        if not actual:
+            return
+        if target_type == TargetType.BINARY:
+            if normalized(actual) in BINARY:
+                parsed["actual"] = BINARY[normalized(actual)]
+                return
+        else:
+            try:
+                parsed["actual"] = str(RowValues.base_fields["target"].clean(decimal_text(actual)))
+                return
+            except ValidationError:
+                pass
+        errors.append(_("Укажите корректное фактическое значение."))
+

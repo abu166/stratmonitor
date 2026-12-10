@@ -1,6 +1,9 @@
-from django.db import models
+from datetime import date
 
-from apps.core.enums import ImportAction, ImportSource, ImportStatus
+from django.db import models
+from django.utils.translation import gettext as _
+
+from apps.core.enums import ExecutionStatus, ImportAction, ImportSource, ImportStatus
 from apps.core.models import TimestampedModel
 
 
@@ -30,3 +33,30 @@ class ImportRow(TimestampedModel):
         db_table = "import_rows"
         ordering = ("row_number",)
         constraints = [models.UniqueConstraint(fields=["import_batch", "row_number"], name="import_batch_row_unique")]
+
+    @property
+    def actual_display(self):
+        value = self.parsed.get("actual")
+        if isinstance(value, bool):
+            return _("Да") if value else _("Нет")
+        return value if value is not None else "—"
+
+    @property
+    def deadline_display(self):
+        value = self.parsed.get("deadline")
+        return date.fromisoformat(value).strftime("%d.%m.%Y") if value else "—"
+
+    @property
+    def status_display(self):
+        value = self.parsed.get("status")
+        return ExecutionStatus(value).label if value else ""
+
+
+class ImportMapping(models.Model):
+    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE)
+    signature = models.CharField(max_length=64)
+    mapping = models.JSONField(default=dict)
+
+    class Meta:
+        db_table = "import_mappings"
+        constraints = [models.UniqueConstraint(fields=["user", "signature"], name="import_mapping_owner_signature")]

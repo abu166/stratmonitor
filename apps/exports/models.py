@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.db import models
 
 from apps.core.enums import ExportFormat, JobStatus
@@ -8,6 +10,7 @@ class Export(TimestampedModel):
     user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="exports")
     format = models.CharField(max_length=4, choices=ExportFormat)
     filters = models.JSONField(default=dict)
+    source_scope = models.JSONField(default=dict, editable=False)
     status = models.CharField(max_length=12, choices=JobStatus, default=JobStatus.QUEUED)
     path = models.CharField(max_length=255, blank=True)
     error = models.TextField(blank=True)
@@ -15,3 +18,14 @@ class Export(TimestampedModel):
 
     class Meta:
         db_table = "exports"
+
+    @property
+    def is_ready(self):
+        return self.status == JobStatus.DONE and bool(self.path)
+
+    @property
+    def display_range(self):
+        start, end = self.filters.get("start"), self.filters.get("end")
+        if not start or not end:
+            return "—"
+        return " – ".join(date.fromisoformat(value).strftime("%d.%m.%Y") for value in (start, end))

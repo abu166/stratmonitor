@@ -1,0 +1,63 @@
+from django import forms
+from django.conf import settings
+from django.utils.translation import gettext_lazy as _
+
+from apps.plan.models import StrategicPlan
+from apps.reports.files import AttachmentStorage
+from apps.reports.models import ReportingPeriod
+
+from .mapping import FIELDS
+
+
+class ImportUploadForm(forms.Form):
+    file = forms.FileField(label=_("Файл Excel или Word"), widget=forms.ClearableFileInput(
+        attrs={"accept": ".xlsx,.docx"},
+    ))
+
+    def clean_file(self):
+        return AttachmentStorage.validate(self.cleaned_data["file"], allowed_extensions=("xlsx", "docx"),
+                                          max_mb=settings.STRATMONITOR["import_max_mb"])
+
+
+class SelectTableForm(forms.Form):
+    table = forms.TypedChoiceField(coerce=int, label=_("Лист Excel или таблица Word"))
+
+    def __init__(self, *args, choices, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["table"].choices = choices
+
+
+class ImportMappingForm(forms.Form):
+    plan = forms.ModelChoiceField(queryset=StrategicPlan.objects.all(), label=_("Стратегический план"))
+    period = forms.ModelChoiceField(queryset=ReportingPeriod.objects.filter(closed_at__isnull=True),
+                                    label=_("Отчётный период"))
+
+    def __init__(self, *args, headers, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = [(index, _("%(column)s · %(name)s") % {
+            "column": index + 1, "name": header or _("Без заголовка"),
+        }) for index, header in enumerate(headers)]
+        for key, (label, _aliases) in FIELDS.items():
+            self.fields[key] = forms.TypedChoiceField(
+                choices=[("", "—"), *choices], coerce=int, empty_value=None, required=key == "code", label=label,
+            )
+
+    def clean(self):
+        data = super().clean()
+        chosen = set()
+        for key in FIELDS:
+            index = data.get(key)
+            if index is not None:
+                if index in chosen:
+                    self.add_error(key, _("Этот столбец уже выбран."))
+                chosen.add(index)
+        return data
+
+    @property
+    def mapping(self):
+        return {key: self.cleaned_data[key] for key in FIELDS if self.cleaned_data.get(key) is not None}
+
+
+class ImportCommitForm(forms.Form):
+    apply_statuses = forms.BooleanField(required=False, label=_("Применить статусы из файла"))
+    preview_key = forms.UUIDField(widget=forms.HiddenInput)
