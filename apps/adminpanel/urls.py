@@ -21,6 +21,7 @@ urlpatterns = [
     path("settings/", settings_views.edit, name="settings"),
     path("audit/", views.audit_view, name="audit"),
     path("users/<int:pk>/password-link/", views.password_link, name="password_link"),
+    path("users/<int:pk>/end-sessions/", views.end_sessions, name="end_sessions"),
     path("periods/<int:pk>/close/confirm/", views.confirm_period_state, {"close": True}, name="confirm_close_period"),
     path("periods/<int:pk>/reopen/confirm/", views.confirm_period_state, {"close": False}, name="confirm_reopen_period"),
     path("periods/<int:pk>/close/", views.period_state, {"close": True}, name="close_period"),

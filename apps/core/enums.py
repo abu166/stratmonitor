@@ -99,6 +99,7 @@ class AuditAction(models.TextChoices):
     PERIOD_REOPENED = "period_reopened", _("Открытие периода")
     PASSWORD_LINK = "password_link", _("Отправка ссылки установки пароля")
     PASSWORD_SET = "password_set", _("Установка пароля")
+    SESSIONS_REVOKED = "sessions_revoked", _("Завершение всех сеансов")
     REPORT_SAVED = "report_saved", _("Сохранение отчёта")
     REPORT_SUBMITTED = "report_submitted", _("Отправка отчёта")
     REPORT_RETURNED = "report_returned", _("Возврат отчёта")

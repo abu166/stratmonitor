@@ -19,8 +19,8 @@ from apps.core.ratelimit import rate_limit
 from apps.reports.models import ReportingPeriod
 from apps.reports.permissions import can_manage_period
 
-from .forms import AuditFilterForm, ClosePeriodForm, ReopenPeriodForm
-from .services import send_password_link
+from .forms import AuditFilterForm, ClosePeriodForm, ReopenPeriodForm, RevokeSessionsForm
+from .services import revoke_sessions, send_password_link
 
 
 @role_required(Role.ADMIN)
@@ -37,6 +37,18 @@ def password_link(request, pk):
             messages.success(request, _("Ссылка «Установить пароль» поставлена в очередь на отправку."))
     except ValidationError as error:
         messages.error(request, error.messages[0])
+    return redirect("adminpanel:users_edit", pk=pk)
+
+
+@role_required(Role.ADMIN)
+@require_POST
+@transaction.atomic
+def end_sessions(request, pk):
+    user = get_object_or_404(User.objects.select_for_update(), pk=pk)
+    authorize(request.user, can_manage_user, user)
+    if RevokeSessionsForm(request.POST).is_valid():
+        revoke_sessions(request, user)
+        messages.success(request, _("Все сеансы пользователя завершены."))
     return redirect("adminpanel:users_edit", pk=pk)
 
 

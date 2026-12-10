@@ -20,8 +20,8 @@ class Command(BaseCommand):
         if not settings.DEBUG and not options["force"]:
             raise CommandError(_("Для запуска требуется DEBUG=True или ключ --force."))
         reset = options["reset"]
-        if reset and connection.vendor != "sqlite":
-            raise CommandError(_("Восстановление демонстрационных данных доступно только на локальной базе SQLite."))
+        if reset and connection.vendor != "sqlite" and not settings.DEBUG:
+            raise CommandError(_("Восстановление демонстрационных данных вне SQLite требует DEBUG=True."))
         now = timezone.now()
         with AttachmentStorage.cleanup_on_error() as paths, transaction.atomic():
             departments = seed_departments(reset)

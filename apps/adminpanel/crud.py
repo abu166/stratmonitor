@@ -3,17 +3,19 @@ from dataclasses import dataclass
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
 from django.views import View
 
+from apps.accounts.models import User
 from apps.audit.services import AuditLogger, snapshot
 from apps.core.authz import RoleRequiredMixin, authorize
 from apps.core.enums import AuditAction
 from apps.core.forms import DeleteForm
 from apps.core.pagination import paginate
 
-from .services import check_deletable, save_record
+from .services import check_deletable, lock_active_admins, save_record
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,8 @@ class ResourceView(RoleRequiredMixin, View):
         instance = None
         try:
             with transaction.atomic():
+                if self.resource.model is User and pk is not None:
+                    lock_active_admins()
                 instance = self.get_instance(request, pk, lock=True)
                 before = snapshot(instance, self.resource.form.Meta.fields) if instance else {}
                 form = self.get_form(instance, request.POST)
@@ -86,6 +90,8 @@ class ResourceView(RoleRequiredMixin, View):
         except (IntegrityError, ValidationError) as error:
             if isinstance(error, ValidationError):
                 form.add_error(None, error)
+            elif isinstance(error, ProtectedError) and isinstance(instance, User):
+                form.add_error(None, _("У учётной записи есть связанные данные. Деактивируйте её."))
             else:
                 form.add_error(None, _("Запись связана с другими данными или уже существует."))
             return self.render_form(request, instance, form)

@@ -4,9 +4,10 @@ from django.db.models import CharField, Q, Value
 from django.db.models.functions import Concat
 
 from apps.accounts.models import Department, User
+from apps.core.search import FoldedText
 
 from .models import ImportantContact
-from .search import FoldedText, PhoneDigits, phone_digits
+from .search import PhoneDigits, phone_digits
 
 
 def directory(tab, query):

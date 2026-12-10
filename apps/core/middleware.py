@@ -1,5 +1,7 @@
 from django.conf import settings
-from django.contrib.auth import SESSION_KEY, get_user_model, logout
+from django.contrib.auth import SESSION_KEY, logout
+
+from apps.accounts.credentials import SESSION_CREDENTIAL_VERSION
 
 
 class EnsureUserIsActive:
@@ -7,15 +9,12 @@ class EnsureUserIsActive:
         self.get_response = get_response
 
     def __call__(self, request):
-        user = request.user
         session_user_id = request.session.get(SESSION_KEY)
-        if session_user_id and (
-            (user.is_authenticated and not user.is_active)
-            or (not user.is_authenticated and get_user_model().objects.filter(
-                pk=session_user_id, is_active=False,
-            ).exists())
-        ):
-            logout(request)
+        if session_user_id:
+            user = request.user
+            if (not user.is_authenticated or not user.is_active
+                    or request.session.get(SESSION_CREDENTIAL_VERSION) != user.credential_version):
+                logout(request)
         return self.get_response(request)
 
 

@@ -1,7 +1,6 @@
 from re import sub
 
 from django.db.models import CharField, Func, Value
-from django.db.models.functions import Lower
 
 
 def phone_digits(value):
@@ -10,22 +9,7 @@ def phone_digits(value):
 
 def register_search_functions(sender, connection, **kwargs):
     if connection.vendor == "sqlite":
-        connection.connection.create_function(
-            "stratmonitor_casefold", 1, lambda value: (value or "").casefold(), deterministic=True,
-        )
         connection.connection.create_function("stratmonitor_digits", 1, phone_digits, deterministic=True)
-
-
-class FoldedText(Func):
-    function = "STRATMONITOR_CASEFOLD"
-    output_field = CharField()
-
-    def as_postgresql(self, compiler, connection, **extra_context):
-        # Preserve Cyrillic matching even in PostgreSQL databases using the C locale.
-        cyrillic = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯӘҒҚҢӨҰҮҺІ"
-        translated = Lower(Func(self.source_expressions[0], Value(cyrillic), Value(cyrillic.lower()),
-                                function="TRANSLATE", output_field=self.output_field))
-        return compiler.compile(translated.resolve_expression(compiler.query))
 
 
 class PhoneDigits(Func):

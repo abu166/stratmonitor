@@ -33,4 +33,13 @@ class SystemSettings(models.Model):
         ]
 
 
+class RateLimitBucket(models.Model):
+    key = models.CharField(max_length=64, primary_key=True)
+    stamps = models.JSONField(default=list)
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        db_table = "rate_limit_buckets"
+
+
 from .jobs import Job  # noqa: E402,F401 - register the queue model

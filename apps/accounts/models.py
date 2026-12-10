@@ -66,6 +66,7 @@ class User(AbstractUser, TimestampedModel):
     is_active = models.BooleanField(_("Активен"), default=True)
     mail_optional = models.BooleanField(_("Получать необязательные письма"), null=True, blank=True, default=None)
     last_login_at = models.DateTimeField(null=True, blank=True)
+    credential_version = models.PositiveBigIntegerField(default=0, editable=False)
 
     objects = UserManager()
     USERNAME_FIELD = "email"

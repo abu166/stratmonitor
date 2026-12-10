@@ -9,7 +9,7 @@ PERSONAL_EVENT_REMINDER = "PersonalEventReminder"
 
 
 class NotificationLog(models.Model):
-    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE)
+    user = models.ForeignKey("accounts.User", on_delete=models.PROTECT)
     event_report = models.ForeignKey("reports.EventReport", on_delete=models.CASCADE)
     kind = models.CharField(max_length=80)
     sent_on = models.DateField()
@@ -20,7 +20,7 @@ class NotificationLog(models.Model):
 
 
 class Notification(TimestampedModel):
-    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="notifications")
+    user = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="notifications")
     kind = models.CharField(max_length=80)
     event = models.ForeignKey("plan.Event", on_delete=models.CASCADE, null=True, blank=True)
     period = models.ForeignKey("reports.ReportingPeriod", on_delete=models.SET_NULL, null=True, blank=True)

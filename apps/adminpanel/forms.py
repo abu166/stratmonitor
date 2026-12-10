@@ -78,6 +78,10 @@ class ReopenPeriodForm(ActionForm):
     pass
 
 
+class RevokeSessionsForm(ActionForm):
+    pass
+
+
 class ImportantContactForm(forms.ModelForm):
     class Meta:
         model = ImportantContact

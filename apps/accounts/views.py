@@ -15,6 +15,7 @@ from apps.core.authz import authorize
 from apps.core.enums import AuditAction
 from apps.core.ratelimit import client_ip, rate_limit
 
+from .credentials import credential_token_generator
 from .forms import EmailLoginForm, MailPreferenceForm, PasswordSetupForm, SignOutForm
 from .permissions import can_view_profile
 
@@ -24,7 +25,10 @@ def login_identity(request):
     return email, client_ip(request)
 
 
-@method_decorator(rate_limit("login", 5, 60, identity=login_identity), name="dispatch")
+@method_decorator([
+    rate_limit("login-ip", 5, 60, identity=client_ip),
+    rate_limit("login", 5, 60, identity=login_identity),
+], name="dispatch")
 class EmailLoginView(LoginView):
     template_name = "accounts/login.html"
     authentication_form = EmailLoginForm
@@ -45,6 +49,7 @@ class PasswordSetupView(PasswordResetConfirmView):
     template_name = "accounts/set_password.html"
     form_class = PasswordSetupForm
     success_url = reverse_lazy("accounts:password_done")
+    token_generator = credential_token_generator
 
     def get_user(self, uidb64):
         user = super().get_user(uidb64)

@@ -5,7 +5,7 @@ from apps.core.models import TimestampedModel
 
 
 class PersonalEvent(TimestampedModel):
-    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="personal_events")
+    user = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="personal_events")
     title = models.CharField(max_length=255)
     notes = models.TextField(blank=True)
     starts_at = models.DateTimeField()

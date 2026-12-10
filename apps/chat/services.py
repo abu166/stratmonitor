@@ -1,6 +1,5 @@
 from hashlib import sha256
 
-from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from django.utils.translation import gettext as _
@@ -8,7 +7,7 @@ from django.utils.translation import gettext as _
 from apps.accounts.models import User
 from apps.core.authz import authorize
 from apps.core.enums import Role
-from apps.core.ratelimit import bucket_lock
+from apps.core.ratelimit import consume
 from apps.notifications.services import notify
 from apps.plan.models import Event
 from apps.plan.recipients import executor_users
@@ -32,12 +31,10 @@ def notify_participants(event, author):
     )
     text = _("Новое сообщение по мероприятию %(code)s.") % {"code": event.code}
     for user in participants.exclude(pk=author.pk).distinct():
-        key = f"chat-notification:{event.pk}:{user.pk}"
-        bucket = sha256(key.encode()).digest()[0] % 64
-        with bucket_lock(bucket):
-            if not cache.get(key):
+        key = sha256(f"chat-notification:{event.pk}:{user.pk}".encode()).hexdigest()
+        with transaction.atomic():
+            if consume(key, 1, 1, 600) is None:
                 notify([user], "NewChatMessage", event, text)
-                cache.set(key, True, timeout=600)
 
 
 def message_queryset(event):
