@@ -12,7 +12,9 @@ load_env(BASE_DIR / ".env")
 TESTING = "test" in sys.argv[1:2]
 DEBUG = flag("DEBUG")
 SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
-if DEBUG:
+if TESTING:
+    SECRET_KEY = SECRET_KEY or "django-insecure-local-stratmonitor-test-runner-key"
+elif DEBUG:
     SECRET_KEY = SECRET_KEY or "django-insecure-local-stratmonitor-development-key-not-for-production"
 else:
     key_marker = re.sub(r"[^a-z0-9]", "", SECRET_KEY.lower())
@@ -69,9 +71,12 @@ if not TESTING and os.getenv("POSTGRES_DB"):
         "CONN_MAX_AGE": 60,
     }}
 else:
+    if not (TESTING or DEBUG or flag("ALLOW_SQLITE_IN_PRODUCTION")):
+        raise ImproperlyConfigured("With DEBUG=False, set POSTGRES_DB or explicitly set ALLOW_SQLITE_IN_PRODUCTION=True.")
     DATABASES = {"default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": os.getenv("SQLITE_PATH") or str(BASE_DIR / "db.sqlite3"),
+        "OPTIONS": {"timeout": 20, "transaction_mode": "IMMEDIATE"},
     }}
 
 STORAGE_PRIVATE_ROOT = BASE_DIR / "storage" / "private"
@@ -118,8 +123,8 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 SESSION_ENGINE = "django.contrib.sessions.backends.db"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not DEBUG
-SECURE_SSL_REDIRECT = not DEBUG
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = not (DEBUG or TESTING)
+SECURE_SSL_REDIRECT = not (DEBUG or TESTING)
 SECURE_HSTS_SECONDS = 0 if DEBUG else 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_PRELOAD = not DEBUG
 SECURE_CONTENT_TYPE_NOSNIFF = True
