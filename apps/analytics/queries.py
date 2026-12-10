@@ -17,6 +17,8 @@ from .metrics import UNASSESSED, ExecutionIndex, Summary, Timeliness
 
 def filtered_events(user, filters):
     events = Event.objects.visible_to(user)
+    if plan_year := filters.get("plan_year"):
+        events = events.for_plan_year(plan_year)
     for key, lookup in (("year", "target_year"), ("direction", "direction")):
         if filters.get(key):
             events = events.filter(**{lookup: filters[key]})

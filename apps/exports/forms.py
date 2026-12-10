@@ -26,3 +26,7 @@ class ExportRequestForm(ReportingFilters):
             "department": data["department"].pk if data["department"] else None,
             "status": data["status"],
         }
+
+
+class RegenerateExportForm(forms.Form):
+    """The owned source export supplies all parameters."""

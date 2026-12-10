@@ -29,8 +29,10 @@ class SelectTableForm(forms.Form):
 
 class ImportMappingForm(forms.Form):
     plan = forms.ModelChoiceField(queryset=StrategicPlan.objects.all(), label=_("Стратегический план"))
-    period = forms.ModelChoiceField(queryset=ReportingPeriod.objects.filter(closed_at__isnull=True),
-                                    label=_("Отчётный период"))
+    period = forms.ModelChoiceField(
+        queryset=ReportingPeriod.objects.all(), label=_("Отчётный период"),
+        help_text=_("В закрытом периоде можно обновить только статусы отчётов на проверке и принятых отчётов."),
+    )
 
     def __init__(self, *args, headers, **kwargs):
         super().__init__(*args, **kwargs)
@@ -61,3 +63,7 @@ class ImportMappingForm(forms.Form):
 class ImportCommitForm(forms.Form):
     apply_statuses = forms.BooleanField(required=False, label=_("Применить статусы из файла"))
     preview_key = forms.UUIDField(widget=forms.HiddenInput)
+
+
+class BuildPreviewForm(forms.Form):
+    mapping_key = forms.UUIDField(widget=forms.HiddenInput)

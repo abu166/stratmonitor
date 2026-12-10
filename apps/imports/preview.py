@@ -1,5 +1,6 @@
 import re
 from collections import Counter, defaultdict
+from decimal import Decimal, InvalidOperation
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -16,10 +17,16 @@ from .mapping import FIELDS, normalized
 from .models import ImportRow
 
 STATUSES = {
-    "исполнено": ExecutionStatus.DONE, "+": ExecutionStatus.DONE,
-    "частично исполнено": ExecutionStatus.PARTIAL, "в работе": ExecutionStatus.IN_PROGRESS,
-    "не исполнено": ExecutionStatus.NOT_DONE, "-": ExecutionStatus.NOT_DONE, "−": ExecutionStatus.NOT_DONE,
+    "исполнено": ExecutionStatus.DONE, "выполнено": ExecutionStatus.DONE, "+": ExecutionStatus.DONE,
+    "частично исполнено": ExecutionStatus.PARTIAL, "частично выполнено": ExecutionStatus.PARTIAL,
+    "частично": ExecutionStatus.PARTIAL, "в работе": ExecutionStatus.IN_PROGRESS,
+    "в процессе": ExecutionStatus.IN_PROGRESS,
+    "не исполнено": ExecutionStatus.NOT_DONE, "неисполнено": ExecutionStatus.NOT_DONE,
+    "не выполнено": ExecutionStatus.NOT_DONE, "невыполнено": ExecutionStatus.NOT_DONE,
+    "-": ExecutionStatus.NOT_DONE,
 } | {status.value: status for status in ExecutionStatus}
+STATUS_TRANSLATION = str.maketrans("ё–—−", "е---")
+NUMBER_SUFFIXES = ("%", "‰")
 BINARY = {"+": True, "да": True, "1": True, "-": False, "−": False, "нет": False, "0": False}
 
 
@@ -35,15 +42,33 @@ class RowValues(forms.Form):
     status = forms.CharField(required=False)
     comment = forms.CharField(required=False)
 
-    def __init__(self, raw):
-        raw = raw.copy()
+    def __init__(self, raw, *, unit=None):
         if raw.get("target"):
-            raw["target"] = decimal_text(raw["target"])
+            unit = unit if unit is not None else raw.get("unit", "")
+            raw = raw | {"target": decimal_text(raw, "target", unit)}
         super().__init__(raw)
 
 
-def decimal_text(value):
-    return "".join(value.split()).replace(",", ".")
+def decimal_text(raw, field, unit):
+    value = "".join(raw[field].split()).replace(",", ".")
+    if value.endswith(NUMBER_SUFFIXES) and value[-1] == unit:
+        return value[:-1]
+    if unit == "%" and field in raw.get("_excel_percent", ()):
+        try:
+            return format((Decimal(value) * 100).normalize(), "f")
+        except (InvalidOperation, ValueError):
+            pass
+    return value
+
+
+def import_unit(raw, event):
+    unit = raw.get("unit") or (event.unit if event else "")
+    if not unit:
+        for field in ("target", "actual"):
+            value = raw.get(field, "").rstrip()
+            if value.endswith(NUMBER_SUFFIXES):
+                return value[-1]
+    return unit or ""
 
 
 def unavailable_row(number, raw):
@@ -73,7 +98,7 @@ class ImportPreview:
         source_rows = list(source_rows)
         counts = Counter(raw.get("code", "") for _, raw in source_rows)
         codes = [code for code in counts if code]
-        events, unavailable, states = {}, set(), {}
+        events, unavailable, reports = {}, set(), {}
         for start in range(0, len(codes), 500):
             selected = set(codes[start:start + 500])
             visible = {event.code: event for event in self.events.filter(code__in=selected).order_by("pk")}
@@ -81,9 +106,9 @@ class ImportPreview:
             unavailable.update(Event.objects.filter(strategic_plan=self.plan, code__in=selected - visible.keys())
                                .values_list("code", flat=True))
             if self.period and visible:
-                states.update(EventReport.objects.filter(
+                reports.update({event_id: (state, status) for event_id, state, status in EventReport.objects.filter(
                     reporting_period=self.period, event_id__in=[event.pk for event in visible.values()],
-                ).values_list("event_id", "state"))
+                ).values_list("event_id", "state", "execution_status")})
         rows = []
         for number, raw in source_rows:
             code = raw.get("code", "")
@@ -91,11 +116,12 @@ class ImportPreview:
                 rows.append(unavailable_row(number, raw))
             else:
                 event = events.get(code)
-                rows.append(self._parse(number, raw, counts[code] > 1, event, states.get(event.pk) if event else None))
+                rows.append(self._parse(number, raw, counts[code] > 1, event, reports.get(event.pk) if event else None))
         return rows
 
-    def _parse(self, number, raw, duplicate, event, report_state):
-        form = RowValues(raw)
+    def _parse(self, number, raw, duplicate, event, report):
+        unit = import_unit(raw, event)
+        form = RowValues(raw, unit=unit)
         form.is_valid()
         errors = [f"{FIELDS[field][0]} · {error}"
                   for field, entries in form.errors.items() for error in entries]
@@ -124,17 +150,27 @@ class ImportPreview:
         parsed.update(executors=executors, comment=values.get("comment", ""),
                       status_text=values.get("status", ""), event=event.pk if event else None,
                       updated_at=event.updated_at.isoformat() if event else None)
-        parsed["status"] = STATUSES.get(normalized(parsed["status_text"]))
-        self._values(raw, values, event, parsed, errors)
+        parsed["status"] = STATUSES.get(normalized(parsed["status_text"]).translate(STATUS_TRANSLATION))
+        parsed["unknown_status"] = bool(parsed["status_text"] and not parsed["status"])
+        self._values(raw, values, event, parsed, errors, unit)
         if event and parsed["target_type"] != event.target_type:
             try:
                 event.validate_target_type(previous_type=event.target_type, target_type=parsed["target_type"])
             except ValidationError as error:
                 errors.extend(error.messages)
-        if self.period and (parsed["actual"] is not None or parsed["status_text"]):
-            error = ReportWorkflow.editability_error(self.period, report_state)
-            if error:
+        if self.period and (raw.get("actual") or parsed["status_text"] or (report and parsed["comment"])):
+            report_state, execution_status = report or (None, None)
+            parsed.update(report_state=report_state, execution_status=execution_status)
+            review_only = (
+                report_state in ReportWorkflow.reviewed_states and parsed["status"]
+                and not raw.get("actual") and not parsed["comment"]
+            )
+            if review_only:
+                parsed["review_only"] = True
+            elif error := ReportWorkflow.editability_error(self.period, report_state):
                 errors.append(error)
+        elif self.period and self.period.closed_at:
+            errors.append(ReportWorkflow.editability_error(self.period, None))
         action = ImportAction.SKIP if errors else ImportAction.UPDATE if event else ImportAction.CREATE
         return ImportRow(row_number=number, raw=raw, parsed=parsed, errors=errors, action=action)
 
@@ -151,8 +187,7 @@ class ImportPreview:
         return [{"kind": kind, "id": pk, "name": name} for (kind, pk), name in selected.items()]
 
     @staticmethod
-    def _values(raw, values, event, parsed, errors):
-        unit = values.get("unit") if "unit" in raw else (event.unit if event else "")
+    def _values(raw, values, event, parsed, errors, unit):
         target = values.get("target") if raw.get("target") else (event.target_value if event else None)
         if target is None:
             target_type = event.target_type if event else TargetType.BINARY
@@ -172,7 +207,7 @@ class ImportPreview:
                 return
         else:
             try:
-                parsed["actual"] = str(RowValues.base_fields["target"].clean(decimal_text(actual)))
+                parsed["actual"] = str(RowValues.base_fields["target"].clean(decimal_text(raw, "actual", unit)))
                 return
             except ValidationError:
                 pass

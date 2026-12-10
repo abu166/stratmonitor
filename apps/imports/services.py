@@ -4,19 +4,28 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from apps.core.authz import authorize
 from apps.core.enums import ImportStatus
 from apps.core.pagination import paginate
-from apps.plan.models import Event
+from apps.plan.models import Event, StrategicPlan
+from apps.reports.models import ReportingPeriod
 
 from .mapping import ImportMapper
 from .models import ImportBatch, ImportRow
 from .permissions import can_import
 from .preview import ImportPreview, unavailable_row
-from .readers import open_reader
+from .readers import PercentageCell, batch_reader, open_reader
+
+
+def owned_batch(request, pk):
+    batch = get_object_or_404(ImportBatch, pk=pk, user=request.user)
+    authorize(request.user, can_import, batch)
+    return batch
 
 
 def upload_batch(user, upload):
@@ -39,14 +48,67 @@ def upload_batch(user, upload):
 
 
 @transaction.atomic
-def save_preview(user, batch, table, index, data, mapping):
+def save_mapping(user, batch, headers, index, data, mapping):
     batch = ImportBatch.objects.select_for_update().get(pk=batch.pk, user=user)
     authorize(user, can_import, batch)
     if batch.status == ImportStatus.COMMITTED:
         raise ValidationError(_("Этот импорт уже применён."))
-    plan, period = data["plan"], data["period"]
-    source_rows = [(number, {key: values[column] if column < len(values) else "" for key, column in mapping.items()})
-                   for number, values in table.rows]
+    batch.headers = headers
+    batch.mapping = mapping
+    batch.status = ImportStatus.MAPPED
+    batch.summary = {
+        "plan": data["plan"].pk, "period": data["period"].pk, "table": index, "mapping_key": str(uuid4()),
+    }
+    batch.save(update_fields=["headers", "mapping", "status", "summary", "updated_at"])
+    ImportMapper(headers).remember(user, mapping)
+
+
+def mapped_row(values, mapping):
+    raw, percentage_fields = {}, []
+    for field, column in mapping.items():
+        value = values[column] if column < len(values) else ""
+        if isinstance(value, PercentageCell):
+            percentage_fields.append(field)
+            value = value.value
+        raw[field] = value
+    if percentage_fields:
+        raw["_excel_percent"] = percentage_fields
+    return raw
+
+
+def record_failure(batch, expected_status, revision_field, revision, message):
+    ImportBatch.objects.filter(
+        pk=batch.pk, user_id=batch.user_id, status=expected_status, **{f"summary__{revision_field}": revision},
+    ).update(status=ImportStatus.FAILED, summary=batch.summary | {"error": str(message)[:1000]},
+             updated_at=timezone.now())
+
+
+def build_preview(user, batch, mapping_key):
+    authorize(user, can_import, batch)
+    if batch.status != ImportStatus.MAPPED or batch.summary.get("mapping_key") != str(mapping_key):
+        raise ValidationError(_("Сопоставление изменилось. Откройте его заново."))
+    try:
+        with batch_reader(batch) as (reader, source):
+            table = reader.table(source, batch.summary["table"])
+        _save_preview(user, batch, table)
+    except (IntegrityError, ValidationError) as error:
+        message = " ".join(error.messages) if isinstance(error, ValidationError) else _("Данные изменились.")
+        record_failure(batch, ImportStatus.MAPPED, "mapping_key", str(mapping_key), message)
+        raise ValidationError(message) from error
+
+
+@transaction.atomic
+def _save_preview(user, mapped, table):
+    batch = ImportBatch.objects.select_for_update().get(pk=mapped.pk, user=user)
+    if batch.status != ImportStatus.MAPPED or batch.summary.get("mapping_key") != mapped.summary["mapping_key"]:
+        raise ValidationError(_("Сопоставление изменилось. Откройте его заново."))
+    if batch.headers != table.headers:
+        raise ValidationError(_("Заголовки изменились. Сопоставьте столбцы заново."))
+    plan = StrategicPlan.objects.filter(pk=batch.summary["plan"]).first()
+    period = ReportingPeriod.objects.filter(pk=batch.summary["period"]).first()
+    if plan is None or period is None:
+        raise ValidationError(_("План или отчётный период больше недоступен."))
+    source_rows = ((number, mapped_row(values, batch.mapping)) for number, values in table.rows)
     rows = ImportPreview(user, plan, period).rows(source_rows)
     if not rows:
         raise ValidationError(_("Выбранная таблица не содержит строк данных."))
@@ -54,15 +116,13 @@ def save_preview(user, batch, table, index, data, mapping):
     for row in rows:
         row.import_batch = batch
     ImportRow.objects.bulk_create(rows)
-    batch.headers = table.headers
-    batch.mapping = mapping
     batch.status = ImportStatus.PREVIEWED
-    batch.summary = {
-        "plan": plan.pk, "period": period.pk, "table": index, "preview_key": str(uuid4()),
+    batch.summary |= {
+        "preview_key": str(uuid4()),
+        "unknown_status_rows": [row.row_number for row in rows if row.parsed.get("unknown_status")],
         **Counter(row.action for row in rows),
     }
-    batch.save(update_fields=["headers", "mapping", "status", "summary", "updated_at"])
-    ImportMapper(table.headers).remember(user, mapping)
+    batch.save(update_fields=["status", "summary", "updated_at"])
 
 
 def preview_page(request, batch):

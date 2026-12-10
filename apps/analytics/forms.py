@@ -25,7 +25,8 @@ class ReportingFilters(forms.Form):
 
 
 class DashboardFilterForm(ReportingFilters):
+    plan_year = forms.IntegerField(required=False, min_value=1, max_value=9999, label=_("Год плана"))
     year = forms.IntegerField(required=False, min_value=1, max_value=9999, label=_("Целевой год"))
     period = forms.ModelChoiceField(queryset=ReportingPeriod.objects.all(), required=False,
                                     label=_("Отчётный период"), empty_label=_("Текущий период"))
-    field_order = ["year", "period", "direction", "department", "status"]
+    field_order = ["plan_year", "year", "period", "direction", "department", "status"]

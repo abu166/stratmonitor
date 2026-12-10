@@ -58,7 +58,7 @@ class ExcelReportBuilder:
         for number, width in enumerate(widths, 1):
             sheet.column_dimensions[get_column_letter(number)].width = width
 
-    def build(self, data, destination):
+    def build(self, data, destination, *, evidence_paths=None):
         book = Workbook()
         summary = book.active
         summary.title = _("Сводка")
@@ -77,9 +77,15 @@ class ExcelReportBuilder:
         self._table(book.create_sheet(_("Департаменты")), DEPARTMENT_HEADERS,
                     ([department.short_name, *stats.table_values()] for department, stats in data.departments),
                     [28, 14, 15, 24, 14, 16, 15, 14, 14, 25, 15])
-        self._table(book.create_sheet(_("Доказательства")), [
-            _("Код"), _("Имя файла"), _("Версия"), _("Загрузил"), _("Дата загрузки"), "SHA-256",
-        ], ([result.event.code, file.original_name, file.version, file.uploaded_by.get_full_name(),
-             date_label(DeadlineResolver.local_date(file.created_at)), file.sha256] for result, file in data.evidence()),
-                    [15, 45, 12, 35, 18, 67])
+        evidence_headers = [_("Код"), _("Имя файла"), _("Версия"), _("Загрузил"), _("Дата загрузки"), "SHA-256"]
+        widths = [15, 45, 12, 35, 18, 67]
+        if evidence_paths is not None:
+            evidence_headers.append(_("Путь в ZIP"))
+            widths.append(64)
+        self._table(book.create_sheet(_("Доказательства")), evidence_headers, (
+            [result.event.code, file.original_name, file.version, file.uploaded_by.get_full_name(),
+             date_label(DeadlineResolver.local_date(file.created_at)), file.sha256]
+            + ([evidence_paths[file.pk]] if evidence_paths is not None else [])
+            for result, file in data.evidence()
+        ), widths)
         book.save(destination)

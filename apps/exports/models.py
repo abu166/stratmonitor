@@ -24,13 +24,15 @@ class Export(TimestampedModel):
         ]
 
     @property
-    def is_ready(self):
-        return self.status == JobStatus.DONE and bool(self.path)
+    def is_complete(self):
+        return self.status == JobStatus.DONE
 
     @property
     def has_source_scope(self):
         return isinstance(self.source_scope, dict) and all(
-            isinstance(self.source_scope.get(name), list) for name in ("events", "attachments")
+            isinstance(self.source_scope.get(name), list)
+            and all(type(pk) is int and 0 < pk <= 2**63 - 1 for pk in self.source_scope[name])
+            for name in ("events", "attachments")
         )
 
     @property

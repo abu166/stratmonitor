@@ -1,3 +1,4 @@
+import re
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -8,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
 from docx import Document
 from openpyxl import load_workbook
+from openpyxl.utils.cell import range_boundaries
 
 from apps.core.enums import ImportSource
 from apps.reports.files import MAX_XML_BYTES, read_xml
@@ -29,22 +31,39 @@ class SourceTable:
     rows: list
 
 
+HEADER_SCAN_ROWS = 5000
+SPREADSHEET_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+FORMAT_LITERAL = re.compile(r'"[^"]*"|\\.|_.|\*.')
+
+
+@dataclass(frozen=True)
+class PercentageCell:
+    value: str
+
+
 def read_table(rows):
+    return _read_table((cells, None) for cells in rows)
+
+
+def _read_table(rows, *, headers_only=False):
     limit = settings.STRATMONITOR["import_max_rows"]
     headers, data = [], []
-    for number, cells in enumerate(rows, 1):
-        if not headers and number > limit:
+    for number, (cells, filled) in enumerate(rows, 1):
+        if not headers and number > HEADER_SCAN_ROWS:
             break
-        values = [cell_text(cell) for cell in cells]
+        values = [cell if isinstance(cell, PercentageCell) else cell_text(cell) for cell in cells]
         if not headers:
-            if sum(bool(value) for value in values) >= 3:
-                while not values[-1]:
-                    values.pop()
-                headers, header_row = values, number
+            if (filled if filled is not None else sum(map(bool, values))) >= 3:
+                if filled is None:
+                    while not values[-1]:
+                        values.pop()
+                headers = [value.value if isinstance(value, PercentageCell) else value for value in values]
+                if headers_only:
+                    break
             continue
-        if number - header_row > limit:
-            raise ValidationError(_("Таблица должна содержать не более %(limit)s строк данных.") % {"limit": limit})
         if any(values):
+            if len(data) == limit:
+                raise ValidationError(_("Таблица должна содержать не более %(limit)s строк данных.") % {"limit": limit})
             data.append((number, values[:len(headers)]))
     if not headers:
         raise ValidationError(_("В таблице не найден заголовок с тремя заполненными столбцами."))
@@ -61,10 +80,42 @@ class SpreadsheetTableReader:
         return list(enumerate(book.sheetnames))
 
     @staticmethod
-    def table(book, index):
+    def table(book, index, *, headers_only=False):
         sheet = book.worksheets[index]
         sheet.reset_dimensions()
-        return read_table(sheet.iter_rows(values_only=True))
+        # Read-only openpyxl preserves number formats but does not expose merged ranges.
+        xml = read_xml(book._archive, sheet._worksheet_path, MAX_XML_BYTES)
+        starts = {}
+        for merge in xml.findall(f"{SPREADSHEET_NS}mergeCells/{SPREADSHEET_NS}mergeCell"):
+            col, start, _, end = range_boundaries(merge.attrib["ref"])
+            if start < end:
+                starts.setdefault(start, []).append((col - 1, end))
+        return _read_table(((cells, None) for cells in SpreadsheetTableReader._rows(sheet, starts)),
+                           headers_only=headers_only)
+
+    @staticmethod
+    def _rows(sheet, starts):
+        active = {}
+        for number, cells in enumerate(sheet.iter_rows(), 1):
+            values = []
+            for cell in cells:
+                value = cell.value
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    sections = FORMAT_LITERAL.sub("", cell.number_format).split(";")
+                    section = 1 if value < 0 and len(sections) > 1 else 2 if value == 0 and len(sections) > 2 else 0
+                    if "%" in sections[section]:
+                        value = PercentageCell(cell_text(value))
+                values.append(value)
+            for column, (end, value) in list(active.items()):
+                if number > end:
+                    del active[column]
+                elif value is not None:
+                    values.extend([None] * max(0, column + 1 - len(values)))
+                    values[column] = value
+            for column, end in starts.get(number, ()):
+                if column < len(values):
+                    active[column] = end, values[column]
+            yield values
 
 
 class WordTableReader:
@@ -78,10 +129,11 @@ class WordTableReader:
                 for index in range(len(document.tables))]
 
     @staticmethod
-    def table(document, index):
+    def table(document, index, *, headers_only=False):
         table = document.tables[index]
         WordTableReader._check_layout(table)
         texts = {}
+        width = len(table.columns)
 
         def text(cell):
             # Merged positions share an XML cell. Extract and trim its text only once.
@@ -89,7 +141,15 @@ class WordTableReader:
                 texts[cell._tc] = cell_text(cell.text)
             return texts[cell._tc]
 
-        return read_table((text(cell) for cell in row.cells) for row in table.rows)
+        def rows():
+            for row in table.rows:
+                cells = row.cells
+                values = [""] * row.grid_cols_before + [text(cell) for cell in cells] + [""] * row.grid_cols_after
+                values.extend([""] * max(0, width - len(values)))
+                filled = len({cell._tc for cell in cells if text(cell)})
+                yield values, filled
+
+        return _read_table(rows(), headers_only=headers_only)
 
     @staticmethod
     def _check_layout(table):
@@ -98,7 +158,7 @@ class WordTableReader:
         max_span = limits["import_max_cell_span"]
         max_cells = limits["import_max_logical_cells"]
         error = _("Таблица Word превышает допустимые размеры или содержит некорректное объединение ячеек.")
-        if len(table.columns) > max_columns or len(table.rows) > 2 * limits["import_max_rows"]:
+        if len(table.columns) > max_columns:
             raise ValidationError(error)
 
         total = 0

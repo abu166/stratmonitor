@@ -1,24 +1,19 @@
-from pathlib import Path
-
-from django.conf import settings
-from django.db import transaction
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext as _
-from django.views.decorators.http import require_http_methods, require_safe
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from apps.audit.services import AuditLogger
 from apps.core.authz import authorize, role_required
-from apps.core.enums import AuditAction, ExportFormat, JobStatus, Role
-from apps.core.jobs import enqueue, run_job
+from apps.core.enums import ExportFormat, JobStatus, Role
 from apps.core.pagination import paginate
 from apps.core.ratelimit import rate_limit
 from apps.plan.models import Event
 from apps.reports.files import MIME, safe_filename
 
-from .forms import ExportRequestForm
+from .forms import ExportRequestForm, RegenerateExportForm
 from .models import Export
-from .permissions import can_export, export_sources_visible
+from .permissions import can_export, exports_with_visible_sources
+from .services import available_exports, export_path, request_export
 
 
 @role_required(Role.DSK, Role.LEADERSHIP)
@@ -29,17 +24,22 @@ def index(request):
     form = ExportRequestForm(request.POST if request.method == "POST" else None,
                              events=Event.objects.visible_to(request.user))
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            export = Export.objects.create(user=request.user, format=form.cleaned_data["format"],
-                                           filters=form.export_filters())
-            AuditLogger.record(AuditAction.EXPORT, export, request=request,
-                               changes={"format": export.format, **export.filters})
-            job = enqueue("generate_export", {"export_id": export.pk}, eager=False)
-            if settings.JOBS_EAGER:
-                transaction.on_commit(lambda: run_job(job.pk), robust=True)
+        request_export(request, form.cleaned_data["format"], form.export_filters())
         return redirect("exports")
     page = paginate(request, Export.objects.filter(user=request.user).order_by("-created_at", "-pk"))
-    return render(request, "exports/index.html", {"form": form, "page": page})
+    available = available_exports(request.user, page)
+    return render(request, "exports/index.html", {"form": form, "page": page, "available": available})
+
+
+@role_required(Role.DSK, Role.LEADERSHIP)
+@require_POST
+@rate_limit("exports", 5, 60)
+def regenerate(request, pk):
+    export = get_object_or_404(Export, pk=pk, user=request.user, status=JobStatus.DONE)
+    authorize(request.user, can_export, export)
+    if RegenerateExportForm(request.POST).is_valid():
+        request_export(request, export.format, export.filters, previous=export)
+    return redirect("exports")
 
 
 @role_required(Role.DSK, Role.LEADERSHIP)
@@ -47,14 +47,12 @@ def index(request):
 def download(request, pk):
     export = get_object_or_404(Export, pk=pk, user=request.user, status=JobStatus.DONE)
     authorize(request.user, can_export, export)
-    root = settings.STORAGE_PRIVATE_ROOT.resolve()
-    path = (root / export.path).resolve()
-    if (path.parent != root / "exports" / str(request.user.pk)
-            or path.suffix != f".{export.format}" or not export_sources_visible(request.user, export)):
+    path = export_path(export)
+    if path is None or export.pk not in exports_with_visible_sources(request.user, [export]):
         raise Http404
     try:
         stream = path.open("rb")
-    except (FileNotFoundError, IsADirectoryError) as error:
+    except OSError as error:
         raise Http404 from error
     response = FileResponse(
         stream, as_attachment=True, filename=safe_filename(_("Отчёт-%(id)s.%(format)s") % {

@@ -8,7 +8,7 @@ from django.utils.translation import gettext as _
 from apps.accounts.models import Department, User
 from apps.audit.services import AuditLogger, snapshot
 from apps.core.authz import authorize
-from apps.core.enums import AuditAction, ImportAction, ImportStatus, TargetType
+from apps.core.enums import AuditAction, ImportAction, ImportStatus, ReportState, TargetType
 from apps.plan.forms import EventForm
 from apps.plan.models import Event, StrategicPlan
 from apps.plan.services import notify_deadline, persist_event, save_assignments
@@ -34,9 +34,9 @@ class ImportCommitter:
         if batch.status != ImportStatus.PREVIEWED or batch.summary.get("preview_key") != str(preview_key):
             raise ValidationError(_("Предпросмотр изменился. Откройте его заново."))
         plan = StrategicPlan.objects.select_for_update().filter(pk=batch.summary["plan"]).first()
-        period = ReportingPeriod.objects.filter(pk=batch.summary["period"], closed_at__isnull=True).first()
+        period = ReportingPeriod.objects.filter(pk=batch.summary["period"]).first()
         if plan is None or period is None:
-            raise ValidationError(_("План или открытый отчётный период больше недоступен."))
+            raise ValidationError(_("План или отчётный период больше недоступен."))
 
         preview = ImportPreview(self.user, plan, period, lock=True)
         rows = list(batch.rows.exclude(action=ImportAction.SKIP))
@@ -45,12 +45,15 @@ class ImportCommitter:
         current = preview.rows((row.row_number, row.raw) for row in rows)
         if any(old.action != new.action or old.parsed != new.parsed for old, new in zip(rows, current, strict=True)):
             raise ValidationError(_("Данные изменились. Сформируйте предпросмотр заново."))
-        for row in rows:
+        applicable = [row for row in current if apply_statuses or not row.parsed.get("review_only")]
+        if not applicable:
+            raise ValidationError(_("Для обновления статусов отчётов отметьте «Применить статусы из файла»."))
+        for row in applicable:
             self._apply(row.parsed, period, apply_statuses)
         batch.status = ImportStatus.COMMITTED
         batch.save(update_fields=["status", "updated_at"])
         AuditLogger.record(AuditAction.IMPORT, batch, request=self.request,
-                           changes={"plan": plan.pk, "period": period.pk, "rows": len(rows),
+                           changes={"plan": plan.pk, "period": period.pk, "rows": len(applicable),
                                     "apply_statuses": apply_statuses})
 
     def _apply(self, values, period, apply_statuses):
@@ -70,7 +73,16 @@ class ImportCommitter:
         if changed_deadline:
             notify_deadline(event)
 
-        if values["actual"] is not None or values["status_text"]:
+        if values.get("review_only"):
+            report = event.reports.get(reporting_period=period)
+            if report.execution_status != values["status"] or report.state != ReportState.ACCEPTED:
+                self.workflow.set_status(
+                    report, values["status"], comment=_("Импорт"),
+                    reason=_("Импорт") if report.execution_status and report.execution_status != values["status"] else "",
+                )
+        elif values["actual"] is not None or values["status_text"] or (
+            values.get("report_state") and values["comment"]
+        ):
             report = self.workflow.get_or_create(event, period)
             actual = values["actual"]
             if event.target_type != TargetType.BINARY and actual is not None:
