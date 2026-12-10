@@ -64,12 +64,16 @@ TEMPLATES = [{
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-if not TESTING and os.getenv("POSTGRES_DB"):
+POSTGRES_DB = os.getenv("POSTGRES_DB")
+TEST_POSTGRES = TESTING and os.getenv("TEST_DB") == "postgres"
+if TEST_POSTGRES and not POSTGRES_DB:
+    raise ImproperlyConfigured("TEST_DB=postgres requires POSTGRES_DB.")
+if TEST_POSTGRES or (not TESTING and POSTGRES_DB):
     DATABASES = {"default": {
-        "ENGINE": "django.db.backends.postgresql", "NAME": os.environ["POSTGRES_DB"],
+        "ENGINE": "django.db.backends.postgresql", "NAME": POSTGRES_DB,
         "USER": os.getenv("POSTGRES_USER", ""), "PASSWORD": os.getenv("POSTGRES_PASSWORD", ""),
         "HOST": os.getenv("POSTGRES_HOST", "localhost"), "PORT": os.getenv("POSTGRES_PORT", "5432"),
-        "CONN_MAX_AGE": 60,
+        "CONN_MAX_AGE": 0 if TESTING else 60,
     }}
 else:
     if not (TESTING or DEBUG or flag("ALLOW_SQLITE_IN_PRODUCTION")):
@@ -81,13 +85,6 @@ else:
     }}
 
 STORAGE_PRIVATE_ROOT = BASE_DIR / "storage" / "private"
-RATE_LIMIT_CACHE_DIR = Path(os.getenv("RATE_LIMIT_CACHE_DIR") or STORAGE_PRIVATE_ROOT / "cache")
-CACHES = {"default": {
-    "BACKEND": "django.core.cache.backends.locmem.LocMemCache" if TESTING else
-    "django.core.cache.backends.filebased.FileBasedCache",
-    "LOCATION": "stratmonitor-tests" if TESTING else str(RATE_LIMIT_CACHE_DIR),
-    "OPTIONS": {"MAX_ENTRIES": 100_000},
-}}
 JOBS_EAGER = TESTING or flag("JOBS_EAGER")
 if TESTING:
     PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
