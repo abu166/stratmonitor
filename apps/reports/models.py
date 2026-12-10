@@ -60,6 +60,7 @@ class EventReport(TimestampedModel):
     executor_comment = models.TextField(blank=True)
     deadline_override = models.DateField(null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_late = models.BooleanField(null=True, blank=True)
     submitted_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, blank=True, related_name="submitted_reports")
     returned_at = models.DateTimeField(null=True, blank=True)
     return_comment = models.TextField(blank=True)
@@ -78,6 +79,7 @@ class ReportStatusHistory(models.Model):
     from_status = models.CharField(max_length=12, choices=ExecutionStatus, null=True, blank=True)
     to_status = models.CharField(max_length=12, choices=ExecutionStatus)
     comment = models.TextField(blank=True)
+    reason = models.TextField(blank=True)
     user = models.ForeignKey("accounts.User", on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
 

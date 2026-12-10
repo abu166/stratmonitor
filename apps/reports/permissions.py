@@ -14,13 +14,21 @@ def can_view_report(user, report):
     return can_view_event(user, report.event)
 
 
-def can_edit_report(user, report):
-    if report.state not in {ReportState.DRAFT, ReportState.RETURNED} or report.reporting_period.closed_at:
-        return False
-    events = Event.objects.visible_to(user).filter(pk=report.event_id)
+def is_report_editor(user, event):
+    events = Event.objects.visible_to(user).filter(pk=event.pk)
     if not has_role(user, Role.DSK):
+        if not has_role(user, Role.DEPT_HEAD, Role.STAFF, Role.OFFICIAL):
+            return False
         events = events.match_assignments(executor_assignments(user))
     return events.exists()
+
+
+def can_edit_report(user, report):
+    return (
+        report.state in {ReportState.DRAFT, ReportState.RETURNED}
+        and not report.reporting_period.closed_at
+        and is_report_editor(user, report.event)
+    )
 
 
 def can_submit_report(user, report):

@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 from django.utils.translation import gettext_lazy as _
 
 from apps.adminpanel.crud import Resource, resource_patterns
@@ -14,6 +14,8 @@ urlpatterns = [
     path("tasks/", views.tasks, name="tasks"),
     path("new/", edit_views.create, name="create"),
     path("<int:pk>/", views.detail, name="detail"),
+    path("<int:pk>/reports/", include("apps.reports.urls")),
+    path("<int:pk>/chat/", include("apps.chat.urls")),
     path("<int:pk>/edit/", edit_views.edit, name="edit"),
     path("<int:pk>/delete/", edit_views.delete, name="delete"),
     path("<int:pk>/assignments/<int:assignment_id>/responsible/", edit_views.responsible, name="responsible"),

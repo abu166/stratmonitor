@@ -80,7 +80,9 @@ def task_groups(user):
 
 
 def event_audit(event):
-    return AuditLog.objects.filter(subject_type="event", subject_id=str(event.pk)).select_related("user")
+    return AuditLog.objects.filter(
+        Q(subject_type="event", subject_id=str(event.pk)) | Q(changes__event_id=event.pk),
+    ).select_related("user")
 
 
 def search_events(events, query):

@@ -4,9 +4,11 @@ from django.utils.translation import gettext as _
 from apps.accounts.models import Department, User
 from apps.audit.services import AuditLogger, changes_between, snapshot
 from apps.core.enums import AuditAction
+from apps.notifications.services import notify
 
 from .forms import EventForm
 from .models import EventAssignee, EventObserver
+from .recipients import executor_users
 from .visibility import assignment_types
 
 
@@ -37,6 +39,9 @@ def save_event(request, form, assignments, before):
         AuditLogger.record(AuditAction.DEADLINE_CHANGED, event, request=request, changes={"deadline": changes["deadline"]})
     save_assignments(request, event, assignments)
     save_observers(request, event, form.cleaned_data["observers"])
+    if not creating and "deadline" in changes:
+        notify(executor_users(event), "DeadlineChanged", event,
+               _("Изменён срок мероприятия %(code)s.") % {"code": event.code}, mail=True)
     return event
 
 
@@ -68,6 +73,10 @@ def save_assignments(request, event, assignments):
 def audit_assignments(request, event, previous):
     current = assignment_snapshot(event)
     if previous != current:
+        old_users = set(executor_users(event, assignments=previous).values_list("pk", flat=True))
+        new_users = executor_users(event, assignments=current).exclude(pk__in=old_users)
+        notify(new_users, "AssignedToEvent", event,
+               _("Вам назначено мероприятие %(code)s: %(title)s.") % {"code": event.code, "title": event.title}, mail=True)
         AuditLogger.record(AuditAction.ASSIGNEES_CHANGED, event, request=request, changes={
             "assignments": {"before": previous, "after": current},
         })

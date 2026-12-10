@@ -1,0 +1,181 @@
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+from django.utils.translation import gettext as _
+
+from apps.accounts.models import User
+from apps.audit.services import AuditLogger, changes_between, snapshot
+from apps.chat.models import EventMessage
+from apps.core.authz import authorize
+from apps.core.enums import AuditAction, ExecutionStatus, ReportState, Role
+from apps.notifications.services import notify
+from apps.plan.models import Event
+from apps.plan.recipients import executor_users
+
+from .deadlines import DeadlineResolver
+from .models import EventReport, ReportingPeriod, ReportStatusHistory
+from .permissions import can_set_status, is_report_editor
+
+
+class WorkflowError(ValidationError):
+    pass
+
+
+def lock_report(report):
+    event = Event.objects.select_for_update().get(pk=report.event_id)
+    period = ReportingPeriod.objects.select_for_update().get(pk=report.reporting_period_id)
+    locked = EventReport.objects.select_for_update().get(pk=report.pk, event=event, reporting_period=period)
+    locked.event, locked.reporting_period = event, period
+    return locked
+
+
+class ReportWorkflow:
+    editable_states = {ReportState.DRAFT, ReportState.RETURNED}
+    reviewed_states = {ReportState.SUBMITTED, ReportState.ACCEPTED}
+
+    def __init__(self, actor, *, request=None, now=timezone.now, mail=True):
+        self.actor = actor
+        self.request = request
+        self.now = now
+        self.mail = mail
+
+    @transaction.atomic
+    def get_or_create(self, event, period):
+        event = Event.objects.select_for_update().get(pk=event.pk)
+        authorize(self.actor, is_report_editor, event)
+        period = ReportingPeriod.objects.select_for_update().get(pk=period.pk)
+        report, created = EventReport.objects.get_or_create(event=event, reporting_period=period)
+        if created:
+            self._audit(AuditAction.CREATE, report, {"state": report.state})
+        return report
+
+    @transaction.atomic
+    def save_draft(self, report, *, actual_value=None, actual_binary=None, executor_comment=""):
+        report = lock_report(report)
+        self._require_editable(report)
+        values = {
+            "actual_value": None if report.event.is_binary else actual_value,
+            "actual_binary": actual_binary if report.event.is_binary else None,
+            "executor_comment": executor_comment,
+        }
+        changes = changes_between(snapshot(report, values), values)
+        self._save(report, **values)
+        self._audit(AuditAction.REPORT_SAVED, report, changes)
+        return report
+
+    @transaction.atomic
+    def submit(self, report):
+        report = lock_report(report)
+        self._require_editable(report)
+        now = self.now()
+        if not DeadlineResolver.submissions_open(report.reporting_period, DeadlineResolver.local_date(now)):
+            raise WorkflowError(_("Приём отчётов за этот период ещё не начался."))
+        late = DeadlineResolver.is_late(report, now)
+        self._transition(report, ReportState.SUBMITTED, AuditAction.REPORT_SUBMITTED,
+                         submitted_at=now, submitted_by=self.actor, submitted_late=late)
+        self._announce(report, "ReportSubmitted", _("Отчёт отправлен на проверку."),
+                       User.objects.filter(role=Role.DSK))
+        return report
+
+    @transaction.atomic
+    def return_for_rework(self, report, comment):
+        report = lock_report(report)
+        authorize(self.actor, can_set_status, report)
+        if report.state != ReportState.SUBMITTED:
+            raise WorkflowError(_("Вернуть на доработку можно только отчёт на проверке."))
+        comment = comment.strip()
+        if not comment:
+            raise WorkflowError(_("Укажите комментарий для доработки."))
+        self._transition(report, ReportState.RETURNED, AuditAction.REPORT_RETURNED,
+                         returned_at=self.now(), return_comment=comment)
+        self._announce(report, "ReportReturned", _("Отчёт возвращён на доработку."), executor_users(report.event))
+        return report
+
+    @transaction.atomic
+    def assign_status(self, report, status, *, comment="", reason=""):
+        report = lock_report(report)
+        authorize(self.actor, can_set_status, report)
+        if report.state not in self.reviewed_states:
+            raise WorkflowError(_("Статус можно присвоить отчёту на проверке или принятому отчёту."))
+        if status not in ExecutionStatus.values:
+            raise WorkflowError(_("Выберите статус исполнения."))
+        comment, reason = comment.strip(), reason.strip()
+        previous = report.execution_status
+        if status in {ExecutionStatus.PARTIAL, ExecutionStatus.NOT_DONE} and not comment:
+            raise WorkflowError(_("Для выбранного статуса укажите комментарий."))
+        if previous and previous != status and not reason:
+            raise WorkflowError(_("Укажите причину изменения статуса."))
+        if report.state == ReportState.ACCEPTED and previous == status:
+            raise WorkflowError(_("Этот статус уже присвоен."))
+        ReportStatusHistory.objects.create(
+            event_report=report, from_status=previous or None, to_status=status,
+            comment=comment, reason=reason, user=self.actor,
+        )
+        self._transition(
+            report, ReportState.ACCEPTED, AuditAction.STATUS_ASSIGNED, execution_status=status,
+            status_comment=comment, status_set_by=self.actor, status_set_at=self.now(), audit_extra={"reason": reason},
+        )
+        self._announce(
+            report, "StatusAssigned", _("Статус отчёта: %(status)s.") % {"status": ExecutionStatus(status).label},
+            executor_users(report.event) | User.objects.filter(observed_events__event=report.event, is_active=True),
+        )
+        return report
+
+    @transaction.atomic
+    def reopen(self, report):
+        report = lock_report(report)
+        authorize(self.actor, can_set_status, report)
+        if report.state != ReportState.ACCEPTED:
+            raise WorkflowError(_("Повторно открыть можно только принятый отчёт."))
+        if report.reporting_period.closed_at:
+            raise WorkflowError(_("Сначала откройте отчётный период."))
+        self._transition(report, ReportState.DRAFT, AuditAction.REPORT_REOPENED)
+        return report
+
+    @transaction.atomic
+    def change_deadline(self, report, deadline):
+        report = lock_report(report)
+        authorize(self.actor, can_set_status, report)
+        if deadline and deadline < report.reporting_period.submission_opens_on:
+            raise WorkflowError(_("Срок должен быть не раньше начала приёма."))
+        if deadline != report.deadline_override:
+            before = report.deadline_override
+            self._save(report, deadline_override=deadline)
+            self._audit(AuditAction.DEADLINE_CHANGED, report, {"deadline_override": {"before": before, "after": deadline}})
+            notify(executor_users(report.event), "DeadlineChanged", report.event, _(
+                "Изменён срок отчёта за период %(period)s по мероприятию %(code)s."
+            ) % {"period": report.reporting_period, "code": report.event.code}, mail=self.mail)
+        return report
+
+    def _require_editable(self, report):
+        authorize(self.actor, is_report_editor, report.event)
+        if report.reporting_period.closed_at:
+            raise WorkflowError(_("Отчётный период закрыт."))
+        if report.state not in self.editable_states:
+            raise WorkflowError(_("Этот отчёт сейчас недоступен для редактирования."))
+
+    def _transition(self, report, state, action, *, audit_extra=None, **values):
+        values["state"] = state
+        changes = changes_between(snapshot(report, values), {
+            field: value.pk if field in {"submitted_by", "status_set_by"} else value
+            for field, value in values.items()
+        })
+        self._save(report, **values)
+        self._audit(action, report, changes | (audit_extra or {}))
+
+    @staticmethod
+    def _save(report, **values):
+        for field, value in values.items():
+            setattr(report, field, value)
+        report.save(update_fields=[*values, "updated_at"])
+
+    def _audit(self, action, report, changes):
+        AuditLogger.record(action, report, actor=self.actor, request=self.request,
+                           changes=changes | {"event_id": report.event_id})
+
+    def _announce(self, report, kind, text, users):
+        text = _("%(text)s Мероприятие %(code)s, %(period)s.") % {
+            "text": text, "code": report.event.code, "period": report.reporting_period,
+        }
+        EventMessage.objects.create(event=report.event, body=text)
+        notify(users, kind, report.event, text, mail=self.mail)
