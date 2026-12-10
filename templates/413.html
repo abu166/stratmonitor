@@ -1,0 +1,10 @@
+{% load i18n %}<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% translate "Превышен размер загрузки · СтратМонитор" %}</title>
+<main>
+    <h1>{% translate "Превышен размер загрузки" %}</h1>
+    <p>{{ upload_limits }} {% translate "Уменьшите число или размер файлов и повторите отправку." %}</p>
+</main>
+</html>

@@ -7,3 +7,7 @@
 {% if url %}
 {{ url }}
 {% endif %}
+{% if preferences_url %}
+{% translate "Настроить уведомления" %}
+{{ preferences_url }}
+{% endif %}

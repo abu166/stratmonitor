@@ -20,5 +20,8 @@
     "@tailwindcss/cli": "^4.3.5",
     "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5"
+  },
+  "engines": {
+    "node": "25.x"
   }
 }
