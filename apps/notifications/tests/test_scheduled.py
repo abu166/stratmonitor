@@ -1,0 +1,86 @@
+from datetime import date, timedelta
+from unittest.mock import patch
+
+from django.core import mail
+from django.core.management import call_command
+from django.test import TestCase
+from django.utils import timezone
+
+from apps.core.enums import ReportState, Role
+from apps.core.tests.factories import (
+    make_assignee, make_department, make_event, make_period, make_report, make_user,
+)
+from apps.notifications.models import Notification, NotificationLog
+
+
+class ScheduledNotificationsTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.due = date(2026, 9, 30)
+        cls.dsk = make_user(role=Role.DSK, mail_optional=False)
+        department = make_department()
+        cls.head = make_user(role=Role.DEPT_HEAD, department=department)
+        cls.staff = make_user(department=department, mail_optional=False)
+        cls.unassigned_staff = make_user(department=department)
+        cls.official = make_user(role=Role.OFFICIAL)
+        cls.event = make_event(created_by=cls.dsk, title="Собрать материалы")
+        make_assignee(cls.event, department, responsible_user=cls.staff)
+        make_assignee(cls.event, cls.official)
+        cls.period = make_period(submission_deadline=cls.due + timedelta(days=5))
+        cls.report = make_report(cls.event, cls.period, deadline_override=cls.due)
+
+    def run_command(self, name, on):
+        with patch("apps.reports.deadlines.DeadlineResolver.local_date", return_value=on):
+            with self.captureOnCommitCallbacks(execute=True):
+                call_command(name)
+
+    def test_ladder_sends_all_configured_steps_only_once_and_escalates_on_day_three(self):
+        days = (30, 14, 7, 3, 1, 0, -1, -3)
+        for day in days:
+            on = self.due - timedelta(days=day)
+            self.run_command("deadline_reminders", on)
+            self.run_command("deadline_reminders", on)
+        steps = [f"d-{day}" for day in days if day >= 0]
+        self.assertCountEqual(NotificationLog.objects.filter(
+            event_report=self.report, user=self.staff,
+        ).values_list("kind", flat=True), [*steps, "overdue-1", "overdue-3"])
+        self.assertCountEqual(NotificationLog.objects.filter(user=self.dsk).values_list("kind", flat=True), ["overdue-3"])
+        self.assertEqual(NotificationLog.objects.filter(kind="overdue-3", sent_on=self.due + timedelta(days=3)).count(), 4)
+        self.assertEqual(Notification.objects.filter(kind="DeadlineReminder").count(), 18)
+        self.assertEqual(Notification.objects.filter(kind="OverdueEscalation").count(), 7)
+        self.assertFalse(Notification.objects.filter(user=self.unassigned_staff).exists())
+        deliveries = [message.to[0] for message in mail.outbox]
+        self.assertEqual(deliveries.count(self.staff.email), 4)
+        self.assertEqual(deliveries.count(self.head.email), 8)
+        self.assertEqual(deliveries.count(self.dsk.email), 1)
+
+    def test_submitted_reports_and_closed_periods_are_not_reminded(self):
+        self.report.state = ReportState.SUBMITTED
+        self.report.save(update_fields=["state"])
+        self.run_command("deadline_reminders", self.due)
+        self.assertFalse(NotificationLog.objects.exists())
+        self.report.state = ReportState.RETURNED
+        self.report.save(update_fields=["state"])
+        self.period.closed_at = timezone.now()
+        self.period.save(update_fields=["closed_at"])
+        self.run_command("deadline_reminders", self.due)
+        self.assertFalse(NotificationLog.objects.exists())
+
+    def test_digest_goes_only_to_editors_with_near_term_open_items(self):
+        today = date(2026, 9, 21)
+        no_items = make_user(role=Role.OFFICIAL)
+        later = make_event(title="Задача за пределами двух недель")
+        make_assignee(later, no_items)
+        make_report(later, self.period, deadline_override=today + timedelta(days=15))
+        completed = make_event(title="Принятая задача")
+        make_assignee(completed, self.official)
+        make_report(completed, self.period, state=ReportState.ACCEPTED)
+        self.run_command("weekly_digest", today)
+        notifications = Notification.objects.filter(kind="WeeklyDigest")
+        self.assertCountEqual(notifications.values_list("user_id", flat=True),
+                              [self.staff.pk, self.head.pk, self.official.pk])
+        for notification in notifications:
+            self.assertIn(self.event.title, notification.text)
+            self.assertIn("30.09.2026", notification.text)
+            self.assertNotIn(completed.title, notification.text)
+        self.assertCountEqual([message.to[0] for message in mail.outbox], [self.head.email, self.official.email])
