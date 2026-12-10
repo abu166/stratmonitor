@@ -38,11 +38,16 @@ def run_job(pk):
         return
     job = Job.objects.get(pk=pk)
     try:
-        if job.name != "send_mail":
-            raise ValueError(f"Unknown job name: {job.name}")
-        from django.core.mail import send_mail
+        if job.name == "send_mail":
+            from django.core.mail import send_mail
 
-        send_mail(**job.payload)
+            send_mail(**job.payload)
+        elif job.name == "generate_export":
+            from apps.exports.jobs import GenerateExportJob
+
+            GenerateExportJob.run(**job.payload)
+        else:
+            raise ValueError(f"Unknown job name: {job.name}")
     except Exception as error:
         job.status = JobStatus.FAILED
         job.error = str(error)[:2000]

@@ -105,3 +105,5 @@ class AuditAction(models.TextChoices):
     STATUS_ASSIGNED = "status_assigned", _("Присвоение статуса")
     FILE_UPLOADED = "file_uploaded", _("Загрузка документа")
     FILE_DELETED = "file_deleted", _("Удаление документа")
+    EXPORT = "export", _("Выгрузка")
+    IMPORT = "import", _("Импорт")
