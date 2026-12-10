@@ -1,3 +1,4 @@
+from decimal import Decimal
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -13,7 +14,7 @@ from docx import Document
 from openpyxl import Workbook, load_workbook
 
 from apps.audit.models import AuditLog
-from apps.core.enums import ExecutionStatus, Half, JobStatus, Role
+from apps.core.enums import ExecutionStatus, Half, JobStatus, Role, TargetType
 from apps.core.jobs import Job
 from apps.core.tests.factories import (
     make_assignee, make_attachment, make_department, make_event, make_period, make_report, make_user,
@@ -91,6 +92,13 @@ class ExportTests(TestCase):
         return BytesIO(b"".join(response.streaming_content))
 
     def test_excel_includes_overlapping_periods_and_escapes_text(self):
+        self.event.target_type = TargetType.AMOUNT
+        self.event.target_value = Decimal("2500000.00")
+        self.event.unit = "тг"
+        self.event.save()
+        self.report.actual_value = Decimal("1812500.00")
+        self.report.actual_binary = None
+        self.report.save()
         export = self.request_export(department=self.department.pk, direction=self.event.direction_id)
         self.assertEqual(export.status, JobStatus.DONE, export.error)
         self.assertEqual(Job.objects.get().status, JobStatus.DONE)
@@ -101,6 +109,8 @@ class ExportTests(TestCase):
         self.assertEqual(sheet.max_row, 3)
         for key, value in (("A2", "'+1.1"), ("C2", "'=1+2"), ("L2", "'@Комментарий ДСК")):
             self.assertEqual((sheet[key].value, sheet[key].data_type), (value, "s"))
+        for key, value in (("E2", 2500000), ("F2", 1812500), ("G2", 72.5)):
+            self.assertEqual((sheet[key].value, sheet[key].data_type), (value, "n"))
         self.assertEqual(sheet.freeze_panes, "A2")
         self.assertEqual(book["Доказательства"].max_row, 2)
         filtered = self.request_export(status=ExecutionStatus.PARTIAL)

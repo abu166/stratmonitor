@@ -99,6 +99,8 @@ class DashboardTests(TestCase):
             local_date.side_effect = lambda timestamp=None: self.today if timestamp is None else timezone.localdate(timestamp)
             response = self.client.get(reverse("home"))
         self.assertContains(response, "Горящие сроки")
+        self.assertContains(response, "75 %")
+        self.assertContains(response, "<td>75</td>", html=True)
         summary = response.context["summary"]
         self.assertEqual((summary.assigned, summary.execution.index, summary.execution.done_percent), (5, 75, 50))
         self.assertEqual((summary.reviewing, summary.timing.overdue), (1, 1))
