@@ -25,7 +25,9 @@
                 <td>{% for recipient in item.executors %}{{ recipient.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
                 <td>{{ item.target|ru_number }} / {{ row.actual_display|ru_number }} {{ item.unit|default_if_none:"" }}</td>
                 <td>{{ row.deadline_display }}</td>
-                <td>{{ item.status_text }}{% if row.status_display %}<br>{{ row.status_display }}{% endif %}{% if item.comment %}<p>{{ item.comment }}</p>{% endif %}</td>
+                <td>{{ item.status_text }}{% if row.status_display %}<br>{{ row.status_display }}{% endif %}
+                    {% if item.unknown_status %}<p class="errorlist">{% translate "Статус не распознан." %}</p>{% endif %}
+                    {% if item.review_only %}<p class="muted">{% translate "Строка применяется только при подтверждении статусов." %}</p>{% endif %}{% if item.comment %}<p>{{ item.comment }}</p>{% endif %}</td>
                 <td>{{ row.get_action_display }}</td><td>{% for error in row.errors %}<p class="errorlist">{{ error }}</p>{% endfor %}</td>
             </tr>
             {% endwith %}{% endfor %}
@@ -37,6 +39,9 @@
 <form method="post" class="surface form-stack form-width">
     {% csrf_token %}
     {% include "components/fields.html" %}
+    {% if batch.summary.unknown_status_rows %}
+        <p class="flash error" role="alert">{% blocktranslate with rows=batch.summary.unknown_status_rows|length %}Нераспознанные статусы (строк: {{ rows }}). Они сохраняются как текст в комментарии, если отчёт доступен для редактирования.{% endblocktranslate %}</p>
+    {% endif %}
     <div><button type="submit" class="button primary">{% translate "Применить импорт" %}</button></div>
 </form>
 {% endif %}

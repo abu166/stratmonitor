@@ -1,8 +1,8 @@
 {% load i18n %}
 {% if page.paginator.num_pages > 1 %}
 <nav class="pagination" aria-label="{% translate 'Навигация по страницам' %}">
-    {% if page.has_previous %}<a class="button" href="{% querystring page=page.previous_page_number %}">{% translate "Назад" %}</a>{% endif %}
+    {% if page.has_previous %}<a class="button" href="{% if previous_query %}{% querystring previous_query %}{% else %}{% querystring page=page.previous_page_number %}{% endif %}">{% translate "Назад" %}</a>{% endif %}
     <span>{% blocktranslate with current=page.number total=page.paginator.num_pages %}Страница {{ current }} из {{ total }}{% endblocktranslate %}</span>
-    {% if page.has_next %}<a class="button" href="{% querystring page=page.next_page_number %}">{% translate "Вперёд" %}</a>{% endif %}
+    {% if page.has_next %}<a class="button" href="{% if next_query %}{% querystring next_query %}{% else %}{% querystring page=page.next_page_number %}{% endif %}">{% translate "Вперёд" %}</a>{% endif %}
 </nav>
 {% endif %}

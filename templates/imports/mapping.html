@@ -4,7 +4,14 @@
 {% block content %}
 <a class="back-link" href="{% url 'imports' %}">{% translate "К списку импортов" %}</a>
 <h1>{% translate "Сопоставление столбцов" %}</h1>
-<p class="muted">{{ batch.original_name }}</p>
+<p class="muted">{{ batch.original_name }} · {{ batch.get_status_display }}</p>
+{% if preview_form %}
+<form method="post" action="{% url 'import_generate_preview' batch.pk %}" class="surface form-stack form-width">
+    {% csrf_token %}
+    {% include "components/fields.html" with form=preview_form %}
+    <div><button class="button primary" type="submit">{% translate "Сформировать предпросмотр" %}</button></div>
+</form>
+{% endif %}
 {% if select %}
 <form method="get" class="surface form-stack form-width">
     {% include "components/fields.html" with form=select %}
@@ -16,7 +23,7 @@
 <form method="post" action="{{ mapping_url }}" class="surface filters">
     {% csrf_token %}
     <div class="filter-grid">{% include "components/fields.html" %}</div>
-    <button class="button primary" type="submit">{% translate "Предпросмотр" %}</button>
+    <button class="button primary" type="submit">{% translate "Сохранить сопоставление" %}</button>
 </form>
 {% endif %}
 {% endblock %}

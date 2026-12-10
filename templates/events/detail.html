@@ -42,7 +42,7 @@
 </div>
 <nav class="tabs" aria-label="{% translate 'Карточка мероприятия' %}">
     {% for key, label in tabs.items %}
-    <a href="?tab={{ key }}{% if period %}&amp;period={{ period.pk }}{% endif %}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
+    <a href="{% url 'plan:detail' event.pk %}?tab={{ key }}{% if period %}&amp;period={{ period.pk }}{% endif %}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
 </nav>
 {% if tab == 'report' %}

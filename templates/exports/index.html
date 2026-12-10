@@ -27,9 +27,14 @@
                     <td>{{ export.get_format_display }}</td>
                     <td>{{ export.get_status_display }}{% if export.error %}<p class="errorlist">{{ export.error }}</p>{% endif %}</td>
                     <td>
-                        {% if export.is_ready %}
-                            {% if export.has_source_scope %}<a href="{% url 'export_download' export.pk %}">{% translate "Скачать" %}</a>
-                            {% else %}{% translate "Сформируйте выгрузку заново." %}{% endif %}
+                        {% if export.pk in available %}
+                            <a href="{% url 'export_download' export.pk %}">{% translate "Скачать" %}</a>
+                        {% elif export.is_complete %}
+                            <p>{% translate "Сформируйте выгрузку заново." %}</p>
+                            <form method="post" action="{% url 'export_regenerate' export.pk %}">
+                                {% csrf_token %}
+                                <button class="button compact" type="submit">{% translate "Сформировать заново" %}</button>
+                            </form>
                         {% endif %}
                     </td>
                 </tr>

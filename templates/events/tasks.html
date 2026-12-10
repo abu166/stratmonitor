@@ -4,9 +4,9 @@
 {% block content %}
 <h1>{% translate "Мои задачи" %}</h1>
 <div class="form-stack">
-{% for name, tasks in groups %}
+{% for label, tasks in groups %}
 <section class="surface">
-    <h2>{{ name }}</h2>
+    <h2>{{ label }}</h2>
     <ul class="people-list">
     {% for task in tasks %}
         {% with event=task.event %}<li class="task-entry"><div>
@@ -17,6 +17,7 @@
         </li>{% endwith %}
     {% empty %}<li class="muted">{% translate "В этой группе пока нет задач." %}</li>{% endfor %}
     </ul>
+    {% include "components/pagination.html" with page=tasks previous_query=tasks.previous_query next_query=tasks.next_query %}
 </section>
 {% endfor %}
 </div>

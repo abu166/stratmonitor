@@ -1,6 +1,6 @@
 {% load i18n ui %}
 {% if periods %}
-<form class="surface actions" method="get">
+<form class="surface actions" method="get" action="{% url 'plan:detail' event.pk %}">
     <div class="field">
         <label for="report-period">{% translate "Отчётный период" %}</label>
         <select id="report-period" name="period">
@@ -14,6 +14,7 @@
 </form>
 {% endif %}
 {% if period %}
+{% for error in report_errors %}<p class="flash error" role="alert">{{ error }}</p>{% endfor %}
 <section class="surface space-y-4">
     <div class="actions">
         {% if report.pk %}{% report_state_badge report.state %}{% else %}{% report_state_badge None %}{% endif %}{% status_badge report.execution_status %}
