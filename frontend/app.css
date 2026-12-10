@@ -23,6 +23,7 @@
     .app-shell { @apply min-h-screen md:grid md:grid-cols-[15rem_minmax(0,1fr)]; }
     .app-main { @apply min-w-0; }
     .sidebar { @apply fixed inset-y-0 left-0 z-40 flex w-60 -translate-x-full flex-col bg-navy text-white transition-transform md:sticky md:top-0 md:h-screen; }
+    .sidebar :focus-visible { @apply outline-white; }
     .sidebar-open { @apply translate-x-0; }
     .mobile-overlay { @apply fixed inset-0 z-30 bg-slate-950/50; }
     .brand-row { @apply flex min-h-18 items-center justify-between border-b border-white/15 px-4; }
@@ -98,7 +99,7 @@
     .people-list li { @apply py-2.5 text-sm; }
     .task-entry { @apply flex flex-wrap items-center justify-between gap-2; }
     .assignment-row { @apply grid min-w-0 items-end gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-2 lg:grid-cols-5; }
-    .audit-data { @apply max-w-100 overflow-x-auto whitespace-pre-wrap break-words text-xs; }
+    .audit-data { @apply max-w-100 whitespace-pre-wrap wrap-anywhere text-xs; }
     .kpi strong { @apply text-2xl text-navy; }
 }
 

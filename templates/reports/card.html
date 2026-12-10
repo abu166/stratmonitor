@@ -1,6 +1,7 @@
 {% load i18n ui %}
 {% if periods %}
 <form class="surface actions" method="get" action="{% url 'plan:detail' event.pk %}">
+    {% if origin %}<input type="hidden" name="from" value="{{ origin }}">{% endif %}
     <div class="field">
         <label for="report-period">{% translate "Отчётный период" %}</label>
         <select id="report-period" name="period">
@@ -10,7 +11,7 @@
             {% endfor %}
         </select>
     </div>
-    <button class="button self-end">{% translate "Показать" %}</button>
+    <button type="submit" class="button self-end">{% translate "Показать" %}</button>
 </form>
 {% endif %}
 {% if period %}
@@ -36,11 +37,14 @@
         {% endif %}
     </dl>
     {% if editable %}
-    <form method="post" enctype="multipart/form-data" action="{% url 'plan:reports:draft' event.pk period.pk %}" class="form-stack form-width">
+    {% url 'plan:reports:draft' event.pk period.pk as draft_url %}
+    <form method="post" enctype="multipart/form-data" action="{{ draft_url|keep_origin:origin }}" class="form-stack form-width">
         {% csrf_token %}{% include "components/fields.html" with form=draft_form %}
         <div class="actions">
-            <button class="button">{% translate "Сохранить черновик" %}</button>
-            {% if submittable %}<button class="button primary" formaction="{% url 'plan:reports:submit' event.pk period.pk %}">{% translate "Отправить на проверку" %}</button>
+            <button type="submit" class="button">{% translate "Сохранить черновик" %}</button>
+            {% if submittable %}
+            {% url 'plan:reports:submit' event.pk period.pk as submit_url %}
+            <button type="submit" class="button primary" formaction="{{ submit_url|keep_origin:origin }}">{% translate "Отправить на проверку" %}</button>
             {% else %}<p class="muted">{% blocktranslate with date=period.submission_opens_on|date:"d.m.Y" %}Приём отчётов начнётся {{ date }}.{% endblocktranslate %}</p>{% endif %}
         </div>
     </form>

@@ -1,5 +1,5 @@
 {% load i18n %}
-<details class="notification-menu">
+<details class="notification-menu" name="topbar-disclosure" data-disclosure>
     <summary class="notification-indicator icon-button w-auto px-2" aria-label="{% translate 'Непрочитанные уведомления' %}: {{ notification_unread_count }}">
         <span class="bell" aria-hidden="true"></span><span class="unread-count">{{ notification_unread_count }}</span>
     </summary>
@@ -9,19 +9,24 @@
             {% if notification_unread_count %}
             <form method="post" action="{% url 'notifications:read_all' %}">
                 {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-                <button class="button compact">{% translate "Прочитать все" %}</button>
+                <button type="submit" class="button compact">{% translate "Прочитать все" %}</button>
             </form>
             {% endif %}
         </div>
         <ul class="divide-y divide-slate-200">
             {% for item in latest_notifications %}
             <li class="space-y-1 px-3 py-2 {% if not item.read_at %}bg-sky-50{% endif %}">
-                {% if item.event_id %}<a href="{% url 'plan:detail' item.event_id %}">{{ item.text }}</a>{% else %}<p>{{ item.display_text|linebreaksbr }}</p>{% endif %}
+                {% if item.target_url %}<a href="{{ item.target_url }}">{{ item.text }}</a>{% else %}<p>{{ item.text|linebreaksbr }}</p>{% endif %}
+                {% if item.visible_digest_entries %}
+                <ul class="space-y-1 pl-3">
+                    {% for entry in item.visible_digest_entries %}<li><a href="{{ entry.target_url }}">{{ entry.text }}</a></li>{% endfor %}
+                </ul>
+                {% endif %}
                 <p class="muted">{{ item.created_at|date:"d.m.Y H:i" }}</p>
                 {% if not item.read_at %}
                 <form method="post" action="{% url 'notifications:read' item.pk %}">
                     {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-                    <button class="text-sm text-navy hover:underline">{% translate "Отметить прочитанным" %}</button>
+                    <button type="submit" class="text-sm text-navy hover:underline">{% translate "Отметить прочитанным" %}</button>
                 </form>
                 {% endif %}
             </li>

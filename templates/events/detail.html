@@ -2,17 +2,17 @@
 {% load i18n ui %}
 {% block title %}{{ event.code }} · {% translate "СтратМонитор" %}{% endblock %}
 {% block content %}
-<a class="back-link" href="{% url 'plan:index' %}">← {% translate "Мероприятия" %}</a>
+<a class="back-link" href="{{ back_url }}">← {% if from_review %}{% translate "Проверка" %}{% else %}{% translate "Мероприятия" %}{% endif %}</a>
 <div class="surface event-header">
     <div class="page-heading">
-        <div><div class="actions"><span class="muted">{{ event.code }}</span>{% direction_badge event.direction %}</div>
-        <h1>{{ event.title }}</h1></div>
+        <div class="min-w-0"><div class="actions"><span class="muted">{{ event.code }}</span>{% direction_badge event.direction %}</div>
+        <h1 class="wrap-anywhere">{{ event.title }}</h1></div>
         {% if can_manage %}<div class="actions">
             <a class="button" href="{% url 'plan:edit' event.pk %}">{% translate "Изменить" %}</a>
             <a class="button" href="{% url 'plan:delete' event.pk %}">{% translate "Удалить" %}</a>
         </div>{% endif %}
     </div>
-    {% if event.description %}<p>{{ event.description|linebreaksbr }}</p>{% endif %}
+    {% if event.description %}<p class="wrap-anywhere">{{ event.description|linebreaksbr }}</p>{% endif %}
     <dl class="key-values mt-4">
         <dt>{% translate "Цель" %}</dt>
         <dd>{% include "components/event_target.html" %}</dd>
@@ -41,8 +41,8 @@
     </section>
 </div>
 <nav class="tabs" aria-label="{% translate 'Карточка мероприятия' %}">
-    {% for key, label in tabs.items %}
-    <a href="{% url 'plan:detail' event.pk %}?tab={{ key }}{% if period %}&amp;period={{ period.pk }}{% endif %}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
+    {% for key, label, href in tabs %}
+    <a href="{{ href }}" {% if key == tab %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
 </nav>
 {% if tab == 'report' %}

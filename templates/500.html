@@ -1,0 +1,10 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Ошибка сервера · СтратМонитор" %}{% endblock %}
+{% block content %}
+<div class="space-y-4 max-w-lg">
+    {% translate "Ошибка сервера" as heading %}
+    {% translate "Попробуйте открыть страницу позже." as fallback %}
+    {% include "errors/panel.html" with explanation=fallback %}
+</div>
+{% endblock %}

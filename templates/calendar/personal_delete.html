@@ -5,7 +5,7 @@
 <form class="surface form-stack form-width" method="post">
     {% csrf_token %}<p>{{ event.title }}</p>
     <div class="actions">
-        <button class="button danger">{% translate "Удалить" %}</button>
+        <button type="submit" class="button danger">{% translate "Удалить" %}</button>
         <a class="button" href="{% url 'personal:detail' event.pk %}">{% translate "Отмена" %}</a>
     </div>
 </form>

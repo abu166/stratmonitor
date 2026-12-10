@@ -18,30 +18,11 @@
 {% if summary.assigned or periods %}
 <div class="card-grid">
     {% if summary.assigned %}
-    <section class="surface min-w-0">
-        <h2 id="status-title">{% translate "Статусы исполнения" %}</h2>
-        <div class="relative h-64"><canvas id="chart-status" role="img" aria-labelledby="status-title"></canvas></div>
-        <ul class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-            {% for item in charts.statuses %}<li><a href="{{ item.url }}">{{ item.label }} ({{ item.count }})</a></li>{% endfor %}
-        </ul>
-    </section>
-    <section class="surface min-w-0">
-        <h2 id="direction-title">{% translate "Исполнение по направлениям" %}</h2>
-        <div class="relative h-64"><canvas id="chart-direction" role="img" aria-labelledby="direction-title"></canvas></div>
-    </section>
+    {% include "dashboard/status_chart.html" with title=_("Статусы исполнения") heading_id="status-title" %}
+    {% include "dashboard/direction_chart.html" with title=_("Исполнение по направлениям") heading_id="direction-title" %}
     {% endif %}
-    <section class="surface min-w-0">
-        <h2 id="rating-title">{% translate "Рейтинг департаментов" %}</h2>
-        {% if charts.departments %}
-            <div class="relative h-72"><canvas id="chart-department" role="img" aria-labelledby="rating-title"></canvas></div>
-        {% else %}{% empty_state _("Нет оценённых отчётов департаментов.") %}{% endif %}
-    </section>
-    <section class="surface min-w-0">
-        <h2 id="period-title">{% translate "Индекс исполнения по периодам" %}</h2>
-        {% if periods %}
-            <div class="relative h-64"><canvas id="chart-period" role="img" aria-labelledby="period-title"></canvas></div>
-        {% else %}{% empty_state _("Нет отчётов по периодам.") %}{% endif %}
-    </section>
+    {% include "dashboard/index_chart.html" with title=_("Рейтинг департаментов") chart_id="department" heading_id="department-title" items=charts.departments assessed=charts.departments empty_message=_("Нет оценённых отчётов департаментов.") %}
+    {% include "dashboard/index_chart.html" with title=_("Индекс исполнения по периодам") chart_id="period" heading_id="period-title" items=charts.periods assessed=timeline_assessed empty_message=_("Нет оценённых отчётов за выбранные периоды.") %}
 </div>
 {{ charts|json_script:"dashboard-data" }}
 <script type="module" src="{% static 'dist/charts/dashboard.js' %}"></script>

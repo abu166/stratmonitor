@@ -3,13 +3,13 @@
 {% block content %}
 <a class="back-link" href="{% url 'calendar' %}?month={{ event.starts_at|date:'Y-m' }}">← {% translate "Календарь" %}</a>
 <section class="surface space-y-4">
-    <h1>{{ event.title }}</h1>
+    <h1 class="wrap-anywhere">{{ event.title }}</h1>
     <dl class="key-values">
         <dt>{% translate "Начало" %}</dt><dd>{{ event.starts_at|date:"d.m.Y H:i" }}</dd>
         {% if event.ends_at %}<dt>{% translate "Окончание" %}</dt><dd>{{ event.ends_at|date:"d.m.Y H:i" }}</dd>{% endif %}
         {% if event.remind_at %}<dt>{% translate "Напоминание" %}</dt><dd>{{ event.remind_at|date:"d.m.Y H:i" }}</dd>{% endif %}
     </dl>
-    {% if event.notes %}<p>{{ event.notes|linebreaksbr }}</p>{% endif %}
+    {% if event.notes %}<p class="wrap-anywhere">{{ event.notes|linebreaksbr }}</p>{% endif %}
     <div class="actions">
         <a class="button" href="{% url 'personal:edit' event.pk %}">{% translate "Изменить" %}</a>
         <a class="button" href="{% url 'personal:delete' event.pk %}">{% translate "Удалить" %}</a>

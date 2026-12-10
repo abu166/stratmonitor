@@ -1,0 +1,11 @@
+{% load i18n %}
+<div class="task-entry text-sm">
+    <div>
+        <a class="font-semibold" href="{% url 'plan:reports:download' event.pk document.pk %}">{% blocktranslate with version=document.version %}Версия {{ version }} · Скачать{% endblocktranslate %}</a>
+        <p class="muted">{{ document.created_at|date:"d.m.Y H:i" }} · {{ document.uploaded_by }}</p>
+    </div>
+    {% if can_delete %}
+    {% url 'plan:reports:confirm_attachment_delete' event.pk document.pk as confirm_url %}
+    <a class="button compact" href="{{ confirm_url }}{% querystring tab=None page=None %}" aria-label="{% blocktranslate with version=document.version name=document.original_name %}Удалить версию {{ version }} файла «{{ name }}»{% endblocktranslate %}">{% translate "Удалить" %}</a>
+    {% endif %}
+</div>

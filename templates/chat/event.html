@@ -1,4 +1,4 @@
-{% load i18n l10n %}
+{% load i18n l10n ui %}
 {% if poll_chat %}{% url 'plan:chat:updates' event.pk as chat_url %}
 {{ chat_url|json_script:"chat-poll-url" }}{% endif %}
 <section class="surface space-y-4">
@@ -16,9 +16,10 @@
     {% if not chat_messages %}<p id="event-chat-empty" class="muted">{% translate "Сообщений пока нет." %}</p>{% endif %}
     <div id="chat-end"></div>
     {% if chat_form %}
-    <form method="post" action="{% url 'plan:chat:post' event.pk %}{% if period %}?period={{ period.pk }}{% endif %}" class="form-stack form-width">
+    {% url 'plan:chat:post' event.pk as post_url %}
+    <form method="post" action="{{ post_url|keep_origin:origin }}{% if period %}{% if origin %}&amp;{% else %}?{% endif %}period={{ period.pk }}{% endif %}" class="form-stack form-width">
         {% csrf_token %}{% include "components/fields.html" with form=chat_form %}
-        <div><button class="button primary">{% translate "Отправить" %}</button></div>
+        <div><button type="submit" class="button primary">{% translate "Отправить" %}</button></div>
     </form>
     {% endif %}
 </section>

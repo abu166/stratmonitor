@@ -1,1 +1,4 @@
-<section class="surface"><h2>{{ title }}</h2>{% if text %}<p>{{ text }}</p>{% endif %}</section>
+<section class="surface space-y-3 min-w-0 wrap-anywhere"{% if heading_id %} aria-labelledby="{{ heading_id }}"{% endif %}>
+    {% if page_heading %}<h1>{{ title }}</h1>{% else %}<h2{% if heading_id %} id="{{ heading_id }}"{% endif %}>{{ title }}</h2>{% endif %}
+    {% block card_body %}{% if text %}<p>{{ text }}</p>{% endif %}{% endblock %}
+</section>

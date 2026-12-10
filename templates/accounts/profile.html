@@ -12,6 +12,6 @@
 </dl>
 <form method="post" class="surface form-stack form-width">
     {% csrf_token %}{% include "components/fields.html" %}
-    <div><button class="button primary">{% translate "Сохранить" %}</button></div>
+    <div><button type="submit" class="button primary">{% translate "Сохранить" %}</button></div>
 </form>
 {% endblock %}

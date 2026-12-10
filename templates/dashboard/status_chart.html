@@ -1,0 +1,13 @@
+{% extends "components/card.html" %}
+{% load i18n %}
+{% block card_body %}
+    <div class="relative h-64"><canvas id="chart-status" role="img" aria-labelledby="status-title"></canvas></div>
+    <ul class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        {% for item in charts.statuses %}
+        <li><a class="inline-flex items-center gap-1.5" href="{{ item.url }}">
+            <span class="direction-dot" style="background-color:{{ item.color }}" aria-hidden="true"></span>
+            {{ item.label }} ({{ item.count }})
+        </a></li>
+        {% endfor %}
+    </ul>
+{% endblock %}

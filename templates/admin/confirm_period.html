@@ -1,0 +1,18 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Изменение отчётного периода · СтратМонитор" %}{% endblock %}
+{% block content %}
+{% url 'adminpanel:periods' as cancel_url %}
+{% if close %}
+    {% translate "Закрытие отчётного периода" as title %}
+    {% translate "Закрыть период" as label %}
+    {% blocktranslate asvar prompt %}Закрыть период «{{ period }}»? Исполнители больше не смогут редактировать и отправлять отчёты за этот период.{% endblocktranslate %}
+    {% url 'adminpanel:close_period' period.pk as action_url %}
+{% else %}
+    {% translate "Повторное открытие отчётного периода" as title %}
+    {% translate "Открыть повторно" as label %}
+    {% blocktranslate asvar prompt %}Открыть период «{{ period }}» повторно? Исполнители снова смогут редактировать и отправлять черновики и возвращённые отчёты в этом периоде.{% endblocktranslate %}
+    {% url 'adminpanel:reopen_period' period.pk as action_url %}
+{% endif %}
+{% include "components/confirm.html" with button_label=label %}
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "components/card.html" %}
+{% load i18n ui %}
+{% block card_body %}
+    <div class="relative h-64"><canvas id="chart-direction" role="img" aria-labelledby="direction-title"></canvas></div>
+    <ul class="people-list">
+        {% for direction in charts.directions %}
+        <li>
+            <a class="font-semibold wrap-anywhere" href="{{ direction.url }}">{{ direction.label }}</a>
+            <ul class="flex flex-wrap gap-x-4 text-sm">
+                {% for status in charts.statuses %}
+                <li><a href="{{ direction.urls|key:status.key }}">{{ status.label }} ({{ direction.counts|key:status.key }})</a></li>
+                {% endfor %}
+            </ul>
+        </li>
+        {% endfor %}
+    </ul>
+{% endblock %}

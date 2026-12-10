@@ -5,6 +5,6 @@
 <h1>{% if event.pk %}{% translate "Изменить личное событие" %}{% else %}{% translate "Новое личное событие" %}{% endif %}</h1>
 <form class="surface form-stack form-width" method="post">
     {% csrf_token %}{% include "components/fields.html" %}
-    <div><button class="button primary">{% translate "Сохранить" %}</button></div>
+    <div><button type="submit" class="button primary">{% translate "Сохранить" %}</button></div>
 </form>
 {% endblock %}

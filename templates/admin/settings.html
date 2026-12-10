@@ -1,0 +1,12 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Системные настройки · СтратМонитор" %}{% endblock %}
+{% block content %}
+{% include "admin/nav.html" %}
+<h1>{% translate "Системные настройки" %}</h1>
+<form class="surface form-stack form-width" method="post">
+    {% csrf_token %}
+    {% include "components/fields.html" %}
+    <div><button class="button primary" type="submit">{% translate "Сохранить" %}</button></div>
+</form>
+{% endblock %}

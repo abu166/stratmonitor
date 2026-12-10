@@ -1,0 +1,10 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Некорректный запрос · СтратМонитор" %}{% endblock %}
+{% block content %}
+<div class="space-y-4 max-w-lg">
+    {% translate "Некорректный запрос" as heading %}
+    {% translate "Проверьте введённые данные и повторите попытку." as fallback %}
+    {% include "errors/panel.html" with explanation=fallback %}
+</div>
+{% endblock %}

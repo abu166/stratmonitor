@@ -10,7 +10,7 @@
         <td>
             {% if entry.changes or entry.ip or entry.user_agent %}
                 <details><summary>{% translate "Подробнее" %}</summary>
-                    {% if entry.changes %}<pre class="audit-data">{{ entry.changes|pprint }}</pre>{% endif %}
+                    {% if entry.changes %}<div class="audit-data">{% include "components/audit_value.html" with node=entry.localized_changes only %}</div>{% endif %}
                     {% if entry.ip %}<p>IP {{ entry.ip }}</p>{% endif %}
                     {% if entry.user_agent %}<p>{{ entry.user_agent }}</p>{% endif %}
                 </details>

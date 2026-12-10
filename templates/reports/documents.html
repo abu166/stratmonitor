@@ -1,23 +1,26 @@
 {% load i18n ui %}
-{% for report, can_delete in evidence_groups %}
+{% for evidence_period, can_delete, chains in evidence_groups %}
 <section class="surface">
-    <h2>{{ report.reporting_period }}</h2>
-    <ul class="people-list">
-    {% for document in report.evidence %}
-        <li class="task-entry">
-            <div class="min-w-0">
-                <a class="break-all font-semibold" href="{% url 'plan:reports:download' event.pk document.pk %}">{{ document.original_name }}</a>
-                <p class="muted">{% blocktranslate with version=document.version %}Версия {{ version }}{% endblocktranslate %} · {{ document.created_at|date:"d.m.Y H:i" }} · {{ document.uploaded_by }}</p>
-            </div>
-            {% if can_delete %}
-            <form method="post" action="{% url 'plan:reports:delete_attachment' event.pk document.pk %}">
-                {% csrf_token %}<button class="button compact">{% translate "Удалить" %}</button>
-            </form>
+    <h2>{{ evidence_period }}</h2>
+    <ul class="divide-y divide-slate-200">
+    {% for chain in chains %}
+        <li class="space-y-2 py-3">
+            <h3 class="font-semibold wrap-anywhere">{{ chain.0.original_name }}</h3>
+            {% include "reports/document_version.html" with document=chain.0 %}
+            {% if chain|length > 1 %}
+            <details>
+                <summary class="text-sm font-medium text-navy">{% translate "Предыдущие версии" %}</summary>
+                <ul class="space-y-2 pt-2">
+                    {% for document in chain|slice:"1:" %}
+                    <li>{% include "reports/document_version.html" %}</li>
+                    {% endfor %}
+                </ul>
+            </details>
             {% endif %}
         </li>
     {% endfor %}
     </ul>
 </section>
 {% empty %}
-    {% translate "Подтверждающих документов пока нет." as label %}{% empty_state label %}
+    {% empty_state _("Подтверждающих документов пока нет.") %}
 {% endfor %}

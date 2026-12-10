@@ -2,7 +2,8 @@
 <section id="review" class="surface space-y-4">
     <h2>{% translate "Проверка ДСК" %}</h2>
     {% if status_form %}
-    <form method="post" action="{% url 'plan:reports:status' event.pk period.pk %}" class="form-stack form-width">
+    {% url 'plan:reports:status' event.pk period.pk as status_url %}
+    <form method="post" action="{{ status_url|keep_origin:origin }}" class="form-stack form-width">
         {% csrf_token %}
         {{ status_form.non_field_errors }}
         <fieldset class="space-y-2">
@@ -17,22 +18,26 @@
         {% for field in status_form %}
         {% if field.name != 'status' %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}
         {% endfor %}
-        <div><button class="button primary">{% translate "Присвоить статус" %}</button></div>
+        <div><button type="submit" class="button primary">{% translate "Присвоить статус" %}</button></div>
     </form>
     {% endif %}
     {% if return_form %}
-    <form method="post" action="{% url 'plan:reports:return' event.pk period.pk %}" class="form-stack form-width border-t border-slate-200 pt-4">
+    {% url 'plan:reports:return' event.pk period.pk as return_url %}
+    <form method="post" action="{{ return_url|keep_origin:origin }}" class="form-stack form-width border-t border-slate-200 pt-4">
         {% csrf_token %}{% include "components/fields.html" with form=return_form %}
-        <div><button class="button">{% translate "Вернуть на доработку" %}</button></div>
+        <div><button type="submit" class="button">{% translate "Вернуть на доработку" %}</button></div>
     </form>
     {% endif %}
-    {% if can_reopen %}
-    <form method="post" action="{% url 'plan:reports:reopen' event.pk period.pk %}">
-        {% csrf_token %}<button class="button">{% translate "Открыть повторно" %}</button>
+    {% if reopen_form %}
+    {% url 'plan:reports:reopen' event.pk period.pk as reopen_url %}
+    <form method="post" action="{{ reopen_url|keep_origin:origin }}">
+        {% csrf_token %}{{ reopen_form.non_field_errors }}
+        <button type="submit" class="button">{% translate "Открыть повторно" %}</button>
     </form>
     {% endif %}
-    <form method="post" action="{% url 'plan:reports:deadline' event.pk period.pk %}" class="form-stack form-width border-t border-slate-200 pt-4">
+    {% url 'plan:reports:deadline' event.pk period.pk as deadline_url %}
+    <form method="post" action="{{ deadline_url|keep_origin:origin }}" class="form-stack form-width border-t border-slate-200 pt-4">
         {% csrf_token %}{% include "components/fields.html" with form=deadline_form %}
-        <div><button class="button">{% translate "Сохранить срок" %}</button></div>
+        <div><button type="submit" class="button">{% translate "Сохранить срок" %}</button></div>
     </form>
 </section>

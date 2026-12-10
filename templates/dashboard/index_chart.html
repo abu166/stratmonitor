@@ -1,0 +1,17 @@
+{% extends "components/card.html" %}
+{% load i18n ui %}
+{% block card_body %}
+    {% if assessed %}
+        <div class="relative h-64"><canvas id="chart-{{ chart_id }}" role="img" aria-labelledby="{{ chart_id }}-title"></canvas></div>
+    {% else %}{% empty_state empty_message %}{% endif %}
+    {% if items %}
+    <ul class="people-list">
+        {% for item in items %}
+        <li><a class="wrap-anywhere" href="{{ item.url }}">{{ item.label }}</a> ·
+            {% if item.index is None %}{% translate "Нет данных" %}{% else %}{{ item.index|ru_number }} %{% endif %}
+            {% if item.onTime is not None and item.onTime != "" %} · {% translate "В срок" %} {{ item.onTime|ru_number }} %{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+{% endblock %}

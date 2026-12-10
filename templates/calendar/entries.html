@@ -1,7 +1,7 @@
 <ul class="space-y-1">
     {% for entry in entries %}
     <li><a class="block rounded px-2 py-1 text-xs font-medium wrap-anywhere {{ entry.color }}" href="{{ entry.url }}">
-        {% if entry.time %}{{ entry.time|time:"H:i" }} · {% endif %}{{ entry.label }}
+        {% if entry.time %}{{ entry.time|time:"H:i" }} · {% endif %}{{ entry.label }}{% if entry.status_label %}<span class="block">{{ entry.status_label }}</span>{% endif %}
     </a></li>
     {% endfor %}
 </ul>

@@ -2,6 +2,9 @@
 {% load i18n %}
 {% block title %}{% translate "Доступ запрещён · СтратМонитор" %}{% endblock %}
 {% block content %}
-<h1>{% translate "Доступ запрещён" %}</h1>
-<p>{{ exception|default:_("У вас нет прав для выполнения этого действия.") }}</p>
+<div class="space-y-4 max-w-lg">
+    {% translate "Доступ запрещён" as heading %}
+    {% translate "У вас нет прав для выполнения этого действия." as fallback %}
+    {% include "errors/panel.html" with explanation=exception|default:fallback %}
+</div>
 {% endblock %}

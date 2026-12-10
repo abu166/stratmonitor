@@ -3,6 +3,7 @@
     {% if is_admin_role %}
         <a href="{% url 'adminpanel:users' %}">{% translate "Пользователи" %}</a>
         <a href="{% url 'adminpanel:departments' %}">{% translate "Департаменты" %}</a>
+        <a href="{% url 'adminpanel:settings' %}">{% translate "Системные настройки" %}</a>
     {% endif %}
     {% if can_manage_periods %}
         <a href="{% url 'adminpanel:periods' %}">{% translate "Отчётные периоды" %}</a>

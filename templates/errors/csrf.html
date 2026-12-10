@@ -1,0 +1,10 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Не удалось подтвердить запрос · СтратМонитор" %}{% endblock %}
+{% block content %}
+<div class="space-y-4 max-w-lg">
+    {% translate "Не удалось подтвердить запрос" as heading %}
+    {% translate "Обновите страницу и отправьте форму снова." as fallback %}
+    {% include "errors/panel.html" with explanation=fallback %}
+</div>
+{% endblock %}

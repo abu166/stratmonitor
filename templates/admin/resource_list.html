@@ -24,9 +24,9 @@
                 <a class="button compact" href="{% url resource.delete_url object.pk %}">{% translate "Удалить" %}</a>
                 {% if object.submission_deadline %}
                     {% if object.closed_at %}
-                        <form method="post" action="{% url 'adminpanel:reopen_period' object.pk %}">{% csrf_token %}<button class="button compact" type="submit">{% translate "Открыть повторно" %}</button></form>
+                        <a class="button compact" href="{% url 'adminpanel:confirm_reopen_period' object.pk %}">{% translate "Открыть повторно" %}</a>
                     {% else %}
-                        <form method="post" action="{% url 'adminpanel:close_period' object.pk %}">{% csrf_token %}<button class="button compact" type="submit">{% translate "Закрыть" %}</button></form>
+                        <a class="button compact" href="{% url 'adminpanel:confirm_close_period' object.pk %}">{% translate "Закрыть" %}</a>
                     {% endif %}
                 {% endif %}
             </div></td>

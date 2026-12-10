@@ -16,7 +16,7 @@
 <form method="get" class="surface actions">
     <input type="hidden" name="tab" value="{{ tab }}">
     {% include "components/fields.html" %}
-    <button class="button self-end">{% translate "Найти" %}</button>
+    <button type="submit" class="button self-end">{% translate "Найти" %}</button>
 </form>
 {% if page %}
 <div class="card-grid">
@@ -33,11 +33,13 @@
                 <dt>{% translate "Почта" %}</dt><dd><a href="mailto:{{ row.email }}">{{ row.email }}</a></dd>
             </dl>
         {% elif tab == 'departments' %}
-            <h2>{{ row.name }}</h2>
+            <h2 class="wrap-anywhere">{{ row.name }}</h2>
+            {% if not row.is_active %}<p class="muted">{% translate "Неактивный департамент" %}</p>{% endif %}
             <dl class="key-values">
-                {% with head=row|active_head %}
-                {% if head %}<dt>{% translate "Руководитель" %}</dt><dd>{{ head }}</dd>{% endif %}
-                {% endwith %}
+                {% if row.head_user %}
+                <dt>{% translate "Руководитель" %}</dt>
+                <dd>{{ row.head_user.get_full_name }}{% if not row.head_user.is_active %} · {% translate "неактивен" %}{% endif %}</dd>
+                {% endif %}
                 {% if row.room %}<dt>{% translate "Кабинет" %}</dt><dd>{{ row.room }}</dd>{% endif %}
                 {% translate "Городской телефон" as landline_label %}
                 {% include "contacts/phone.html" with phone=row.landline label=landline_label %}

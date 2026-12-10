@@ -10,11 +10,19 @@
 </head>
 <body class="bg-slate-50 text-slate-900">
 {% if user.is_authenticated %}
-<div class="app-shell" x-data="siteNavigation" @keydown.escape.window="close">
+<div class="app-shell" x-data="siteNavigation" @keydown.escape.window="dismiss" @keydown.tab.window="trapFocus">
     <button class="mobile-overlay md:hidden" type="button" x-cloak x-show="opened" @click="close" tabindex="-1" aria-label="{% translate 'Закрыть меню' %}"></button>
-    <aside id="sidebar" class="sidebar md:translate-x-0" x-bind:class="sidebarClasses" :inert="sidebarInactive">
+    <aside id="sidebar" x-ref="sidebar" :role="sidebarRole" :aria-modal="sidebarModal" aria-label="{% translate 'Основное меню' %}" class="sidebar md:translate-x-0" x-bind:class="sidebarClasses" :inert="sidebarInactive">
         <div class="brand-row">
-            <a class="brand" href="{% url 'home' %}"><span class="brand-mark" aria-hidden="true">СМ</span>{% translate "СтратМонитор" %}</a>
+            {% translate "СтратМонитор" as product_name %}
+            <a class="brand" href="{% url 'home' %}">
+                <span class="brand-mark" aria-hidden="true">СМ</span>
+                <span class="min-w-0 wrap-anywhere">{{ product_name }}
+                    {% if organization_name and organization_name != product_name %}
+                        <span class="block text-xs font-normal">{{ organization_name }}</span>
+                    {% endif %}
+                </span>
+            </a>
             <button class="icon-button md:hidden" type="button" @click="close" aria-label="{% translate 'Закрыть меню' %}">×</button>
         </div>
         <nav class="sidebar-nav" aria-label="{% translate 'Основное меню' %}">
@@ -24,11 +32,11 @@
             {% endfor %}
         </nav>
     </aside>
-    <div class="app-main">
+    <div class="app-main" :inert="sidebarModal">
         <header class="topbar">
             <button x-ref="trigger" class="icon-button md:hidden mr-auto" type="button" @click="open" :aria-expanded="opened" aria-controls="sidebar" aria-label="{% translate 'Открыть меню' %}">☰</button>
             {% include "notifications/bell.html" %}
-            <details class="user-menu">
+            <details class="user-menu" name="topbar-disclosure" data-disclosure>
                 <summary><span>{{ user.get_full_name }}</span><span aria-hidden="true">⌄</span></summary>
                 <div class="user-menu-popover">
                     <p class="text-sm text-slate-600 px-3 py-2">{{ user.get_role_display }}</p>

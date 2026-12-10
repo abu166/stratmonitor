@@ -5,6 +5,7 @@
 <h1 style="color:#1F3864">{% translate "СтратМонитор" %}</h1>
 <p>{% blocktranslate %}Здравствуйте, {{ recipient }}!{% endblocktranslate %}</p>
 <p>{{ text|linebreaksbr }}</p>
+{% if entries %}<ul>{% for entry in entries %}<li>{% if entry.url %}<a href="{{ entry.url }}">{{ entry.text }}</a>{% else %}{{ entry.text }}{% endif %}</li>{% endfor %}</ul>{% endif %}
 {% if url %}<p><a style="color:#2E75B6" href="{{ url }}">{% translate "Открыть СтратМонитор" %}</a></p>{% endif %}
 </div>
 </body>

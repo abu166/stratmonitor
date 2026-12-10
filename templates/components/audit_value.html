@@ -1,0 +1,15 @@
+{% if node.fields %}
+    <dl class="key-values">
+        {% for label, value in node.fields %}
+            <dt>{{ label }}</dt><dd>{% include "components/audit_value.html" with node=value only %}</dd>
+        {% endfor %}
+    </dl>
+{% elif node.children %}
+    <ul class="list-disc space-y-1 pl-4">
+        {% for value in node.children %}
+            <li>{% include "components/audit_value.html" with node=value only %}</li>
+        {% endfor %}
+    </ul>
+{% else %}
+    {{ node.text }}
+{% endif %}

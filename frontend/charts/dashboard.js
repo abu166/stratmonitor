@@ -1,13 +1,5 @@
 import Chart from "chart.js/auto";
 
-const colors = {
-    done: "#059669",
-    partial: "#d97706",
-    in_progress: "#0284c7",
-    not_done: "#e11d48",
-    unassessed: "#64748b",
-};
-
 function render(id, config, destination) {
     const canvas = document.getElementById(id);
     if (!canvas) return;
@@ -42,7 +34,7 @@ if (node) {
         type: "doughnut",
         data: {
             labels: statuses.map(row => row.label),
-            datasets: [{ data: statuses.map(row => row.count), backgroundColor: statuses.map(row => colors[row.key]) }],
+            datasets: [{ data: statuses.map(row => row.count), backgroundColor: statuses.map(row => row.color) }],
         },
         options: { plugins: { legend: { display: false } } },
     }, ({ index }) => statuses[index].url);
@@ -54,7 +46,7 @@ if (node) {
             datasets: statuses.map(status => ({
                 label: status.label,
                 data: directions.map(row => row.counts[status.key]),
-                backgroundColor: colors[status.key],
+                backgroundColor: status.color,
             })),
         },
         options: { scales: { x: { stacked: true }, y: { stacked: true, ticks: { precision: 0 } } } },
