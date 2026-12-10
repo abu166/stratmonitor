@@ -1,17 +1,19 @@
 from calendar import Calendar, monthrange
 from collections import defaultdict
 from datetime import date, timedelta
+from itertools import chain
 
 from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _, gettext_lazy
 
-from apps.core.enums import ExecutionStatus
+from apps.core.enums import ExecutionStatus, ReportState
 from apps.plan.models import Event
 from apps.plan.queries import annotate_reporting
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.models import EventReport, ReportingPeriod
+from apps.reports.obligations import Obligation, outstanding_obligations
 
 WEEKDAYS = (
     gettext_lazy("Пн"), gettext_lazy("Вт"), gettext_lazy("Ср"), gettext_lazy("Чт"),
@@ -35,15 +37,18 @@ def calendar_entries(user, start, end):
             reverse("plan:detail", args=[event.pk]), event.current_status,
         ))
     if period:
+        outstanding = outstanding_obligations(events=events, period=period, through=end, due_range=(start, end))
         reports = EventReport.objects.filter(event__in=events, reporting_period=period).filter(
             Q(deadline_override__range=(start, end))
             | Q(deadline_override__isnull=True, reporting_period__submission_deadline__range=(start, end)),
         ).select_related("event", "reporting_period")
-        for report in reports:
-            deadline = DeadlineResolver.effective_deadline(period, report)
-            days[deadline].append(deadline_entry(
-                _("Отчёт · %(code)s") % {"code": report.event.code},
-                reverse("plan:detail", args=[report.event_id], query={"period": period.pk}), report.execution_status,
+        if not period.closed_at:
+            reports = reports.filter(state__in=[ReportState.SUBMITTED, ReportState.ACCEPTED])
+        for item in chain(outstanding, (Obligation(report.event, period, report) for report in reports)):
+            days[item.deadline].append(deadline_entry(
+                _("Отчёт · %(code)s") % {"code": item.event.code},
+                reverse("plan:detail", args=[item.event.pk], query={"period": period.pk}),
+                item.report.execution_status if item.report else None,
             ))
     for reporting_period in ReportingPeriod.objects.filter(submission_deadline__range=(start, end)):
         days[reporting_period.submission_deadline].append(deadline_entry(

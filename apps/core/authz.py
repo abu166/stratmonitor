@@ -9,9 +9,9 @@ def has_role(user, *roles):
     return user.is_authenticated and user.is_active and user.role in roles
 
 
-def authorize(user, permission, obj=None):
+def authorize(user, permission, obj=None, *, message=None):
     if not permission(user, obj):
-        raise PermissionDenied
+        raise PermissionDenied(message) if message else PermissionDenied()
 
 
 def role_required(*roles):

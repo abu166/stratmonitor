@@ -24,11 +24,16 @@ class Notification(TimestampedModel):
     personal_event = models.ForeignKey("calendar_app.PersonalEvent", on_delete=models.CASCADE, null=True, blank=True)
     text = models.TextField()
     read_at = models.DateTimeField(null=True, blank=True)
+    mail_mandatory = models.BooleanField(null=True, blank=True)
+    mail_job = models.OneToOneField("core.Job", on_delete=models.SET_NULL, null=True, blank=True)
 
     class Meta:
         db_table = "notifications"
         ordering = ("-created_at", "-pk")
-        indexes = [models.Index(fields=["user", "read_at"], name="notification_unread")]
+        indexes = [
+            models.Index(fields=["user", "read_at"], name="notification_unread"),
+            models.Index(fields=["user", "-created_at", "-id"], name="notification_recent"),
+        ]
 
     @property
     def display_text(self):

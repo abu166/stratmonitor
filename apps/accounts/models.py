@@ -74,7 +74,10 @@ class User(AbstractUser, TimestampedModel):
     class Meta:
         db_table = "users"
         ordering = ("last_name", "first_name", "pk")
-        constraints = [models.UniqueConstraint(Lower("email"), name="users_email_ci_unique")]
+        constraints = [
+            models.UniqueConstraint(Lower("email"), name="users_email_ci_unique"),
+            models.CheckConstraint(condition=models.Q(role__in=Role.values), name="user_valid_role"),
+        ]
 
     def save(self, *args, **kwargs):
         self.email = UserManager.normalize_email(self.email)

@@ -47,6 +47,9 @@ class AuditLog(models.Model):
 
     class Meta:
         db_table = "audit_logs"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(action__in=AuditAction.values), name="audit_valid_action"),
+        ]
         default_manager_name = base_manager_name = "objects"
         ordering = ("-created_at", "-pk")
         indexes = [

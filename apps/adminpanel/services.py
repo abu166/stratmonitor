@@ -2,14 +2,21 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q
 from django.utils.translation import gettext as _
 
+from django.db import transaction
+
 from apps.accounts.models import Department, User
 from apps.accounts.services import queue_password_link
 from apps.audit.services import AuditLogger, changes_between, snapshot
 from apps.core.enums import AuditAction
+from apps.notifications.services import notify
+from apps.plan.recipients import executor_users
+from apps.reports.models import ReportingPeriod
+from apps.reports.obligations import assigned_events
 from apps.plan.models import Event, EventAssignee, EventObserver
 from apps.plan.visibility import assignment_types
 
 
+@transaction.atomic
 def save_record(request, form, before):
     creating = form.instance.pk is None
     instance = form.save(commit=False)
@@ -21,10 +28,20 @@ def save_record(request, form, before):
         AuditLogger.record(AuditAction.CREATE if creating else AuditAction.UPDATE, instance, request=request, changes=changes)
     if not creating and isinstance(instance, User) and "role" in changes:
         AuditLogger.record(AuditAction.ROLE_CHANGED, instance, request=request, changes={"role": changes["role"]})
+    if not creating and isinstance(instance, ReportingPeriod) and "submission_deadline" in changes:
+        notify_period_deadline(instance)
     if isinstance(instance, User) and instance.is_active and not instance.has_usable_password():
         if creating or "is_active" in changes:
             send_password_link(request, instance)
     return instance
+
+
+def notify_period_deadline(period):
+    overrides = period.reports.filter(deadline_override__isnull=False).values("event_id")
+    for event in assigned_events().exclude(pk__in=overrides).iterator():
+        notify(executor_users(event), "DeadlineChanged", event, _(
+            "Изменён срок отчёта за период %(period)s по мероприятию %(code)s. Новый срок: %(date)s."
+        ) % {"period": period, "code": event.code, "date": period.submission_deadline.strftime("%d.%m.%Y")}, mail=True)
 
 
 def send_password_link(request, user):
