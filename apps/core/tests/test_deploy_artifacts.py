@@ -26,6 +26,9 @@ class DeploymentFilesTests(SimpleTestCase):
         self.assertNotRegex(config, r"(?m)^\s*root\s")
         self.assertIn("return 308 https://monitor.example.kz$request_uri;", config)
         self.assertIn("client_max_body_size 64m;", config)
+        self.assertIn("proxy_set_header X-Forwarded-Proto https;", config)
+        self.assertIn("proxy_set_header X-Real-IP $remote_addr;", config)
+        self.assertIn("proxy_set_header X-Forwarded-For $remote_addr;", config)
         self.assertRegex(config, r"location \^~ /accounts/set-password/ \{\s*access_log off;")
         self.assertNotRegex(config, r"\$(request_uri|request|remote_addr)\b[^;]*';")
 

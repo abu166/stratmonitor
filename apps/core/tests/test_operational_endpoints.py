@@ -99,6 +99,7 @@ class PreflightTests(SimpleTestCase):
             CSRF_TRUSTED_ORIGINS=["https://monitor.example.kz"], EMAIL_HOST="relay.example.kz",
             DEFAULT_FROM_EMAIL="СтратМонитор <notify@example.kz>", EMAIL_USE_TLS=True, EMAIL_USE_SSL=False,
             EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend", STORAGE_PRIVATE_ROOT=self.root,
+            TRUST_PROXY_CLIENT_IP=True, SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"),
         ))
         self.enterContext(patch.dict(settings.DATABASES, {
             "default": {"ENGINE": "django.db.backends.postgresql"},
@@ -110,6 +111,16 @@ class PreflightTests(SimpleTestCase):
         self.assertIn("Настройки рабочей среды проверены", output.getvalue())
         self.assertFalse([issue for issue in run_checks(tags=[Tags.security], include_deployment_checks=True)
                           if issue.id.startswith("stratmonitor.")])
+
+    @override_settings(TRUST_PROXY_CLIENT_IP=False, SECURE_PROXY_SSL_HEADER=None)
+    def test_proxy_trust_warnings_do_not_fail_preflight(self):
+        output, warnings = StringIO(), StringIO()
+        call_command("preflight", stdout=output, stderr=warnings)
+        self.assertIn("Настройки рабочей среды проверены", output.getvalue())
+        self.assertIn("stratmonitor.W001", warnings.getvalue())
+        self.assertIn("TRUST_PROXY_CLIENT_IP=True", warnings.getvalue())
+        self.assertIn("stratmonitor.W002", warnings.getvalue())
+        self.assertIn("TRUST_PROXY_HTTPS=True", warnings.getvalue())
 
     def test_rejects_insecure_or_mismatched_settings_and_prints_no_secrets(self):
         cases = (

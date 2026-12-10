@@ -1,5 +1,6 @@
-from urllib.parse import urlsplit
+from hashlib import sha256
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from django.contrib.sessions.models import Session
 from django.core import mail
@@ -47,17 +48,48 @@ class AuthenticationTests(TestCase):
         self.assertEqual(log.user_agent, "Проверка входа")
         self.assertEqual(log.subject_id, str(self.user.pk))
 
-    def test_login_limits_ip_before_allocating_email_buckets(self):
-        for number in range(5):
+    def test_thirty_users_can_log_in_from_the_same_ip_within_a_minute(self):
+        self.enterContext(patch("apps.core.ratelimit.time", return_value=1_800_000_000))
+        for _ in range(30):
+            user = make_user(password="Университет2026")
+            client = Client(REMOTE_ADDR="192.0.2.1")
+            response = client.post(self.login_url, {"username": user.email, "password": "Университет2026"})
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(client.session["_auth_user_id"], str(user.pk))
+        self.assertFalse(RateLimitBucket.objects.exists())
+
+    def test_five_failures_block_only_the_email_ip_pair(self):
+        self.enterContext(patch("apps.core.ratelimit.time", return_value=1_800_000_000))
+        ip = "192.0.2.1"
+        valid = {"username": self.user.email, "password": "Университет2026"}
+        self.assertEqual(Client().post(self.login_url, valid, REMOTE_ADDR=ip).status_code, 302)
+        for _ in range(5):
+            invalid = {"username": f" {self.user.email.upper()} ", "password": "ошибка"}
+            response = self.client.post(self.login_url, invalid, REMOTE_ADDR=ip)
+            self.assertContains(response, "Неверная электронная почта или пароль.")
+        blocked = self.client.post(self.login_url, valid, REMOTE_ADDR=ip)
+        self.assertContains(blocked, "Слишком много запросов", status_code=429)
+        self.assertGreater(int(blocked["Retry-After"]), 0)
+
+        other_user = make_user(password="Университет2026")
+        self.assertEqual(self.client.post(
+            self.login_url, valid | {"username": other_user.email}, REMOTE_ADDR=ip,
+        ).status_code, 302)
+        self.assertEqual(Client().post(self.login_url, valid, REMOTE_ADDR="192.0.2.2").status_code, 302)
+
+    @override_settings(LOGIN_IP_FAILURE_LIMIT=8)
+    def test_login_limits_ip_before_allocating_more_email_buckets(self):
+        self.enterContext(patch("apps.core.ratelimit.time", return_value=1_800_000_000))
+        for number in range(8):
             response = self.client.post(self.login_url, {
                 "username": f"user{number}@university.test", "password": "ошибка",
             })
             self.assertContains(response, "Неверная электронная почта или пароль.")
-        self.assertEqual(RateLimitBucket.objects.count(), 6)
-        response = Client().post(self.login_url, {"username": self.user.email, "password": "Университет2026"})
+        self.assertEqual(RateLimitBucket.objects.count(), 9)
+        response = self.client.post(self.login_url, {"username": "next@university.test", "password": "ошибка"})
         self.assertContains(response, "Слишком много запросов", status_code=429)
         self.assertGreater(int(response["Retry-After"]), 0)
-        self.assertEqual(RateLimitBucket.objects.count(), 6)
+        self.assertEqual(RateLimitBucket.objects.count(), 9)
         self.assertEqual(self.client.post(
             self.login_url, {"username": self.user.email, "password": "Университет2026"}, REMOTE_ADDR="192.0.2.2",
         ).status_code, 302)
@@ -256,21 +288,23 @@ class AuthenticationTests(TestCase):
         self.assertEqual(persisted_state(User), before)
 
     def test_selected_client_ip_drives_login_throttle_and_audit(self):
-        from hashlib import sha256
-
-        for trusted, real_ip, remote, selected in (
-            (False, "198.51.100.90", "192.0.2.91", "192.0.2.91"),
-            (True, "2001:0db8::1", "192.0.2.92", "2001:db8::1"),
-            (True, "invalid", "192.0.2.93", None),
+        for trusted, real_ip, forwarded, remote, selected in (
+            (False, "198.51.100.90", "198.51.100.91, 198.51.100.92", "192.0.2.91", "192.0.2.91"),
+            (True, "2001:0db8::1", "", "127.0.0.1", "2001:db8::1"),
+            (True, "", "198.51.100.90, 192.0.2.92", "127.0.0.1", "192.0.2.92"),
+            (True, "invalid", "198.51.100.90, invalid", "192.0.2.93", "192.0.2.93"),
         ):
             with self.subTest(trusted=trusted, selected=selected), self.settings(TRUST_PROXY_CLIENT_IP=trusted):
                 user = make_user()
                 client = Client()
-                response = client.post(self.login_url, {"username": user.email, "password": "Университет2026"},
-                                       REMOTE_ADDR=remote, HTTP_X_REAL_IP=real_ip)
-                self.assertEqual(response.status_code, 302)
+                headers = {"REMOTE_ADDR": remote, "HTTP_X_REAL_IP": real_ip, "HTTP_X_FORWARDED_FOR": forwarded}
+                response = client.post(self.login_url, {"username": user.email, "password": "ошибка"}, **headers)
+                self.assertContains(response, "Неверная электронная почта или пароль.")
                 keys = [sha256(f"{action}:{identity}".encode()).hexdigest() for action, identity in (
-                    ("login-ip", selected), ("login", (user.email, selected)),
+                    ("login-ip-failures", selected), ("login-failures", (user.email, selected)),
                 )]
-                self.assertEqual(RateLimitBucket.objects.filter(pk__in=keys).count(), 2)
+                response = client.post(self.login_url, {"username": user.email, "password": "Университет2026"}, **headers)
+                self.assertEqual(response.status_code, 302)
+                buckets = RateLimitBucket.objects.filter(pk__in=keys)
+                self.assertEqual([len(bucket.stamps) for bucket in buckets], [1, 1])
                 self.assertEqual(AuditLog.objects.get(user=user, action="login").ip, selected)

@@ -25,6 +25,12 @@ class StartupSettingsTests(SimpleTestCase):
         self.assertFalse(self.load_settings(SECRET_KEY=KEY, POSTGRES_DB="stratmonitor")["DEBUG"])
         self.assertTrue(self.load_settings(DEBUG="True", SECRET_KEY="change-me")["DEBUG"])
 
+    def test_login_ip_failure_limit_defaults_to_one_hundred_and_is_configurable(self):
+        self.assertEqual(self.load_settings(DEBUG="True")["LOGIN_IP_FAILURE_LIMIT"], 100)
+        self.assertEqual(self.load_settings(DEBUG="True", LOGIN_IP_FAILURE_LIMIT="200")["LOGIN_IP_FAILURE_LIMIT"], 200)
+        with self.assertRaisesMessage(ImproperlyConfigured, "LOGIN_IP_FAILURE_LIMIT must be positive"):
+            self.load_settings(DEBUG="True", LOGIN_IP_FAILURE_LIMIT="0")
+
     def test_production_requires_postgres_or_explicit_sqlite_opt_in(self):
         for opt_in in ("", "False"):
             with self.subTest(opt_in=opt_in), self.assertRaisesMessage(ImproperlyConfigured, "POSTGRES_DB"):
