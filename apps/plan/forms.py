@@ -4,7 +4,7 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.models import Department, User
 from apps.core.enums import ExecutionStatus, Role
-from apps.core.forms import DateInput, SearchForm
+from apps.core.forms import DateInput, LocalizedDecimalField, SearchForm
 from apps.reports.models import ReportingPeriod
 
 from .models import Direction, Event, EventAssignee, StrategicPlan
@@ -35,7 +35,7 @@ class EventForm(forms.ModelForm):
         fields = ("direction", "code", "title", "description", "target_type", "target_value",
                   "unit", "target_year", "deadline")
         widgets = {"deadline": DateInput}
-        localized_fields = ("target_value",)
+        field_classes = {"target_value": LocalizedDecimalField}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

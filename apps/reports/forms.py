@@ -4,7 +4,8 @@ from django.utils.translation import gettext_lazy as _
 from apps.accounts.models import Department
 from apps.core.decimals import DECIMAL_PLACES, PORTABLE_DECIMAL_DIGITS
 from apps.core.enums import ExecutionStatus
-from apps.core.forms import ActionForm, DateInput
+from apps.core.forms import ActionForm, DateInput, LocalizedDecimalField
+from apps.core.system_settings import current_settings
 from apps.plan.models import Direction
 
 from .files import AttachmentStorage
@@ -20,13 +21,16 @@ class EvidenceField(forms.FileField):
 
     def clean(self, data, initial=None):
         clean_file = super().clean
-        return [AttachmentStorage.validate(clean_file(item)) for item in data or []]
+        if not data:
+            return []
+        limit = current_settings().max_upload_mb
+        return [AttachmentStorage.validate(clean_file(item), max_mb=limit) for item in data]
 
 
 class ReportDraftForm(forms.Form):
-    actual_value = forms.DecimalField(
+    actual_value = LocalizedDecimalField(
         label=_("Фактическое значение"), max_digits=PORTABLE_DECIMAL_DIGITS, decimal_places=DECIMAL_PLACES,
-        required=False, localize=True,
+        required=False,
     )
     actual_binary = forms.TypedChoiceField(
         label=_("Фактическое выполнение"), required=False, empty_value=None,
@@ -59,7 +63,7 @@ class StatusForm(forms.Form):
     reason = forms.CharField(label=_("Причина изменения статуса"), required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, report, **kwargs):
-        kwargs.setdefault("auto_id", "status_%s")
+        kwargs.setdefault("prefix", "status")
         super().__init__(*args, initial={"status": report.execution_status, "comment": report.status_comment}, **kwargs)
 
     def clean(self):
@@ -76,7 +80,7 @@ class ReturnForm(forms.Form):
     comment = forms.CharField(label=_("Комментарий для доработки"), widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, **kwargs):
-        kwargs.setdefault("auto_id", "return_%s")
+        kwargs.setdefault("prefix", "return")
         super().__init__(*args, **kwargs)
 
 

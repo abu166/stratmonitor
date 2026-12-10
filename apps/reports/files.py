@@ -19,6 +19,7 @@ from django.utils.translation import gettext as _
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize
 from apps.core.enums import AuditAction
+from apps.core.system_settings import current_settings
 
 from .compound import CompoundFile
 from .models import Attachment
@@ -163,7 +164,13 @@ class AttachmentStorage:
     def store_many(cls, report, uploads, actor, *, paths, request=None):
         report = lock_report(report)
         authorize(actor, can_edit_report, report)
-        return [cls._store(report, upload, actor, paths, request) for upload in uploads]
+        limit = current_settings().max_upload_mb
+        attachments = []
+        for upload in uploads:
+            if upload.size > limit * 1024**2:
+                raise ValidationError(_("Загрузите непустой файл размером до %(limit)s МБ.") % {"limit": limit})
+            attachments.append(cls._store(report, upload, actor, paths, request))
+        return attachments
 
     @staticmethod
     def _store(report, upload, actor, paths, request):

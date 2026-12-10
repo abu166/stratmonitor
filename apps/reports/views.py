@@ -1,7 +1,6 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST, require_safe
 
@@ -10,23 +9,23 @@ from apps.core.enums import Role
 from apps.core.pagination import paginate
 from apps.core.ratelimit import rate_limit
 from apps.plan.edit_views import event_scope
+from apps.plan.navigation import card_origin, card_url
 
 from .card import report_for
 from .deadlines import DeadlineResolver
-from .files import AttachmentStorage
 from .forms import (
-    AttachmentDeleteForm, DeadlineForm, ReopenForm, ReportDraftForm, ReportSubmitForm, ReturnForm, ReviewFilterForm,
+    DeadlineForm, ReopenForm, ReportDraftForm, ReportSubmitForm, ReturnForm, ReviewFilterForm,
     StatusForm,
 )
-from .models import Attachment, ReportingPeriod
-from .permissions import can_delete_attachment, can_edit_report, can_set_status, can_submit_report, can_view_attachment
+from .models import ReportingPeriod
+from .permissions import can_edit_report, can_set_status, can_submit_report
 from .queries import review_queue
 from .updates import assess_report, save_report_update
 from .workflow import ReportEditabilityError, ReportWorkflow
 
 
-def report_url(event, period, anchor=""):
-    return reverse("plan:detail", kwargs={"pk": event.pk}, query={"period": period.pk}, fragment=anchor)
+def report_url(request, event, period, anchor=""):
+    return card_url(event.pk, period.pk, origin=card_origin(request), fragment=anchor)
 
 
 def render_invalid(request, event, period, key, form):
@@ -58,12 +57,12 @@ def save_report(request, report, *, submit):
         save_report_update(request, report, form.cleaned_data, submit=submit)
     except ReportEditabilityError as error:
         messages.error(request, error.messages[0])
-        return redirect(report_url(event, period))
+        return redirect(report_url(request, event, period))
     except ValidationError as error:
         form.add_error(None, error)
         return render_invalid(request, event, period, "draft", form)
     messages.success(request, _("Отчёт отправлен на проверку.") if submit else _("Отчёт сохранён."))
-    return redirect(report_url(event, period))
+    return redirect(report_url(request, event, period))
 
 
 @event_scope
@@ -83,31 +82,7 @@ def assess(request, event, period_id, *, action):
         form.add_error("deadline" if action == "deadline" else None, error)
         return render_invalid(request, event, period, action, form)
     messages.success(request, _("Изменения сохранены."))
-    return redirect(report_url(event, period, "review"))
-
-
-def get_attachment(event, attachment_id):
-    return get_object_or_404(Attachment.objects.select_related("event_report__reporting_period", "event_report__event"),
-                             pk=attachment_id, event_report__event=event, deleted_at__isnull=True)
-
-
-@event_scope
-@require_safe
-def download(request, event, attachment_id):
-    attachment = get_attachment(event, attachment_id)
-    authorize(request.user, can_view_attachment, attachment)
-    return AttachmentStorage.download(attachment, request.user)
-
-
-@event_scope
-@require_POST
-def delete_attachment(request, event, attachment_id):
-    attachment = get_attachment(event, attachment_id)
-    authorize(request.user, can_delete_attachment, attachment)
-    if AttachmentDeleteForm(request.POST).is_valid():
-        AttachmentStorage.delete(attachment, request.user, request=request)
-        messages.success(request, _("Документ удалён."))
-    return redirect(reverse("plan:detail", kwargs={"pk": event.pk}, query={"tab": "documents"}))
+    return redirect(report_url(request, event, period, "review"))
 
 
 @role_required(Role.DSK)

@@ -190,7 +190,8 @@ class ReportWorkflow:
             self._audit(AuditAction.DEADLINE_CHANGED, report, {"deadline_override": {"before": before, "after": deadline}})
             notify(executor_users(report.event), "DeadlineChanged", report.event, _(
                 "Изменён срок отчёта за период %(period)s по мероприятию %(code)s."
-            ) % {"period": report.reporting_period, "code": report.event.code}, mail=self.mail)
+            ) % {"period": report.reporting_period, "code": report.event.code}, mail=self.mail,
+                period=report.reporting_period)
         return report
 
     def _timestamp(self, now=None):
@@ -234,4 +235,4 @@ class ReportWorkflow:
             "text": text, "code": report.event.code, "period": report.reporting_period,
         }
         EventMessage.objects.create(event=report.event, body=text)
-        notify(users, kind, report.event, text, mail=self.mail)
+        notify(users, kind, report.event, text, mail=self.mail, period=report.reporting_period)

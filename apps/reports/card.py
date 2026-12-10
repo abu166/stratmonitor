@@ -1,3 +1,6 @@
+from itertools import groupby
+from operator import attrgetter
+
 from django.db.models import Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -6,7 +9,7 @@ from apps.core.enums import ReportState
 from apps.analytics.progress import ProgressCalculator
 
 from .deadlines import DeadlineResolver
-from .forms import DeadlineForm, ReportDraftForm, ReturnForm, StatusForm
+from .forms import DeadlineForm, ReopenForm, ReportDraftForm, ReturnForm, StatusForm
 from .models import Attachment, EventReport, ReportingPeriod, ReportStatusHistory
 from .permissions import can_set_status, report_is_editable
 
@@ -44,14 +47,15 @@ def report_context(user, event, period, forms, *, can_edit_event):
     if can_set_status(user, report, event_is_visible=True):
         context.update(
             review_panel=True,
-            status_form=(forms.get("status") or StatusForm(report=report)) if report.state in {
+            status_form=forms.get("status") or (StatusForm(report=report) if report.state in {
                 ReportState.SUBMITTED, ReportState.ACCEPTED,
-            } else None,
-            return_form=(forms.get("return") or ReturnForm()) if report.state == ReportState.SUBMITTED else None,
-            can_reopen=report.state == ReportState.ACCEPTED and not period.closed_at,
+            } else None),
+            return_form=forms.get("return") or (ReturnForm() if report.state == ReportState.SUBMITTED else None),
+            reopen_form=forms.get("reopen") or (ReopenForm() if report.state == ReportState.ACCEPTED
+                                                 and not period.closed_at else None),
             deadline_form=forms.get("deadline") or DeadlineForm(initial={"deadline": report.deadline_override}),
         )
-    bound_forms = (context.get(key) for key in ("draft_form", "status_form", "return_form", "deadline_form"))
+    bound_forms = (context.get(key) for key in ("draft_form", "status_form", "return_form", "reopen_form", "deadline_form"))
     shown = {id(form) for form in bound_forms if form is not None}
     context["report_errors"] = [error for form in forms.values() if id(form) not in shown
                                 for errors in form.errors.values() for error in errors]
@@ -71,4 +75,8 @@ def evidence_groups(event, *, can_edit_event):
     reports = event.reports.select_related("reporting_period").prefetch_related(
         Prefetch("attachments", queryset=files, to_attr="evidence"),
     ).order_by("-reporting_period__year", "-reporting_period__half")
-    return [(report, can_edit_event and report_is_editable(report)) for report in reports if report.evidence]
+    return [
+        (report.reporting_period, can_edit_event and report_is_editable(report),
+         [list(chain) for _, chain in groupby(report.evidence, key=attrgetter("original_name"))])
+        for report in reports if report.evidence
+    ]

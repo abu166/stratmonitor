@@ -18,6 +18,7 @@ from apps.reports.permissions import is_report_editor
 
 from .forms import EventFilterForm
 from .models import Event
+from .navigation import card_origin, card_url
 from .permissions import can_assign_responsible, can_manage_event, can_view_event
 from .queries import event_audit, event_list
 from .tasks import task_groups
@@ -61,7 +62,9 @@ def render_card(request, event, *, tab, period=None, forms=None):
         del tabs["chat"]
     if tab not in tabs:
         tab = "report"
-    period = period or (selected_period(request) if tab == "report" or request.GET.get("period") else None)
+    period = period or selected_period(request)
+    period_id = period.pk if period else None
+    origin = card_origin(request)
     context = {"period": period}
     if tab in {"report", "documents"}:
         can_edit_event = is_report_editor(request.user, event, event_is_visible=True)
@@ -77,10 +80,9 @@ def render_card(request, event, *, tab, period=None, forms=None):
         cursor.is_valid()
         before = cursor.cleaned_data.get("before")
         context["chat_messages"], older = message_page(event, before=before)
-        query = {"tab": "chat"} | ({"period": period.pk} if period else {})
-        context["chat_latest_url"] = reverse("plan:detail", args=[event.pk], query=query)
+        context["chat_latest_url"] = card_url(event.pk, period_id, tab="chat", origin=origin)
         if older is not None:
-            context["chat_older_url"] = reverse("plan:detail", args=[event.pk], query=query | {"before": older})
+            context["chat_older_url"] = card_url(event.pk, period_id, tab="chat", origin=origin, before=older)
         context["poll_chat"] = before is None
         if can_post_message(request.user, event, chat_is_readable=True):
             context["chat_form"] = forms.get("chat") or MessageForm()
@@ -89,7 +91,10 @@ def render_card(request, event, *, tab, period=None, forms=None):
         "event": event,
         "assignments": [(row, can_assign_responsible(request.user, row, event_is_visible=True)) for row in assignments],
         "observers": event.observers.select_related("user").order_by("user__last_name", "user_id"),
-        "tabs": tabs, "tab": tab, "can_manage": can_manage_event(request.user, event),
+        "tabs": [(key, label, card_url(event.pk, period_id, tab=key, origin=origin)) for key, label in tabs.items()],
+        "tab": tab, "can_manage": can_manage_event(request.user, event),
+        "origin": origin, "back_url": origin or reverse("plan:index", query={"period": period_id} if period else None),
+        "from_review": origin.partition("?")[0] == reverse("review"),
         "journal": paginate(request, event_audit(event)) if tab == "journal" else None,
         **context,
     })
