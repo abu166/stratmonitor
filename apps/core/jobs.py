@@ -39,9 +39,13 @@ def run_job(pk):
     job = Job.objects.get(pk=pk)
     try:
         if job.name == "send_mail":
-            from django.core.mail import send_mail
+            from apps.notifications.services import send_notification_mail
 
-            send_mail(**job.payload)
+            send_notification_mail(job.payload.get("user_id"), job.payload.get("notification_id"))
+        elif job.name == "send_password_link":
+            from apps.accounts.services import send_password_link_mail
+
+            send_password_link_mail(**job.payload)
         elif job.name == "generate_export":
             from apps.exports.jobs import GenerateExportJob
 
@@ -51,7 +55,7 @@ def run_job(pk):
     except Exception as error:
         job.status = JobStatus.FAILED
         job.error = str(error)[:2000]
-        if job.name == "send_mail" and job.attempts < 3:
+        if job.name in {"send_mail", "send_password_link"} and job.attempts < 3:
             job.status = JobStatus.QUEUED
             job.run_after = timezone.now() + timedelta(minutes=job.attempts)
     else:

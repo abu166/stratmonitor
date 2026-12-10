@@ -50,6 +50,11 @@ class PasswordSetupView(PasswordResetConfirmView):
         user = super().get_user(uidb64)
         return user if user is not None and user.is_active else None
 
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        AuditLogger.record(AuditAction.PASSWORD_SET, self.user, request=self.request, actor=self.user)
+        return response
+
     @transaction.atomic
     def post(self, request, *args, **kwargs):
         # Re-check the token after serializing concurrent password submissions.

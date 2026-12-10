@@ -15,7 +15,7 @@ from apps.reports.deadlines import DeadlineResolver
 from apps.reports.models import EventReport, ReportingPeriod
 from apps.reports.workflow import ReportWorkflow, lock_report
 
-from .models import NotificationLog
+from .models import WEEKLY_DIGEST, NotificationLog
 from .services import notify
 
 
@@ -101,13 +101,11 @@ class DigestBuilder:
             yield user, sorted(items[user_id], key=lambda item: (item[0], item[1].code, item[2].starts_on))
 
     @staticmethod
-    def message(items):
-        lines = [_("Открытые задачи и сроки на ближайшие 14 дней")]
+    def entries(items):
         for deadline, event, period in items:
-            lines.append(_("%(date)s · %(code)s · %(title)s · %(period)s") % {
+            yield event.pk, _("%(date)s · %(code)s · %(title)s · %(period)s") % {
                 "date": deadline.strftime("%d.%m.%Y"), "code": event.code, "title": event.title, "period": period,
-            })
-        return "\n".join(lines)
+            }
 
 
 class WeeklyDigest:
@@ -116,4 +114,5 @@ class WeeklyDigest:
 
     def run(self):
         for user, items in self.builder.items():
-            notify([user], "WeeklyDigest", None, self.builder.message(items), mail=True)
+            notify([user], WEEKLY_DIGEST, None, _("Открытые задачи и сроки на ближайшие 14 дней"),
+                   mail=True, digest_entries=list(self.builder.entries(items)))

@@ -39,11 +39,12 @@ def bucket_lock(bucket):
             yield
 
 
-def rate_limit(action, limit, seconds, *, identity=None, cost=None):
+def rate_limit(action, limit, seconds, *, identity=None, cost=None,
+               methods=("POST", "PUT", "PATCH", "DELETE")):
     def decorator(view):
         @wraps(view)
         def limited(request, *args, **kwargs):
-            if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+            if request.method not in methods:
                 return view(request, *args, **kwargs)
             units = cost(request) if cost else 1
             if not units:

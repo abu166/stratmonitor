@@ -1,11 +1,12 @@
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 from django.utils.translation import gettext as _
 
 from apps.accounts.models import Department, User
 from apps.accounts.services import queue_password_link
 from apps.audit.services import AuditLogger, changes_between, snapshot
 from apps.core.enums import AuditAction
-from apps.plan.models import EventAssignee
+from apps.plan.models import Event, EventAssignee, EventObserver
 from apps.plan.visibility import assignment_types
 
 
@@ -29,15 +30,24 @@ def save_record(request, form, before):
 def send_password_link(request, user):
     if not user.is_active:
         raise ValidationError(_("Активируйте учётную запись перед отправкой ссылки."))
-    queue_password_link(user, request)
+    queue_password_link(user)
     AuditLogger.record(AuditAction.PASSWORD_LINK, user, request=request)
 
 
 def check_deletable(request, instance):
-    if isinstance(instance, (User, Department)):
-        if isinstance(instance, User) and instance.pk == request.user.pk:
+    if not isinstance(instance, (User, Department)):
+        return
+    department_type, user_type = assignment_types()
+    if isinstance(instance, User):
+        if instance.pk == request.user.pk:
             raise ValidationError(_("Нельзя удалить свою учётную запись."))
-        department_type, user_type = assignment_types()
-        target = department_type if isinstance(instance, Department) else user_type
-        if EventAssignee.objects.filter(assignable_type=target, assignable_id=instance.pk).exists():
-            raise ValidationError(_("Сначала удалите назначения в мероприятиях."))
+        assignments = Q(assignable_type=user_type, assignable_id=instance.pk) | Q(responsible_user=instance)
+        observers = Q(user=instance) | Q(added_by=instance)
+        if (EventAssignee.objects.filter(assignments).exists()
+                or EventObserver.objects.filter(observers).exists()
+                or Event.objects.filter(created_by=instance).exists()):
+            raise ValidationError(_("Учётная запись связана со стратегическим планом. Сначала переназначьте пользователя в связанных записях."))
+    elif isinstance(instance, Department) and EventAssignee.objects.filter(
+        assignable_type=department_type, assignable_id=instance.pk,
+    ).exists():
+        raise ValidationError(_("Сначала удалите назначения в мероприятиях."))
