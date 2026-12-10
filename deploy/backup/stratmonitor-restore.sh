@@ -34,6 +34,6 @@ tar --extract --gzip --file="$pair/private.tar.gz" --directory="$target" --no-sa
 [[ -z $(find "$target" ! -type d ! -type f -print -quit) ]]
 find "$target" -type d -exec chmod -- 0700 {} +
 find "$target" -type f -exec chmod -- 0600 {} +
-pg_restore --single-transaction --exit-on-error --no-owner --no-privileges "$pair/database.dump"
+pg_restore --dbname="$PGDATABASE" --single-transaction --exit-on-error --no-owner --no-privileges "$pair/database.dump"
 finished=true
 printf 'Restore complete.\n'
