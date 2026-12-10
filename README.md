@@ -42,7 +42,7 @@ cp .env.example .env
 .venv/bin/python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'
 ```
 
-Вставьте полученное значение в `SECRET_KEY` в `.env`. Явно задайте `DEBUG=True` и оставьте `POSTGRES_DB` пустым для локальной SQLite. Путь по умолчанию — `db.sqlite3`, при необходимости задайте `SQLITE_PATH`. Команда `manage.py test` работает и без локального `.env`.
+Вставьте полученное значение в `SECRET_KEY` в `.env`. Задайте `DEBUG=True`, `TRUST_PROXY_HTTPS=False` и `TRUST_PROXY_CLIENT_IP=False` для прямого доступа к серверу разработки. Оставьте `POSTGRES_DB` пустым для локальной SQLite. Путь по умолчанию — `db.sqlite3`, при необходимости задайте `SQLITE_PATH`. Команда `manage.py test` работает и без локального `.env`.
 
 ```sh
 npm run build
@@ -147,7 +147,7 @@ TEST_DB=postgres POSTGRES_DB=stratmonitor_dev .venv/bin/python manage.py test
    sudo systemctl restart stratmonitor-web stratmonitor-worker
    ```
 
-5. Установите [конфигурацию nginx](deploy/nginx/stratmonitor.conf) в каталог, подключаемый из блока `http`. Замените домен и пути сертификатов, удалите конфликтующий стандартный сайт, включите `TRUST_PROXY_HTTPS=True` и `TRUST_PROXY_CLIENT_IP=True` за этим прокси. nginx перезаписывает `Host`, `X-Forwarded-Proto`, `X-Real-IP` и идентификатор запроса. nginx отдаёт только `STATIC_ROOT` по `/static/` и запрещает доступ к `/storage/`. Приватные файлы выдаёт Django после проверки прав. Для HTTPS Django включает `SESSION_COOKIE_SECURE=True`, `CSRF_COOKIE_SECURE=True` и HSTS. Если политика университета требует HSTS для поддоменов или preload, согласуйте флаги Django и значение заголовка в nginx.
+5. Установите [конфигурацию nginx](deploy/nginx/stratmonitor.conf) в каталог, подключаемый из блока `http`. Замените домен и пути сертификатов, удалите конфликтующий стандартный сайт, включите `TRUST_PROXY_HTTPS=True` и `TRUST_PROXY_CLIENT_IP=True` за этим прокси. Оставьте Gunicorn на `127.0.0.1:8000`. nginx перезаписывает `Host`, `X-Forwarded-Proto`, `X-Real-IP`, `X-Forwarded-For` и идентификатор запроса. Django использует `X-Real-IP` или крайний правый адрес в `X-Forwarded-For`. Команда `preflight` предупреждает, если доверие к заголовкам прокси отключено в рабочей среде. nginx отдаёт только `STATIC_ROOT` по `/static/` и запрещает доступ к `/storage/`. Приватные файлы выдаёт Django после проверки прав. Для HTTPS Django включает `SESSION_COOKIE_SECURE=True`, `CSRF_COOKIE_SECURE=True` и HSTS. Если политика университета требует HSTS для поддоменов или preload, согласуйте флаги Django и значение заголовка в nginx.
 
    ```sh
    sudo install -m 0644 deploy/nginx/stratmonitor.conf /etc/nginx/conf.d/stratmonitor.conf
@@ -165,6 +165,8 @@ TEST_DB=postgres POSTGRES_DB=stratmonitor_dev .venv/bin/python manage.py test
    ```
 
    Лимит по умолчанию составляет 10 файлов и 63 МиБ файлов на запрос. Сохраняются отдельные лимиты 20 МиБ для подтверждения и 10 МиБ для импорта. nginx принимает 64 МиБ с учётом 1 МиБ служебных данных формы. При изменении `UPLOAD_TOTAL_MB` измените `client_max_body_size` на то же значение плюс 1 МиБ. Django пишет загружаемые файлы во временный каталог, поэтому учитывайте место для параллельных запросов.
+
+   Ограничение входа учитывает только неудачные попытки. После пяти неудач за минуту ограничивается пара «электронная почта + IP». `LOGIN_IP_FAILURE_LIMIT` задаёт общий порог защиты от перебора по IP, по умолчанию 100 неудач в минуту.
 
 6. Установите [cron](deploy/cron/stratmonitor). Проверьте время сервера, tzdata, NTP и локаль `C.UTF-8`. Если cron не поддерживает `CRON_TZ`, настройте сам планировщик на Asia/Almaty. Следите за временем изменения файлов `/var/lib/stratmonitor/locks/*.ok` и настройте доставку ошибок cron в мониторинг. Ночные операции включают очистку сессий, данных и резервное копирование.
 
