@@ -7,8 +7,12 @@ from apps.plan.models import Direction, StrategicPlan
 
 
 class PlanManagementTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.dsk = make_user(role=Role.DSK)
+
     def setUp(self):
-        self.client.force_login(make_user(role=Role.DSK))
+        self.client.force_login(self.dsk)
 
     def test_plan_and_direction_crud(self):
         plan_data = {

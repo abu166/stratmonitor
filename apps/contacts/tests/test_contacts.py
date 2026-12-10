@@ -1,6 +1,9 @@
+from django.core.paginator import Paginator
+from django.db.models import QuerySet
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.contacts.queries import directory
 from apps.core.tests.factories import make_contact, make_department, make_user
 
 
@@ -30,3 +33,19 @@ class ContactDirectoryTests(TestCase):
         self.assertContains(response, 'href="mailto:office@university.test"')
         self.assertNotContains(response, "Неактивный")
         self.assertContains(self.client.get(url, {"tab": "important", "q": "103"}), contact.title)
+
+
+    def test_cyrillic_and_phone_filters_run_in_database_before_pagination(self):
+        for number in range(30):
+            make_user(last_name=f"Посторонний {number:02}", phone_mobile="+7 (701) 222-33-44")
+        matching = [
+            make_user(last_name=f"Семёнова {number:02}", phone_mobile="+7 (701) 222-33-44")
+            for number in range(27)
+        ]
+        rows = directory("staff", "СЕМЁНОВА 2223344")
+        self.assertIsInstance(rows, QuerySet)
+        with self.assertNumQueries(2):
+            page = Paginator(rows, 25).page(2)
+            self.assertEqual(list(page), matching[-2:])
+        self.assertEqual(page.paginator.count, 27)
+        self.assertEqual(list(directory("staff", "+7 (701) 222-33-44")), list(directory("staff", "77012223344")))

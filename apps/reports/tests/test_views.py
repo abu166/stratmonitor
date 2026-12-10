@@ -1,8 +1,10 @@
 from datetime import timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -10,8 +12,9 @@ from django.utils import timezone
 
 from apps.core.enums import ExecutionStatus, ReportState, Role
 from apps.core.tests.factories import (
-    make_assignee, make_current_period, make_department, make_event, make_observer, make_period, make_report, make_user,
+    make_assignee, make_attachment, make_current_period, make_department, make_event, make_observer, make_period, make_report, make_user,
 )
+from apps.plan.visibility import assignment_types
 from apps.reports.models import Attachment, EventReport
 
 
@@ -198,3 +201,68 @@ class ReportViewsTests(TestCase):
             response = self.client.post(self.route(route), {"actual_binary": "no"})
             self.assertContains(response, "Этот отчёт сейчас недоступен для редактирования.", status_code=403)
         self.assertTrue(EventReport.objects.get().actual_binary)
+
+
+    def test_event_card_query_count_stays_constant_as_assignments_and_evidence_grow(self):
+        self.client.force_login(self.responsible)
+        report = make_report(self.event, self.period)
+        make_attachment(report)
+        assignment_types()
+        url = self.card(tab="documents")
+        with self.assertNumQueries(14):
+            self.assertContains(self.client.get(url), "Приказ.pdf")
+        for year in range(2016, 2025):
+            make_assignee(self.event, make_department(), is_lead=False)
+            other = make_report(self.event, make_period(year=year))
+            make_attachment(other, original_name=f"Приказ {year}.pdf")
+            make_attachment(other, original_name=f"Протокол {year}.pdf")
+        with self.assertNumQueries(14):
+            response = self.client.get(url)
+            self.assertContains(response, "Протокол 2024.pdf")
+            self.assertContains(response, "Удалить", count=19)
+
+    def test_submitted_card_loads_actor_in_the_report_query(self):
+        submitter = make_user(first_name="Егор", last_name="Волков")
+        make_report(self.event, self.period, state=ReportState.SUBMITTED,
+                    submitted_at=timezone.now(), submitted_by=submitter)
+        self.client.force_login(self.dsk)
+        assignment_types()
+        with self.assertNumQueries(13):
+            response = self.client.get(self.card(period=self.period.pk))
+            self.assertContains(response, submitter.get_full_name(), count=1)
+
+    def test_review_forms_have_distinct_ids_and_keep_invalid_deadline_for_selected_period(self):
+        old_period = make_period(year=self.period.year - 1)
+        make_report(self.event, old_period, state=ReportState.SUBMITTED)
+        self.client.force_login(self.dsk)
+        response = self.client.get(self.card(tab="history", period=old_period.pk))
+        self.assertContains(response, f'?tab=report&amp;period={old_period.pk}')
+        response = self.client.get(self.card(period=old_period.pk))
+        for field in ("status_comment", "return_comment"):
+            self.assertContains(response, f'id="{field}"', count=1)
+            self.assertContains(response, f'for="{field}"', count=1)
+        invalid = (old_period.submission_opens_on - timedelta(days=1)).isoformat()
+        response = self.client.post(self.route("deadline", pk=old_period.pk), {"deadline": invalid})
+        self.assertContains(response, "Срок должен быть не раньше начала приёма.")
+        self.assertContains(response, f'value="{invalid}"')
+        self.assertEqual(response.context["period"], old_period)
+        self.assertContains(response, f'href="{self.card()}?tab=history&amp;period={old_period.pk}"')
+        self.assertIsNone(EventReport.objects.get().deadline_override)
+
+
+    def test_submission_failure_rolls_back_draft_and_upload_and_keeps_bound_form(self):
+        self.client.force_login(self.responsible)
+        report = make_report(self.event, self.period, actual_binary=False, executor_comment="Сохранённый черновик")
+        with patch("apps.reports.workflow.ReportWorkflow.submit",
+                   side_effect=ValidationError("Проверьте данные перед отправкой.")):
+            response = self.client.post(self.route("submit"), {
+                "actual_binary": "yes", "executor_comment": "Введённый комментарий", "attachments": [pdf()],
+            })
+        self.assertContains(response, "Проверьте данные перед отправкой.")
+        self.assertContains(response, "Введённый комментарий")
+        self.assertTrue(response.context["draft_form"].is_bound)
+        report.refresh_from_db()
+        self.assertEqual((report.state, report.actual_binary, report.executor_comment),
+                         (ReportState.DRAFT, False, "Сохранённый черновик"))
+        self.assertFalse(Attachment.objects.exists())
+        self.assertFalse(list(self.root.rglob("*.pdf")))

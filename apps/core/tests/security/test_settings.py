@@ -1,10 +1,12 @@
-import json
 import os
+import runpy
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from django.conf import settings
+from django.conf import global_settings, settings
+from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
 
@@ -12,55 +14,44 @@ KEY = "012345abcdefghijKLMNOPQRSTUVWXYZ!@#$%^&*()qrstuvwxyz"
 
 
 class StartupSettingsTests(SimpleTestCase):
-    def load_settings(self, **overrides):
-        env = {key: value for key, value in os.environ.items() if key not in {
-            "DEBUG", "SECRET_KEY", "POSTGRES_DB", "ALLOW_SQLITE_IN_PRODUCTION",
-        }}
-        return subprocess.run(
-            [sys.executable, "-c", (
-                "import json\n"
-                "from unittest.mock import patch\n"
-                "with patch('config.env.load_env'):\n"
-                "    from config import settings\n"
-                "    print(json.dumps([settings.DEBUG, settings.DATABASES['default']['ENGINE'],"
-                "                      settings.SESSION_COOKIE_SECURE, settings.CSRF_COOKIE_SECURE,"
-                "                      settings.SESSION_COOKIE_HTTPONLY, settings.SESSION_COOKIE_SAMESITE]))\n"
-            )],
-            cwd=settings.BASE_DIR, env=env | overrides, capture_output=True, text=True, check=False,
-        )
+    def load_settings(self, *, testing=False, **overrides):
+        with (patch.dict(os.environ, overrides, clear=True), patch("config.env.load_env"),
+              patch.object(sys, "argv", ["manage.py", "test" if testing else "check"])):
+            return runpy.run_path(str(settings.BASE_DIR / "config/settings.py"), run_name="config.startup_test")
 
     def test_debug_requires_opt_in(self):
-        result = self.load_settings(SECRET_KEY=KEY, POSTGRES_DB="stratmonitor")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(json.loads(result.stdout)[0])
-        result = self.load_settings(DEBUG="True", SECRET_KEY="change-me")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(json.loads(result.stdout)[0])
+        self.assertFalse(self.load_settings(SECRET_KEY=KEY, POSTGRES_DB="stratmonitor")["DEBUG"])
+        self.assertTrue(self.load_settings(DEBUG="True", SECRET_KEY="change-me")["DEBUG"])
 
     def test_production_requires_postgres_or_explicit_sqlite_opt_in(self):
         for opt_in in ("", "False"):
-            result = self.load_settings(SECRET_KEY=KEY, ALLOW_SQLITE_IN_PRODUCTION=opt_in)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("POSTGRES_DB", result.stderr)
-        result = self.load_settings(SECRET_KEY=KEY, ALLOW_SQLITE_IN_PRODUCTION="True")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)[1], "django.db.backends.sqlite3")
+            with self.subTest(opt_in=opt_in), self.assertRaisesMessage(ImproperlyConfigured, "POSTGRES_DB"):
+                self.load_settings(SECRET_KEY=KEY, ALLOW_SQLITE_IN_PRODUCTION=opt_in)
+        configured = self.load_settings(SECRET_KEY=KEY, ALLOW_SQLITE_IN_PRODUCTION="True")
+        self.assertEqual(configured["DATABASES"]["default"]["ENGINE"], "django.db.backends.sqlite3")
 
     def test_production_cookies_are_secure(self):
-        result = self.load_settings(SECRET_KEY=KEY, POSTGRES_DB="stratmonitor")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout), [False, "django.db.backends.postgresql", True, True, True, "Lax"])
+        configured = self.load_settings(SECRET_KEY=KEY, POSTGRES_DB="stratmonitor")
+        self.assertEqual([
+            configured["DEBUG"], configured["DATABASES"]["default"]["ENGINE"],
+            configured["SESSION_COOKIE_SECURE"], configured["CSRF_COOKIE_SECURE"],
+            configured["SESSION_COOKIE_HTTPONLY"], configured["SESSION_COOKIE_SAMESITE"],
+        ], [False, "django.db.backends.postgresql", True, True, True, "Lax"])
 
     def test_production_rejects_missing_and_placeholder_secrets(self):
         for env in ({}, {"SECRET_KEY": ""}, {"SECRET_KEY": "replace-with-generated-django-secret-key"},
                     {"SECRET_KEY": "Django-Insecure-abcdefghijklmnopqrstuvwxyz0123456789!"},
                     {"SECRET_KEY": "CHANGE_ME_before_production_abcdefghijklmnopqrstuvwxyz0123456789!"},
                     {"SECRET_KEY": "production-change_me-abcdefghijklmnopqrstuvwxyz0123456789!"}):
-            with self.subTest(env=env):
-                result = self.load_settings(DEBUG="False", **env)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("ImproperlyConfigured", result.stderr)
-                self.assertIn("SECRET_KEY", result.stderr)
+            with self.subTest(env=env), self.assertRaisesMessage(ImproperlyConfigured, "SECRET_KEY"):
+                self.load_settings(DEBUG="False", **env)
+
+    def test_fast_hasher_is_used_only_by_the_test_runner(self):
+        fast = "django.contrib.auth.hashers.MD5PasswordHasher"
+        self.assertEqual(settings.PASSWORD_HASHERS, [fast])
+        self.assertEqual(self.load_settings(testing=True)["PASSWORD_HASHERS"], [fast])
+        for configured in (self.load_settings(DEBUG="True"), self.load_settings(SECRET_KEY=KEY, POSTGRES_DB="test")):
+            self.assertNotIn(fast, configured.get("PASSWORD_HASHERS", global_settings.PASSWORD_HASHERS))
 
     def test_password_request_quota_is_shared_across_processes(self):
         script = """

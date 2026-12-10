@@ -19,9 +19,13 @@ from apps.core.tests.factories import make_user
 
 
 class AuthenticationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = make_user(email="ivan.petrov@university.test", password="Университет2026")
+        cls.admin = make_user(role=Role.ADMIN)
+
     def setUp(self):
         cache.clear()
-        self.user = make_user(email="ivan.petrov@university.test", password="Университет2026")
         self.login_url = reverse("accounts:login")
 
     def test_login_rotates_session_and_audits(self):
@@ -74,8 +78,7 @@ class AuthenticationTests(TestCase):
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_admin_provisions_first_password_with_one_use_link(self):
-        admin = make_user(role=Role.ADMIN)
-        self.client.force_login(admin)
+        self.client.force_login(self.admin)
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(reverse("adminpanel:users_create"), {
                 "email": "olga.smirnova@university.test", "first_name": "Ольга", "last_name": "Смирнова",
@@ -106,7 +109,7 @@ class AuthenticationTests(TestCase):
 
     @override_settings(JOBS_EAGER=False)
     def test_password_link_worker_resolves_current_address(self):
-        self.client.force_login(make_user(role=Role.ADMIN))
+        self.client.force_login(self.admin)
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(reverse("adminpanel:password_link", args=[self.user.pk]))
         self.assertEqual(response.status_code, 302)
@@ -140,8 +143,7 @@ class AuthenticationTests(TestCase):
         self.assertEqual(log.changes, {})
 
     def test_password_request_and_confirmation_are_throttled(self):
-        admin = make_user(role=Role.ADMIN)
-        self.client.force_login(admin)
+        self.client.force_login(self.admin)
         request_url = reverse("adminpanel:password_link", args=[self.user.pk])
         for _ in range(5):
             self.assertEqual(self.client.post(request_url).status_code, 302)

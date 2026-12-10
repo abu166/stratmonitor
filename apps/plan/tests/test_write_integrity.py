@@ -13,11 +13,14 @@ from apps.reports.workflow import ReportWorkflow
 
 
 class PlanWriteIntegrityTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.dsk = make_user(role=Role.DSK)
+        cls.period = make_current_period()
+
     def setUp(self):
-        self.dsk = make_user(role=Role.DSK)
         self.request = RequestFactory().post("/events/")
         self.request.user = self.dsk
-        self.period = make_current_period()
 
     def event_data(self, event, **updates):
         return {

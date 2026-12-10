@@ -17,11 +17,12 @@ from apps.audit.models import AuditLog
 from apps.core.enums import ExecutionStatus, Half, JobStatus, Role, TargetType
 from apps.core.jobs import Job
 from apps.core.tests.factories import (
-    make_assignee, make_attachment, make_department, make_event, make_period, make_report, make_user,
+    make_assignee, make_attachment, make_department, make_event, make_export, make_period, make_report, make_user,
 )
 from apps.exports.archive import zip_component
 from apps.exports.excel import SafeCell
 from apps.exports.models import Export
+from apps.exports.services import available_exports
 
 
 class SafeFormatTests(SimpleTestCase):
@@ -72,6 +73,8 @@ class ExportTests(TestCase):
         make_report(cls.event, outside)
         removed = make_event(direction=cls.event.direction, deleted_at=timezone.now(), title="Удалённое мероприятие")
         make_report(removed, cls.period1, execution_status=ExecutionStatus.DONE)
+        cls.upload = make_attachment(cls.report, original_name="Приказ.pdf")
+        make_attachment(cls.report, original_name="Удалён.pdf", deleted_at=timezone.now())
 
     def setUp(self):
         cache.clear()
@@ -79,11 +82,9 @@ class ExportTests(TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.enterContext(override_settings(STORAGE_PRIVATE_ROOT=self.root))
-        self.upload = make_attachment(self.report, original_name="Приказ.pdf")
         path = self.root / self.upload.path
         path.parent.mkdir(parents=True)
         path.write_bytes(b"%PDF-1.4")
-        make_attachment(self.report, original_name="Удалён.pdf", deleted_at=timezone.now())
 
     def request_export(self, form="xlsx", user=None, **filters):
         user = user or self.dsk
@@ -222,3 +223,69 @@ class ExportTests(TestCase):
         document = Document(self.download(word))
         self.assertTrue(any("Нет · 2 дн." == cell.text for table in document.tables
                             for row in table.rows for cell in row.cells))
+
+
+    def test_zip_uses_distinct_folders_and_indexes_actual_paths(self):
+        for code, content in (("A/B", b"%PDF-1.4 one"), ("A:B", b"%PDF-1.4 two")):
+            event = make_event(direction=self.event.direction, code=code)
+            report = make_report(event, self.period1)
+            attachment = make_attachment(report, original_name="Одинаковый.pdf", size=len(content))
+            path = self.root / attachment.path
+            path.parent.mkdir(parents=True)
+            path.write_bytes(content)
+        export = self.request_export("zip")
+        with ZipFile(self.download(export)) as archive:
+            sheet = load_workbook(BytesIO(archive.read("report.xlsx")))["Доказательства"]
+            self.assertEqual(sheet["G1"].value, "Путь в ZIP")
+            paths = {cells[0]: cells[-1] for cells in sheet.iter_rows(min_row=2, values_only=True)}
+            self.assertNotEqual(PurePosixPath(paths["A/B"]).parent, PurePosixPath(paths["A:B"]).parent)
+            self.assertEqual(set(paths.values()), set(archive.namelist()) - {"report.xlsx"})
+            self.assertEqual(archive.read(paths["A/B"]), b"%PDF-1.4 one")
+            self.assertEqual(archive.read(paths["A:B"]), b"%PDF-1.4 two")
+
+    def test_list_batches_live_source_checks_for_the_page(self):
+        export = self.request_export()
+        copies = [
+            make_export(self.dsk, status=JobStatus.DONE, path=export.path, source_scope=export.source_scope)
+            for _ in range(8)
+        ]
+        for exports in ([export], [export, *copies]):
+            with self.assertNumQueries(2):
+                self.assertEqual(available_exports(self.dsk, exports), {item.pk for item in exports})
+        (self.root / export.path).unlink()
+        self.assertContains(self.client.get(reverse("exports")), "Сформируйте выгрузку заново.", count=9)
+
+    def test_invalidated_export_is_regenerated_with_saved_filters_and_owner_only(self):
+        export = self.request_export(direction=self.event.direction_id, status=ExecutionStatus.DONE)
+        original_url = reverse("export_download", args=[export.pk])
+        regenerate = reverse("export_regenerate", args=[export.pk])
+        self.assertContains(self.client.get(reverse("exports")), original_url)
+        self.upload.deleted_at = timezone.now()
+        self.upload.save(update_fields=["deleted_at"])
+        response = self.client.get(reverse("exports"))
+        self.assertContains(response, "Сформируйте выгрузку заново.")
+        self.assertContains(response, regenerate)
+        self.assertNotContains(response, original_url)
+        self.assertEqual(self.client.get(regenerate).status_code, 405)
+        secure = Client(enforce_csrf_checks=True)
+        secure.force_login(self.dsk)
+        self.assertEqual(secure.post(regenerate).status_code, 403)
+        self.client.force_login(self.leader)
+        self.assertEqual(self.client.post(regenerate).status_code, 404)
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.post(regenerate).status_code, 403)
+        self.client.force_login(self.dsk)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(regenerate, {"format": "zip", "start": "2000-01-01", "user": self.leader.pk})
+        self.assertRedirects(response, reverse("exports"))
+        replacement = Export.objects.latest("pk")
+        self.assertEqual((replacement.user, replacement.format, replacement.filters),
+                         (self.dsk, export.format, export.filters))
+        self.assertEqual(replacement.status, JobStatus.DONE)
+        self.assertEqual(replacement.source_scope["attachments"], [])
+        self.assertEqual(AuditLog.objects.get(action="export", subject_id=replacement.pk).changes["previous_export_id"],
+                         export.pk)
+        self.download(replacement)
+        for _ in range(3):
+            self.assertEqual(self.client.post(reverse("exports"), {}).status_code, 200)
+        self.assertContains(self.client.post(regenerate), "Слишком много запросов", status_code=429)

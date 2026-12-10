@@ -43,6 +43,7 @@ class SeedDemoTests(TestCase):
         lead.save()
         future = EventReport.objects.filter(reporting_period__year=2027)
         legacy = future.first()
+        seeded = (legacy.state, legacy.execution_status, legacy.submitted_at, legacy.status_set_at)
         legacy.state = ReportState.ACCEPTED
         legacy.executor_comment = "Демонстрационный отчёт о выполнении мероприятия."
         legacy.execution_status = ExecutionStatus.DONE
@@ -65,12 +66,10 @@ class SeedDemoTests(TestCase):
         )
         self.assertTrue(started.filter(reporting_period__half=Half.SECOND, submitted_at=timezone.now()).exists())
         self.assertEqual(future.count(), 20)
-        for report in future:
-            self.assertEqual(report.state, ReportState.DRAFT)
-            self.assertEqual(report.executor_comment, "")
-            for field in ("actual_value", "actual_binary", "submitted_at", "returned_at", "status_set_at",
-                          "submitted_by_id", "execution_status", "status_set_by_id"):
-                self.assertIsNone(getattr(report, field), field)
+        self.assertCountEqual(future.values_list("state", flat=True).distinct(), ReportState.values)
+        restored = EventReport.objects.get(event_id=legacy.event_id, reporting_period_id=legacy.reporting_period_id)
+        self.assertEqual((restored.state, restored.execution_status, restored.submitted_at, restored.status_set_at),
+                         seeded)
         for field in ("created_at", "updated_at", "submitted_at", "returned_at", "status_set_at"):
             self.assertFalse(EventReport.objects.filter(**{f"{field}__gt": timezone.now()}).exists(), field)
         self.assertEqual(Attachment.objects.count(), 5)
@@ -80,10 +79,24 @@ class SeedDemoTests(TestCase):
         self.assertTrue(Notification.objects.exists())
 
     @override_settings(DEBUG=True)
-    @patch("django.utils.timezone.now", return_value=datetime(2026, 9, 30, 19, tzinfo=UTC))
-    def test_started_period_before_submission_opens_has_populated_drafts(self, _now):
+    @patch("django.utils.timezone.now", return_value=datetime(2025, 12, 10, 8, tzinfo=UTC))
+    def test_seed_before_first_period_still_has_every_workflow_example(self, _now):
         call_command("seed_demo", stdout=StringIO())
-        reports = EventReport.objects.filter(reporting_period__year=2026, reporting_period__half=Half.SECOND)
-        self.assertEqual(reports.count(), 5)
-        self.assertFalse(reports.exclude(state=ReportState.DRAFT, submitted_at=None).exists())
+        reports = EventReport.objects.all()
+        self.assertEqual(reports.count(), 40)
+        self.assertCountEqual(reports.values_list("state", flat=True).distinct(), ReportState.values)
+        self.assertCountEqual(
+            reports.exclude(execution_status__isnull=True).values_list("execution_status", flat=True).distinct(),
+            ExecutionStatus.values,
+        )
         self.assertFalse(reports.filter(actual_value=None, actual_binary=None).exists())
+        for field in ("created_at", "updated_at", "submitted_at", "returned_at", "status_set_at"):
+            self.assertFalse(reports.filter(**{f"{field}__gt": timezone.now()}).exists(), field)
+        for field in ("starts_at", "ends_at", "remind_at"):
+            self.assertFalse(PersonalEvent.objects.filter(**{f"{field}__gt": timezone.now()}).exists(), field)
+        self.assertTrue(EventMessage.objects.filter(user__isnull=False).exists())
+        self.assertTrue(EventMessage.objects.filter(user__isnull=True).exists())
+        self.assertEqual(Attachment.objects.count(), 5)
+        expected_caption = (b"\xfe\xff" + "ДЕМО ОТЧЁТ".encode("utf-16-be")).hex().upper().encode("ascii")
+        for attachment in Attachment.objects.all():
+            self.assertIn(b"/ActualText <" + expected_caption + b">", (self.storage / attachment.path).read_bytes())

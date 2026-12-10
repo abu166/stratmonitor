@@ -1,3 +1,4 @@
+from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,6 +11,8 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from docx import Document
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from openpyxl import Workbook
 
 from apps.audit.models import AuditLog
@@ -29,7 +32,7 @@ HEADERS = ["Код", "Название", "Направление", "Исполн
            "Срок", "Факт", "Статус", "Комментарий"]
 
 
-def fixture(kind, rows):
+def fixture(kind, rows, prepare=None):
     output = BytesIO()
     if kind == "xlsx":
         book = Workbook()
@@ -39,6 +42,8 @@ def fixture(kind, rows):
         selected.append(["Заголовок отчёта", "2026"])
         for values in [HEADERS, *rows]:
             selected.append(values)
+        if prepare:
+            prepare(selected)
         book.save(output)
     else:
         document = Document()
@@ -69,8 +74,8 @@ class ImportTests(TestCase):
         self.enterContext(override_settings(STORAGE_PRIVATE_ROOT=Path(temporary.name)))
         self.client.force_login(self.dsk)
 
-    def upload(self, kind="xlsx", rows=None):
-        response = self.client.post(reverse("imports"), {"file": fixture(kind, rows or [self.row])})
+    def upload(self, kind="xlsx", rows=None, prepare=None):
+        response = self.client.post(reverse("imports"), {"file": fixture(kind, [self.row] if rows is None else rows, prepare)})
         self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
         batch = ImportBatch.objects.latest("pk")
         url = reverse("import_mapping", args=[batch.pk])
@@ -79,11 +84,21 @@ class ImportTests(TestCase):
         self.assertContains(step, "Выбрать таблицу")
         return batch, f"{url}?table=1"
 
-    def preview(self, batch, url):
+    def map_batch(self, batch, url):
         mapping = self.client.get(url)
-        self.assertContains(mapping, "Предпросмотр")
+        self.assertContains(mapping, "Сохранить сопоставление")
         initial = mapping.context["form"].initial
         response = self.client.post(url, initial | {"plan": self.direction.strategic_plan_id, "period": self.period.pk})
+        self.assertRedirects(response, reverse("import_mapping", args=[batch.pk]), fetch_redirect_response=False)
+        batch.refresh_from_db()
+
+    def generate(self, batch):
+        return self.client.post(reverse("import_generate_preview", args=[batch.pk]),
+                                {"mapping_key": batch.summary["mapping_key"]})
+
+    def preview(self, batch, url):
+        self.map_batch(batch, url)
+        response = self.generate(batch)
         target = reverse("import_preview", args=[batch.pk])
         self.assertRedirects(response, target)
         batch.refresh_from_db()
@@ -134,7 +149,11 @@ class ImportTests(TestCase):
         self.assertEqual(ImportMapper([" КОД ", *HEADERS[1:]]).initial(self.dsk), {"code": 0, "title": 4})
         preview = ImportPreview(self.dsk, self.direction.strategic_plan)
         for status, converted in (("ИСПОЛНЕНО", "done"), ("частично исполнено", "partial"), ("в работе", "in_progress"),
-                                  ("не исполнено", "not_done"), ("+", "done"), ("-", "not_done")):
+                                  ("не исполнено", "not_done"), ("+", "done"), ("-", "not_done"),
+                                  ("НЕИСПОЛНЕНО", "not_done"), ("не выполнено", "not_done"),
+                                  ("выполнено", "done"), ("исполнЁно", "done"), ("частично", "partial"),
+                                  ("–", "not_done"), ("—", "not_done"), ("−", "not_done"),
+                                  ("в процессе", "in_progress")):
             row, = preview.rows([(2, {"code": "1", "title": "Название", "direction": "1", "executors": "Наука",
                                       "deadline": "30.09.2026", "status": status, "actual": "+"})])
             self.assertEqual(row.parsed["status"], converted)
@@ -153,8 +172,9 @@ class ImportTests(TestCase):
             self.assertEqual(self.client.post(reverse("imports"), {"file": fixture("docx", [self.row])}).status_code, 403)
         self.client.force_login(self.dsk)
         foreign = make_import_batch()
-        for route in ("import_mapping", "import_preview"):
-            self.assertEqual(self.client.get(reverse(route, args=[foreign.pk])).status_code, 404)
+        for route in ("import_mapping", "import_preview", "import_generate_preview"):
+            self.assertEqual(self.client.get(reverse(route, args=[foreign.pk])).status_code,
+                             405 if route == "import_generate_preview" else 404)
             self.assertEqual(self.client.post(reverse(route, args=[foreign.pk])).status_code, 404)
         csrf = Client(enforce_csrf_checks=True)
         csrf.force_login(self.dsk)
@@ -174,6 +194,7 @@ class ImportTests(TestCase):
         self.assertContains(self.client.post(preview, {"preview_key": "2fbcd869-8013-43ff-a306-a70dea667806"}),
                             "Предпросмотр изменился.")
         self.assertFalse(Event.objects.exists())
+        self.assertEqual(self.client.post(reverse("imports"), {}).status_code, 200)
         self.assertContains(self.client.post(reverse("imports"), {}), "Слишком много запросов", status_code=429)
 
     def test_report_rows_are_skipped_when_submitted_or_accepted(self):
@@ -221,13 +242,141 @@ class ImportTests(TestCase):
             self.assertEqual(row.action, ImportAction.SKIP)
             self.assertEqual(row.errors, ["Код недоступен"])
 
-    def test_mapping_get_and_head_share_import_write_budget(self):
+    def test_mapping_get_and_head_do_not_consume_commit_budget(self):
         batch, url = self.upload()
-        self.assertContains(self.client.get(url), "Предпросмотр")
+        preview = self.preview(batch, url)
+        self.assertContains(self.client.get(url), "Сохранить сопоставление")
         self.assertEqual(self.client.head(url).status_code, 200)
-        self.assertContains(self.client.get(url), "Предпросмотр")
+        self.assertContains(self.client.get(url), "Сохранить сопоставление")
         self.assertContains(self.client.get(url), "Слишком много запросов", status_code=429)
-        self.assertContains(self.client.post(reverse("imports"), {}), "Слишком много запросов", status_code=429)
+        self.assertEqual(self.client.post(preview, {"preview_key": batch.summary["preview_key"]}).status_code, 302)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportStatus.COMMITTED)
+
+    def test_mapped_and_failed_states_are_visible_and_persisted(self):
+        batch, url = self.upload(rows=[])
+        self.map_batch(batch, url)
+        self.assertEqual(batch.status, ImportStatus.MAPPED)
+        self.assertContains(self.client.get(reverse("imports")), "Столбцы сопоставлены")
+        self.assertContains(self.client.get(reverse("import_mapping", args=[batch.pk])), "Сформировать предпросмотр")
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.dsk)
+        self.assertEqual(csrf.post(reverse("import_generate_preview", args=[batch.pk]),
+                                   {"mapping_key": batch.summary["mapping_key"]}).status_code, 403)
+        response = self.generate(batch)
+        self.assertRedirects(response, reverse("import_mapping", args=[batch.pk]))
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportStatus.FAILED)
+        self.assertIn("не содержит строк данных", batch.summary["error"])
+        self.assertContains(self.client.get(reverse("imports")), "Ошибка")
+        self.assertFalse(batch.rows.exists())
+
+    def test_percent_formats_and_localized_numeric_text_survive_commit(self):
+        def prepare(sheet):
+            for coordinate in ("E3", "H3", "E5"):
+                sheet[coordinate].number_format = "0.00%"
+            sheet["H5"].number_format = r"0.00\%"
+
+        rows = [
+            ["P1", "Процент Excel", 1, "Наука", 1.25, "%", "30.09.2026", 1.205],
+            ["P2", "Строки", 1, "Наука", "1 234,50 ‰", "‰", "30.09.2026", "12,5 ‰"],
+            ["P3", "Процент текстом", 1, "Наука", 1.25, "чел.", "30.09.2026", 1.2],
+            ["P4", "Процент текстом", 1, "Наука", "125,50 %", "%", "30.09.2026", "1 234,5 %"],
+            ["P5", "Литерал процента", 1, "Наука", "10", "%", "30.09.2026", "12,5 ‰"],
+        ]
+        batch, url = self.upload(rows=rows, prepare=prepare)
+        preview = self.preview(batch, url)
+        parsed = list(batch.rows.values_list("parsed", flat=True))
+        self.assertEqual([(Decimal(row["target"]), Decimal(row["actual"])) for row in parsed[:4]], [
+            (Decimal("125"), Decimal("120.5")), (Decimal("1234.50"), Decimal("12.5")),
+            (Decimal("1.25"), Decimal("1.2")), (Decimal("125.50"), Decimal("1234.5")),
+        ])
+        self.assertEqual(batch.rows.last().action, ImportAction.SKIP)
+        self.assertEqual(self.client.post(preview, {"preview_key": batch.summary["preview_key"]}).status_code, 302)
+        results = EventReport.objects.order_by("event__code").values_list("event__target_value", "actual_value")
+        self.assertEqual(list(results), [(Decimal(row["target"]), Decimal(row["actual"])) for row in parsed[:4]])
+
+    def test_xlsx_carries_values_only_within_explicit_merges(self):
+        def prepare(sheet):
+            sheet.merge_cells("C3:C4")
+            sheet.merge_cells("D3:D4")
+
+        rows = [[f"M{i}", f"Мероприятие {i}", 1 if i == 1 else None, "Наука" if i == 1 else None,
+                 None, None, "30.09.2026"] for i in range(1, 4)]
+        batch, url = self.upload(rows=rows, prepare=prepare)
+        self.preview(batch, url)
+        first, second, third = batch.rows.all()
+        self.assertEqual([first.action, second.action, third.action],
+                         [ImportAction.CREATE, ImportAction.CREATE, ImportAction.SKIP])
+        self.assertEqual(second.raw["executors"], "Наука")
+        self.assertEqual(second.raw["direction"], "1")
+
+    def test_word_merged_title_and_omitted_grid_columns(self):
+        document = Document()
+        table = document.add_table(rows=3, cols=4)
+        table.cell(0, 0).merge(table.cell(0, 3)).text = "Объединённый заголовок таблицы"
+        for cell, title in zip(table.rows[1].cells, [*HEADERS[:3], ""], strict=True):
+            cell.text = title
+        last = table.rows[2]
+        last.cells[1].text = "Название мероприятия"
+        last.cells[2].text = "2"
+        for tag, cell in zip(("gridBefore", "gridAfter"), (last._tr.tc_lst[0], last._tr.tc_lst[-1]), strict=True):
+            last._tr.remove(cell)
+            offset = OxmlElement(f"w:{tag}")
+            offset.set(qn("w:val"), "1")
+            last._tr.get_or_add_trPr().append(offset)
+        parsed = WordTableReader.table(document, 0)
+        self.assertEqual(parsed.headers, [*HEADERS[:3], ""])
+        self.assertEqual(parsed.rows, [(3, ["", "Название мероприятия", "2", ""])])
+
+    def test_data_limit_counts_only_nonempty_rows_with_separate_header_scan(self):
+        rows = [HEADERS, *([self.row] * 4999), [], [" "], self.row]
+        data = read_table(rows).rows
+        self.assertEqual(len(data), 5000)
+        self.assertEqual(data[-1][0], 5003)
+        with self.assertRaisesMessage(ValidationError, "не более 5000 строк"):
+            read_table([*rows, self.row])
+        with override_settings(STRATMONITOR=settings.STRATMONITOR | {"import_max_rows": 1}):
+            self.assertEqual(read_table([[], [], HEADERS, self.row]).rows[0][0], 4)
+        with self.assertRaisesMessage(ValidationError, "не найден заголовок"):
+            read_table([*([[]] * 5000), HEADERS])
+
+    def test_unknown_status_is_visible_with_checkbox_and_preserved_as_text(self):
+        row = [*self.row[:8], "требуется согласование", self.row[9]]
+        batch, url = self.upload(rows=[row])
+        preview = self.preview(batch, url)
+        response = self.client.get(preview)
+        self.assertContains(response, "Применить статусы из файла")
+        self.assertContains(response, "Нераспознанные статусы")
+        self.assertContains(response, "Статус не распознан.")
+        self.assertEqual(self.client.post(preview, {"preview_key": batch.summary["preview_key"],
+                                                  "apply_statuses": "on"}).status_code, 302)
+        report = EventReport.objects.get()
+        self.assertIn("Статус из файла: требуется согласование", report.executor_comment)
+        self.assertIsNone(report.execution_status)
+
+    def test_confirmed_status_only_rows_use_review_without_editing_report_values(self):
+        for code, state, status in (
+            ("S1", ReportState.SUBMITTED, None), ("S2", ReportState.ACCEPTED, ExecutionStatus.DONE),
+        ):
+            event = make_event(direction=self.direction, code=code, target_type=TargetType.PERCENT,
+                               target_value=15, unit="%")
+            make_report(event, self.period, state=state, execution_status=status, actual_value=2,
+                        executor_comment="Сохранённый комментарий")
+        batch, url = self.upload(rows=[[code, *([None] * 7), "НЕ ВЫПОЛНЕНО"] for code in ("S1", "S2")])
+        preview = self.preview(batch, url)
+        self.assertContains(self.client.get(preview), "Строка применяется только при подтверждении", count=2)
+        self.assertContains(self.client.post(preview, {"preview_key": batch.summary["preview_key"]}),
+                            "отметьте «Применить статусы из файла»")
+        self.assertFalse(EventReport.objects.filter(status_history__isnull=False).exists())
+        self.assertEqual(self.client.post(preview, {"preview_key": batch.summary["preview_key"],
+                                                   "apply_statuses": "on"}).status_code, 302)
+        for report in EventReport.objects.order_by("event__code"):
+            history = report.status_history.get()
+            self.assertEqual((report.state, report.execution_status, history.comment),
+                             (ReportState.ACCEPTED, ExecutionStatus.NOT_DONE, "Импорт"))
+            self.assertEqual(history.reason, "Импорт" if report.event.code == "S2" else "")
+            self.assertEqual((report.actual_value, report.executor_comment), (2, "Сохранённый комментарий"))
 
     def test_docx_bounds_width_spans_and_logical_cell_count(self):
         for setting, limit in (("import_max_columns", 3), ("import_max_cell_span", 2),
@@ -251,3 +400,35 @@ class ImportTests(TestCase):
             table.cell(1, 0).merge(table.cell(1, 2))
             with self.assertRaisesMessage(ValidationError, "Таблица Word"):
                 WordTableReader.table(document, 0)
+
+
+    def test_oversized_table_records_failure_when_preview_is_generated(self):
+        with override_settings(STRATMONITOR=settings.STRATMONITOR | {"import_max_rows": 1}):
+            batch, url = self.upload(rows=[self.row, ["Другая строка", *self.row[1:]]])
+            self.map_batch(batch, url)
+            self.assertEqual(batch.status, ImportStatus.MAPPED)
+            self.assertRedirects(self.generate(batch), reverse("import_mapping", args=[batch.pk]))
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportStatus.FAILED)
+        self.assertIn("не более 1 строк данных", batch.summary["error"])
+
+    def test_closed_period_allows_status_review_with_no_executor_comment_edit(self):
+        self.period.closed_at = timezone.now()
+        self.period.save(update_fields=["closed_at"])
+        for code in ("C1", "C2"):
+            event = make_event(direction=self.direction, code=code)
+            make_report(event, self.period, state=ReportState.ACCEPTED, execution_status=ExecutionStatus.DONE,
+                        executor_comment="Подтверждённый комментарий")
+        status_only = ["C1", *([None] * 7), "В работе"]
+        status_with_comment = ["C2", *status_only[1:], "Попытка изменить комментарий"]
+        batch, url = self.upload(rows=[status_only, status_with_comment])
+        preview = self.preview(batch, url)
+        self.assertEqual(list(batch.rows.values_list("action", flat=True)), [ImportAction.UPDATE, ImportAction.SKIP])
+        self.assertEqual(self.client.post(preview, {"preview_key": batch.summary["preview_key"],
+                                                   "apply_statuses": "on"}).status_code, 302)
+        revised, preserved = EventReport.objects.order_by("event__code")
+        self.assertEqual(revised.execution_status, ExecutionStatus.IN_PROGRESS)
+        self.assertEqual(revised.status_history.get().reason, "Импорт")
+        self.assertEqual(preserved.execution_status, ExecutionStatus.DONE)
+        for report in (revised, preserved):
+            self.assertEqual(report.executor_comment, "Подтверждённый комментарий")

@@ -74,3 +74,21 @@ class EventChatTests(TestCase):
         for _ in range(17):
             self.assertEqual(self.client.post(self.post, {"body": "Уточнение"}).status_code, 302)
         self.assertContains(self.client.post(self.post, {"body": "Уточнение"}), "Слишком много запросов", status_code=429)
+
+
+    def test_chat_history_is_paged_by_message_cursor_and_only_latest_page_polls(self):
+        messages = [make_message(self.event, self.head, body=f"Сообщение №{number}") for number in range(53)]
+        self.client.force_login(self.responsible)
+        response = self.client.get(self.detail)
+        self.assertEqual(response.context["chat_messages"], messages[-50:])
+        self.assertContains(response, "Показать ранее")
+        self.assertContains(response, "chat-poll-url")
+        cursor_url = response.context["chat_older_url"]
+        new = make_message(self.event, self.head, body="Ответ после загрузки страницы")
+        earlier = self.client.get(cursor_url)
+        self.assertEqual(earlier.context["chat_messages"], messages[:3])
+        self.assertNotContains(earlier, "Показать ранее")
+        self.assertNotContains(earlier, "chat-poll-url")
+        self.assertContains(earlier, "К последним сообщениям")
+        self.assertEqual([item["id"] for item in self.client.get(self.updates, {"after": messages[-1].pk})
+                          .json()["messages"]], [str(new.pk)])

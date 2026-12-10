@@ -14,7 +14,7 @@ from apps.core.enums import ExecutionStatus, ExportFormat, Half, ImportSource, R
 from apps.core.jobs import Job
 from apps.exports.models import Export
 from apps.imports.models import ImportBatch, ImportRow
-from apps.notifications.models import Notification, NotificationLog
+from apps.notifications.models import DigestEntry, Notification, NotificationLog, WEEKLY_DIGEST
 from apps.plan.models import Direction, Event, EventAssignee, EventObserver, StrategicPlan
 from apps.reports.models import Attachment, EventReport, ReportingPeriod, ReportStatusHistory
 
@@ -138,6 +138,13 @@ def make_audit(user=None, **fields):
 def make_notification(user=None, **fields):
     return _make(Notification, {
         "user": user or make_user(), "kind": "AssignedToEvent", "text": "Вам назначено мероприятие.",
+    }, fields)
+
+
+def make_digest_entry(notification=None, event=None, **fields):
+    return _make(DigestEntry, {
+        "notification": notification or make_notification(kind=WEEKLY_DIGEST),
+        "event": event or make_event(), "text": "Отчёт в ближайшие 14 дней.",
     }, fields)
 
 

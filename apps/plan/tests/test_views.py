@@ -181,3 +181,27 @@ class EventViewsTests(TestCase):
         self.assertNotIn(events[4], groups[0])
         self.client.force_login(self.official)
         self.assertContains(self.client.get(reverse("plan:tasks")), "Мои задачи")
+
+
+    def test_task_group_pagination_preserves_other_groups_and_period_links(self):
+        today = timezone.localdate()
+        period = make_period(year=today.year, half=Half.FIRST if today.month <= 9 else Half.SECOND)
+        past = make_period(year=today.year - 1)
+        make_report(self.event, past, state=ReportState.RETURNED)
+        for index in range(26):
+            event = make_event(direction=self.direction, created_by=self.dsk, code=f"P{index:02}")
+            make_assignee(event, self.department, responsible_user=self.staff)
+            make_report(event, period, state=ReportState.SUBMITTED)
+            make_report(event, past, state=ReportState.ACCEPTED)
+        self.client.force_login(self.staff)
+        url = reverse("plan:tasks")
+        response = self.client.get(url, {"review_page": 2, "complete_page": 2})
+        action, review, complete = [page for _label, page in response.context["groups"]]
+        self.assertEqual((action.number, review.number, complete.number), (1, 2, 2))
+        self.assertEqual((len(action), len(review), len(complete)), (2, 1, 1))
+        self.assertEqual([(task.event, task.period) for task in action], [(self.event, past), (self.event, period)])
+        self.assertEqual(review[0].event.code, "P25")
+        self.assertEqual(complete[0].event.code, "P25")
+        self.assertContains(response, "review_page=1&amp;complete_page=2")
+        self.assertContains(response, "review_page=2&amp;complete_page=1")
+        self.assertContains(response, f'{reverse("plan:detail", args=[self.event.pk])}?period={past.pk}')

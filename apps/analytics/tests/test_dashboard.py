@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
@@ -11,7 +12,7 @@ from apps.analytics.progress import ProgressCalculator
 from apps.analytics.queries import DashboardQuery
 from apps.core.enums import ExecutionStatus, Half, ReportState, Role, TargetType
 from apps.core.tests.factories import (
-    make_assignee, make_department, make_direction, make_event, make_period, make_report, make_user,
+    make_assignee, make_department, make_direction, make_event, make_period, make_plan, make_report, make_user,
 )
 
 
@@ -148,3 +149,31 @@ class DashboardTests(TestCase):
         self.assertEqual([summary.execution.index for _, summary in rating], [37, 37])
         self.assertEqual([summary.timing.on_time for _, summary in rating], [0, 100])
         self.assertEqual([department for department, _ in rating], [higher, lower])
+
+
+    def test_plan_year_filters_plan_range_and_survives_every_chart_drilldown(self):
+        other_plan = make_plan(year_from=2026, year_to=2028)
+        other = make_event(direction=make_direction(strategic_plan=other_plan), target_year=2026,
+                           title="Мероприятие другого плана")
+        make_assignee(other, self.dept1)
+        make_report(other, self.period, execution_status=ExecutionStatus.DONE)
+        self.client.force_login(self.dsk)
+        params = {"plan_year": 2025, "year": 2026, "period": self.period.pk}
+        response = self.client.get(reverse("home"), params)
+        self.assertContains(response, "Год плана")
+        self.assertContains(response, "Целевой год")
+        self.assertEqual(response.context["summary"].assigned, 5)
+        charts = response.context["charts"]
+        for group in ("statuses", "departments", "periods", "directions"):
+            self.assertTrue(charts[group])
+            for item in charts[group]:
+                for url in item["urls"].values() if group == "directions" else [item["url"]]:
+                    filters = parse_qs(urlparse(url).query)
+                    self.assertEqual((filters["plan_year"], filters["year"]), (["2025"], ["2026"]))
+        drilldown = self.client.get(charts["statuses"][0]["url"])
+        self.assertContains(drilldown, self.done.title)
+        self.assertNotContains(drilldown, other.title)
+        self.assertEqual(self.client.get(reverse("home"), params | {"plan_year": 2029})
+                         .context["summary"].assigned, 5)
+        self.assertEqual(self.client.get(reverse("home"), params | {"year": 2025})
+                         .context["summary"].assigned, 0)
