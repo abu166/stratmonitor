@@ -1,0 +1,7 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Доступ запрещён · СтратМонитор" %}{% endblock %}
+{% block content %}
+<h1>{% translate "Доступ запрещён" %}</h1>
+<p>{{ exception|default:_("У вас нет прав для выполнения этого действия.") }}</p>
+{% endblock %}

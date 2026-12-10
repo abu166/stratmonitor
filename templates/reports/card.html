@@ -25,7 +25,7 @@
         <dt>{% translate "Прогресс" %}</dt><dd>{{ progress|ru_number }} %</dd>
         {% endif %}
         {% if report.submitted_at %}
-        <dt>{% translate "Отправлен" %}</dt><dd>{{ report.submitted_at|date:"d.m.Y H:i" }} · {{ report.submitted_by }}{% if report.submitted_late %} · {% translate "С опозданием" %}{% endif %}</dd>
+        <dt>{% translate "Отправлен" %}</dt><dd>{{ report.submitted_at|date:"d.m.Y H:i" }} · {{ report.submitted_by }}{% if submitted_late %} · {% translate "С опозданием" %}{% endif %}</dd>
         {% endif %}
         {% if report.return_comment %}
         <dt>{% translate "Комментарий для доработки" %}</dt><dd>{{ report.return_comment|linebreaksbr }}</dd>

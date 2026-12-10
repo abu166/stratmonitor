@@ -14,15 +14,17 @@
     <thead><tr>
         <th scope="col">{% translate "Код и мероприятие" %}</th><th scope="col">{% translate "Направление" %}</th>
         <th scope="col">{% translate "Цель" %}</th>
-        <th scope="col">{% translate "Срок мероприятия" %}</th><th scope="col">{% translate "Статус исполнения" %}</th>
+        <th scope="col">{% translate "Срок мероприятия" %}</th>
+        {% if period %}<th scope="col">{% translate "Срок отчёта" %}</th>{% endif %}<th scope="col">{% translate "Статус исполнения" %}</th>
     </tr></thead>
     <tbody>
     {% for event in page %}
         <tr>
-            <td><span class="muted block">{{ event.code }}</span><a class="font-semibold" href="{% url 'plan:detail' event.pk %}">{{ event.title }}</a></td>
+            <td><span class="muted block">{{ event.code }}</span><a class="font-semibold" href="{% url 'plan:detail' event.pk %}{% if period %}?period={{ period.pk }}{% endif %}">{{ event.title }}</a></td>
             <td>{% direction_badge event.direction %}</td>
             <td>{% include "components/event_target.html" %}</td>
             <td class="whitespace-nowrap">{{ event.deadline|date:"d.m.Y" }}</td>
+            {% if period %}<td class="whitespace-nowrap">{{ event.effective_deadline|date:"d.m.Y" }}</td>{% endif %}
             <td>{% status_badge event.current_status %}</td>
         </tr>
     {% endfor %}

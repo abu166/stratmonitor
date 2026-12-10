@@ -8,13 +8,13 @@
 <section class="surface">
     <h2>{{ name }}</h2>
     <ul class="people-list">
-    {% for event in tasks %}
-        <li class="task-entry"><div>
-            <a href="{% url 'plan:detail' event.pk %}">{{ event.code }} · {{ event.title }}</a>
-            <p class="muted">{% translate "Цель" %} · {% include "components/event_target.html" %}</p>
+    {% for task in tasks %}
+        {% with event=task.event %}<li class="task-entry"><div>
+            <a href="{% url 'plan:detail' event.pk %}?period={{ task.period.pk }}">{{ event.code }} · {{ event.title }}</a>
+            <p class="muted">{{ task.period }} · {% translate "Цель" %} · {% include "components/event_target.html" %}</p>
             </div>
-            <div class="actions">{% report_state_badge event.report_state %}{% deadline_badge event.effective_deadline %}</div>
-        </li>
+            <div class="actions">{% report_state_badge task.state %}{% deadline_badge task.deadline %}</div>
+        </li>{% endwith %}
     {% empty %}<li class="muted">{% translate "В этой группе пока нет задач." %}</li>{% endfor %}
     </ul>
 </section>
