@@ -1,0 +1,88 @@
+from django.core.exceptions import ValidationError
+from django.utils.translation import gettext as _
+
+from apps.accounts.models import Department, User
+from apps.audit.services import AuditLogger, changes_between, snapshot
+from apps.core.enums import AuditAction
+
+from .forms import EventForm
+from .models import EventAssignee, EventObserver
+from .visibility import assignment_types
+
+
+def assignment_initial(event):
+    department_type, _ = assignment_types()
+    return [{
+        "department" if row.assignable_type_id == department_type.pk else "official": row.assignable_id,
+        "responsible_user": row.responsible_user_id, "is_lead": row.is_lead,
+    } for row in event.assignees.order_by("-is_lead", "pk")] if event else []
+
+
+def assignment_snapshot(event):
+    return list(event.assignees.order_by("assignable_type_id", "assignable_id").values(
+        "assignable_type_id", "assignable_id", "responsible_user_id", "is_lead",
+    ))
+
+
+def save_event(request, form, assignments, before):
+    event = form.save(commit=False)
+    creating = event.pk is None
+    if creating:
+        event.created_by = request.user
+    event.save()
+    changes = changes_between(before, snapshot(event, EventForm.Meta.fields))
+    if creating or changes:
+        AuditLogger.record(AuditAction.CREATE if creating else AuditAction.UPDATE, event, request=request, changes=changes)
+    if not creating and "deadline" in changes:
+        AuditLogger.record(AuditAction.DEADLINE_CHANGED, event, request=request, changes={"deadline": changes["deadline"]})
+    save_assignments(request, event, assignments)
+    save_observers(request, event, form.cleaned_data["observers"])
+    return event
+
+
+def save_assignments(request, event, assignments):
+    previous = assignment_snapshot(event)
+    department_type, user_type = assignment_types()
+    department_ids = {row["department"].pk for row in assignments if row["department"]}
+    user_ids = {row[key].pk for row in assignments for key in ("official", "responsible_user") if row[key]}
+    departments = Department.objects.select_for_update().in_bulk(department_ids)
+    users = User.objects.select_for_update().in_bulk(user_ids)
+    if departments.keys() != department_ids or users.keys() != user_ids:
+        raise ValidationError(_("Список пользователей или департаментов изменился. Обновите страницу."))
+    existing = {(row.assignable_type_id, row.assignable_id): row for row in event.assignees.all()}
+    event.assignees.filter(is_lead=True).update(is_lead=False)
+    for data in assignments:
+        target = data["department"] or data["official"]
+        target_type = department_type if data["department"] else user_type
+        target = (departments if data["department"] else users)[target.pk]
+        row = existing.pop((target_type.pk, target.pk), None) or EventAssignee(event=event)
+        row.assignable = target
+        responsible = data["responsible_user"]
+        row.responsible_user = users[responsible.pk] if responsible else None
+        row.is_lead = data["is_lead"]
+        row.save()
+    event.assignees.filter(pk__in=[row.pk for row in existing.values()]).delete()
+    audit_assignments(request, event, previous)
+
+
+def audit_assignments(request, event, previous):
+    current = assignment_snapshot(event)
+    if previous != current:
+        AuditLogger.record(AuditAction.ASSIGNEES_CHANGED, event, request=request, changes={
+            "assignments": {"before": previous, "after": current},
+        })
+
+
+def save_observers(request, event, observers):
+    previous = set(event.observers.values_list("user_id", flat=True))
+    current = {user.pk for user in observers}
+    if current == previous:
+        return
+    event.observers.filter(user_id__in=previous - current).delete()
+    EventObserver.objects.bulk_create([
+        EventObserver(event=event, user_id=user_id, added_by=request.user)
+        for user_id in current - previous
+    ])
+    AuditLogger.record(AuditAction.OBSERVERS_CHANGED, event, request=request, changes={
+        "observers": {"before": sorted(previous), "after": sorted(current)},
+    })
