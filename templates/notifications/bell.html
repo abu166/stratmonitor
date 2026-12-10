@@ -16,7 +16,7 @@
         <ul class="divide-y divide-slate-200">
             {% for item in latest_notifications %}
             <li class="space-y-1 px-3 py-2 {% if not item.read_at %}bg-sky-50{% endif %}">
-                {% if item.event_id %}<a href="{% url 'plan:detail' item.event_id %}">{{ item.text }}</a>{% else %}<p>{{ item.text }}</p>{% endif %}
+                {% if item.event_id %}<a href="{% url 'plan:detail' item.event_id %}">{{ item.text }}</a>{% else %}<p>{{ item.display_text|linebreaksbr }}</p>{% endif %}
                 <p class="muted">{{ item.created_at|date:"d.m.Y H:i" }}</p>
                 {% if not item.read_at %}
                 <form method="post" action="{% url 'notifications:read' item.pk %}">

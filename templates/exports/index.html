@@ -26,7 +26,12 @@
                     <td>{{ export.display_range }}</td>
                     <td>{{ export.get_format_display }}</td>
                     <td>{{ export.get_status_display }}{% if export.error %}<p class="errorlist">{{ export.error }}</p>{% endif %}</td>
-                    <td>{% if export.is_ready %}<a href="{% url 'export_download' export.pk %}">{% translate "Скачать" %}</a>{% endif %}</td>
+                    <td>
+                        {% if export.is_ready %}
+                            {% if export.has_source_scope %}<a href="{% url 'export_download' export.pk %}">{% translate "Скачать" %}</a>
+                            {% else %}{% translate "Сформируйте выгрузку заново." %}{% endif %}
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
