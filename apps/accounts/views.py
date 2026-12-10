@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.contrib.auth.decorators import login_required
@@ -13,26 +14,39 @@ from django.views.decorators.http import require_POST, require_http_methods
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize
 from apps.core.enums import AuditAction
-from apps.core.ratelimit import client_ip, rate_limit
+from apps.core.ratelimit import bucket_key, client_ip, consume, rate_limit, rate_limited_response, retry_after
 
 from .credentials import credential_token_generator
 from .forms import EmailLoginForm, MailPreferenceForm, PasswordSetupForm, SignOutForm
 from .permissions import can_view_profile
 
 
-def login_identity(request):
-    email = request.POST.get("username", "").strip().lower()
-    return email, client_ip(request)
-
-
-@method_decorator([
-    rate_limit("login-ip", 5, 60, identity=client_ip),
-    rate_limit("login", 5, 60, identity=login_identity),
-], name="dispatch")
 class EmailLoginView(LoginView):
     template_name = "accounts/login.html"
     authentication_form = EmailLoginForm
     redirect_authenticated_user = True
+
+    def post(self, request, *args, **kwargs):
+        ip = client_ip(request)
+        email = request.POST.get("username", "").strip().lower()
+        self.failure_limits = (
+            (bucket_key("login-ip-failures", ip), settings.LOGIN_IP_FAILURE_LIMIT),
+            (bucket_key("login-failures", (email, ip)), 5),
+        )
+        for key, limit in self.failure_limits:
+            wait = retry_after(key, limit, 60)
+            if wait is not None:
+                return rate_limited_response(wait)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        with transaction.atomic():
+            # Recheck under lock, starting with the IP to bound email bucket creation.
+            for key, limit in self.failure_limits:
+                wait = consume(key, 1, limit, 60)
+                if wait is not None:
+                    return rate_limited_response(wait)
+        return super().form_invalid(form)
 
     @transaction.atomic
     def form_valid(self, form):

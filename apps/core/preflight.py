@@ -5,7 +5,7 @@ from tempfile import TemporaryFile
 from urllib.parse import urlsplit
 
 from django.conf import settings
-from django.core.checks import Error, Tags, register
+from django.core.checks import Error, Tags, Warning, register
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.utils.translation import gettext as _
@@ -63,4 +63,16 @@ def production_checks(app_configs=None, **kwargs):
         (valid_mail_settings(), _("Проверьте настройки SMTP и адрес отправителя DEFAULT_FROM_EMAIL.")),
         (valid_storage(), _("Подготовьте доступный для записи каталог storage/private с правами 0700.")),
     )
-    return [Error(message, id=f"stratmonitor.E{index:03}") for index, (ok, message) in enumerate(conditions, 1) if not ok]
+    issues = [Error(message, id=f"stratmonitor.E{index:03}") for index, (ok, message) in enumerate(conditions, 1) if not ok]
+    if not settings.DEBUG:
+        if not settings.TRUST_PROXY_CLIENT_IP:
+            issues.append(Warning(
+                _("За поставляемым nginx задайте TRUST_PROXY_CLIENT_IP=True, чтобы различать IP-адреса клиентов."),
+                id="stratmonitor.W001",
+            ))
+        if not settings.SECURE_PROXY_SSL_HEADER:
+            issues.append(Warning(
+                _("За поставляемым nginx задайте TRUST_PROXY_HTTPS=True, чтобы Django распознавал HTTPS."),
+                id="stratmonitor.W002",
+            ))
+    return issues
