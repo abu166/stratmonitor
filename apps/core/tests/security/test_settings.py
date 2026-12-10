@@ -39,6 +39,15 @@ class StartupSettingsTests(SimpleTestCase):
             configured["SESSION_COOKIE_HTTPONLY"], configured["SESSION_COOKIE_SAMESITE"],
         ], [False, "django.db.backends.postgresql", True, True, True, "Lax"])
 
+    def test_production_manifest_storage_and_default_session_limits(self):
+        configured = self.load_settings(SECRET_KEY=KEY, POSTGRES_DB="stratmonitor")
+        backend = configured["STORAGES"]["staticfiles"]
+        self.assertEqual(backend["BACKEND"], "django.contrib.staticfiles.storage.ManifestStaticFilesStorage")
+        self.assertEqual(backend["OPTIONS"]["directory_permissions_mode"], 0o755)
+        self.assertEqual((configured["SESSION_COOKIE_AGE"], configured["SESSION_IDLE_TIMEOUT"]), (28800, 3600))
+        self.assertFalse(configured["SECURE_HSTS_INCLUDE_SUBDOMAINS"])
+        self.assertFalse(configured["SECURE_HSTS_PRELOAD"])
+
     def test_test_runner_selects_postgres_only_when_requested(self):
         expected_vendor = "postgresql" if os.getenv("TEST_DB") == "postgres" else "sqlite"
         self.assertEqual(connection.vendor, expected_vendor)

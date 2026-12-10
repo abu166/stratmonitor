@@ -76,7 +76,7 @@ class RouteSmokeTests(TestCase):
         }
         exceptions = {"accounts:login": 302, "accounts:logout": 405, "notifications:read_all": 405}
         public = {"home", "accounts:profile", "accounts:password_done", "plan:index",
-                  "calendar", "contacts", "personal:create"}
+                  "calendar", "contacts", "personal:create", "healthz", "readyz"}
         routes = {}
         for name in url_names(get_resolver().url_patterns):
             try:

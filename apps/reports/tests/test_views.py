@@ -135,6 +135,7 @@ class ReportViewsTests(TestCase):
         self.assertFalse(Attachment.objects.exists())
         self.assertFalse(list(self.root.rglob("*.pdf")))
 
+    @override_settings(DATA_UPLOAD_MAX_NUMBER_FILES=30)
     def test_upload_validation_and_throttle_count_files(self):
         self.client.force_login(self.responsible)
         for index, name in enumerate(("a.php", "a.html", "a.svg", "a.exe", "a.pdf")):
@@ -209,14 +210,15 @@ class ReportViewsTests(TestCase):
         make_attachment(report)
         assignment_types()
         url = self.card(tab="documents")
-        with self.assertNumQueries(16):
+        # The sliding session adds one UPDATE within an atomic savepoint.
+        with self.assertNumQueries(19):
             self.assertContains(self.client.get(url), "Приказ.pdf")
         for year in range(2016, 2025):
             make_assignee(self.event, make_department(), is_lead=False)
             other = make_report(self.event, make_period(year=year))
             make_attachment(other, original_name=f"Приказ {year}.pdf")
             make_attachment(other, original_name=f"Протокол {year}.pdf")
-        with self.assertNumQueries(16):
+        with self.assertNumQueries(19):
             response = self.client.get(url)
             self.assertContains(response, "Протокол 2024.pdf")
             self.assertContains(response, ">Удалить</a>", count=19)
@@ -227,7 +229,7 @@ class ReportViewsTests(TestCase):
                     submitted_at=timezone.now(), submitted_by=submitter)
         self.client.force_login(self.dsk)
         assignment_types()
-        with self.assertNumQueries(14):
+        with self.assertNumQueries(17):
             response = self.client.get(self.card(period=self.period.pk))
             self.assertContains(response, submitter.get_full_name(), count=1)
 
