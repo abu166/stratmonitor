@@ -205,3 +205,23 @@ class DashboardTests(TestCase):
         self.assertContains(response, "Нет оценённых отчётов за выбранные периоды.")
         self.assertNotContains(response, 'id="chart-period"')
         self.assertContains(response, str(unassessed))
+
+    def test_dashboard_json_script_round_trips_hostile_chart_labels(self):
+        import json
+        import re
+
+        from django.core.serializers.json import DjangoJSONEncoder
+
+        self.client.force_login(self.dsk)
+        hostile = '</script><img src=x onerror="alert(1)">&'
+        self.direction.title = hostile
+        self.direction.save(update_fields=["title"])
+        page = self.client.get(reverse("home"), {"period": self.period.pk})
+        self.assertNotContains(page, hostile)
+        encoded, = re.findall(r'<script id="dashboard-data" type="application/json">(.*?)</script>',
+                             page.content.decode(), flags=re.DOTALL)
+        data = json.loads(encoded)
+        self.assertEqual(data, json.loads(json.dumps(page.context["charts"], cls=DjangoJSONEncoder)))
+        self.assertIn(f"1. {hostile}", [item["label"] for item in data["directions"]])
+        self.assertNotIn("<", encoded)
+        self.assertNotIn("&", encoded)

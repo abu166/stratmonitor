@@ -4,6 +4,8 @@ from django.urls import path, reverse
 
 from config.urls import urlpatterns as app_routes
 
+from apps.core.middleware import SecurityHeadersMiddleware
+
 from .factories import make_user
 
 
@@ -39,6 +41,7 @@ class ErrorPageTests(TestCase):
                 self.assertContains(response, "/static/dist/app.css", status_code=code)
                 self.assertNotContains(response, "Private", status_code=code)
                 self.assertTemplateUsed(response, template)
+                self.assert_security_headers(response)
 
     def test_csrf_rejection_has_russian_recovery_text_and_status(self):
         csrf = Client(enforce_csrf_checks=True)
@@ -46,3 +49,10 @@ class ErrorPageTests(TestCase):
         self.assertContains(response, "<h1>Не удалось подтвердить запрос</h1>", status_code=403)
         self.assertContains(response, "Обновите страницу и отправьте форму снова.", status_code=403)
         self.assertTemplateUsed(response, "errors/csrf.html")
+        self.assert_security_headers(response)
+
+    def assert_security_headers(self, response):
+        for name, value in SecurityHeadersMiddleware.headers.items():
+            self.assertEqual(response[name], value, name)
+        self.assertEqual(response["X-Frame-Options"], "DENY")
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")

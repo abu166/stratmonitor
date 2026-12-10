@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import os
 import runpy
 import subprocess
@@ -8,7 +9,7 @@ from unittest.mock import patch
 from django.conf import global_settings, settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import connection
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 
 
 KEY = "012345abcdefghijKLMNOPQRSTUVWXYZ!@#$%^&*()qrstuvwxyz"
@@ -86,33 +87,115 @@ class StartupSettingsTests(SimpleTestCase):
         for configured in (self.load_settings(DEBUG="True"), self.load_settings(SECRET_KEY=KEY, POSTGRES_DB="test")):
             self.assertNotIn(fast, configured.get("PASSWORD_HASHERS", global_settings.PASSWORD_HASHERS))
 
-    def test_password_request_quota_is_shared_across_processes(self):
+    def test_repository_excludes_local_env_and_detects_common_committed_secret_formats(self):
+        import shutil
+        from pathlib import Path
+
+        if shutil.which("git") is None or not (settings.BASE_DIR / ".git").exists():
+            self.skipTest("Git checkout unavailable")
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=settings.BASE_DIR, capture_output=True, text=True, timeout=5)
+
+        listing = git("ls-files", "-z")
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        for name in listing.stdout.rstrip("\0").split("\0"):
+            path = Path(name)
+            self.assertFalse(path.name == ".env" or path.name.startswith(".env.") and path.name != ".env.example", name)
+        self.assertEqual(git("check-ignore", "-q", ".env").returncode, 0)
+        placeholders = dict(line.split("=", 1) for line in (settings.BASE_DIR / ".env.example").read_text().splitlines()
+                            if line and not line.startswith("#"))
+        self.assertEqual(placeholders["SECRET_KEY"], "replace-with-generated-django-secret-key")
+        for key in ("POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD", "EMAIL_HOST_USER", "EMAIL_HOST_PASSWORD",
+                    "PUBLIC_BASE_URL", "CSRF_TRUSTED_ORIGINS"):
+            self.assertEqual(placeholders[key], "", key)
+        signature = "|".join((
+            "-----BEGIN (RSA |OPENSSH |EC |DSA |ENCRYPTED )?PRIVATE KEY-----",
+            "(AKIA|ASIA)[0-9A-Z]{16}",
+            "gh[pousr]_[A-Za-z0-9]{36,}",
+            "github_pat_[A-Za-z0-9_]{70,}",
+            "xox[baprs]-[A-Za-z0-9-]{12,}",
+        ))
+        scan = git("grep", "--cached", "-IlE", "-e", signature)
+        self.assertEqual(scan.returncode, 1, scan.stdout or scan.stderr)
+
+
+class ProductionWorkerQuotaTests(TransactionTestCase):
+    def test_login_quota_is_shared_by_simultaneous_production_processes(self):
         script = """
+import django
+django.setup()
+import logging
+logging.disable(logging.CRITICAL)
+from pathlib import Path
 import sys
-from django.contrib.auth.models import AnonymousUser
-from django.http import HttpResponse
-from django.test import RequestFactory
-from apps.core.ratelimit import rate_limit
-request = RequestFactory().post("/", REMOTE_ADDR="192.0.2.10")
-request.user = AnonymousUser()
-view = rate_limit("password-reset", 5, 60)(lambda request: HttpResponse())
-print(",".join(str(view(request).status_code) for _ in range(int(sys.argv[1]))))
+from time import monotonic, sleep
+from unittest.mock import patch
+from django.test import Client, override_settings
+from django.urls import reverse
+from django.conf import settings
+from apps.audit.models import AuditLog
+from apps.core.models import RateLimitBucket
+
+directory, worker = Path(sys.argv[1]), sys.argv[2]
+(directory / worker).touch()
+deadline = monotonic() + 5
+while not all((directory / name).exists() for name in ("worker1", "worker2")):
+    if monotonic() > deadline:
+        raise TimeoutError("workers did not reach the start barrier")
+    sleep(0.01)
+
+client = Client(HTTP_HOST="stratmonitor.example")
+data = {"username": "unknown@university.test", "password": "Пароль12345"}
+def login():
+    storage = {"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}
+    with override_settings(STORAGES=settings.STORAGES | storage,
+                           PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"]):
+        return client.post(reverse("accounts:login"), data, secure=True, REMOTE_ADDR="192.0.2.10")
+
+with patch("apps.core.ratelimit.time", return_value=1_800_000_000) as clock:
+    if worker != "check":
+        print(",".join(str(login().status_code) for _ in range(3)))
+    else:
+        clock.return_value += 59.5
+        denied = login()
+        assert denied.status_code == 429 and denied["Retry-After"] == "1", denied.status_code
+        clock.return_value += 0.5
+        assert login().status_code == 200
+        assert sorted(len(bucket.stamps) for bucket in RateLimitBucket.objects.all()) == [1, 1]
+        assert not AuditLog.objects.exists()
 """
         with TemporaryDirectory() as directory:
             env = os.environ | {
                 "DJANGO_SETTINGS_MODULE": "config.settings", "DEBUG": "False",
                 "SECRET_KEY": KEY, "ALLOW_SQLITE_IN_PRODUCTION": "True",
                 "POSTGRES_DB": "", "SQLITE_PATH": os.path.join(directory, "quota.sqlite3"),
+                "ALLOWED_HOSTS": "stratmonitor.example", "PUBLIC_BASE_URL": "https://stratmonitor.example",
+                "EMAIL_HOST": "smtp.example", "DEFAULT_FROM_EMAIL": "noreply@example.test",
             }
-            migration = subprocess.run(
-                [sys.executable, "manage.py", "migrate", "core", "--noinput", "--verbosity=0"],
-                cwd=settings.BASE_DIR, env=env, capture_output=True, text=True, timeout=20,
-            )
-            self.assertEqual(migration.returncode, 0, migration.stderr)
-            for count, expected in (("3", "200,200,200"), ("3", "200,200,429")):
+            if connection.vendor == "postgresql":
+                # The test runner supplies the isolated database name and committed migrations.
+                database = connection.settings_dict
+                env.update({f"POSTGRES_{key}": str(database.get(key) or "")
+                            for key in ("USER", "PASSWORD", "HOST", "PORT")})
+                env.update(POSTGRES_DB=str(database["NAME"]), ALLOW_SQLITE_IN_PRODUCTION="False")
+            else:
+                # The default runner's in-memory database cannot be shared across processes.
+                migration = subprocess.run(
+                    [sys.executable, "manage.py", "migrate", "--noinput", "--verbosity=0"],
+                    cwd=settings.BASE_DIR, env=env, capture_output=True, text=True, timeout=20,
+                )
+                self.assertEqual(migration.returncode, 0, migration.stderr)
+
+            def run(worker):
                 result = subprocess.run(
-                    [sys.executable, "-c", "import django; django.setup()\n" + script, count],
+                    [sys.executable, "-c", script, directory, worker],
                     cwd=settings.BASE_DIR, env=env, capture_output=True, text=True, timeout=20,
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(result.stdout.strip(), expected)
+                return result.stdout.strip()
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(run, ("worker1", "worker2")))
+            self.assertCountEqual(",".join(results).split(","), ["200"] * 5 + ["429"])
+            self.assertEqual(run("check"), "")

@@ -20,7 +20,11 @@ class DeploymentFilesTests(SimpleTestCase):
         self.assertIn('add_header Strict-Transport-Security "max-age=31536000" always;', config)
         self.assertEqual(re.findall(r"^\s*alias (.+?);", config, flags=re.MULTILINE),
                          ["/srv/stratmonitor/staticfiles/"])
+        self.assertIn("location = /storage { return 403; }", config)
         self.assertIn("location ^~ /storage/ { return 403; }", config)
+        self.assertRegex(config, r"location / \{\s*proxy_pass http://127.0.0.1:8000;\s*\}")
+        self.assertNotRegex(config, r"(?m)^\s*root\s")
+        self.assertIn("return 308 https://monitor.example.kz$request_uri;", config)
         self.assertIn("client_max_body_size 64m;", config)
         self.assertRegex(config, r"location \^~ /accounts/set-password/ \{\s*access_log off;")
         self.assertNotRegex(config, r"\$(request_uri|request|remote_addr)\b[^;]*';")
@@ -34,10 +38,20 @@ class DeploymentFilesTests(SimpleTestCase):
                 self.assertIn("UMask=0077", config)
                 self.assertIn("EnvironmentFile=/etc/stratmonitor/stratmonitor.env", config)
                 self.assertIn("StandardOutput=journal", config)
-        cron = (deploy / "cron/stratmonitor").read_text()
+                self.assertIn("ExecStartPre=/srv/stratmonitor/.venv/bin/python manage.py preflight", config)
+                self.assertIn({
+                    "web": "ExecStart=/srv/stratmonitor/.venv/bin/gunicorn --config /srv/stratmonitor/deploy/gunicorn.conf.py config.wsgi:application",
+                    "worker": "ExecStart=/srv/stratmonitor/.venv/bin/python manage.py run_worker",
+                }[service], config)
+        cron = (deploy / "cron/stratmonitor").read_text().splitlines()
         self.assertIn("TZ=Asia/Almaty", cron)
-        for command in ("deadline_reminders", "personal_reminders", "weekly_digest", "cleanup_data", "clearsessions"):
-            self.assertIn(f"stratmonitor /srv/stratmonitor/deploy/bin/scheduled {command}\n", cron)
+        self.assertIn("CRON_TZ=Asia/Almaty", cron)
+        for schedule, command in (
+            ("0 9 * * *", "deadline_reminders"), ("*/5 * * * *", "personal_reminders"),
+            ("30 8 * * 1", "weekly_digest"), ("20 2 * * *", "cleanup_data"), ("45 2 * * *", "clearsessions"),
+        ):
+            self.assertIn(f"{schedule} stratmonitor /srv/stratmonitor/deploy/bin/scheduled {command}", cron)
+        self.assertIn("10 3 * * * root /srv/stratmonitor/deploy/backup/stratmonitor-backup.sh", cron)
         self.assertIn("flock -n 8", (deploy / "bin/scheduled").read_text())
 
 
@@ -72,7 +86,17 @@ printf "fixture dump" > "$3"
 exit "${DUMP_RESULT:-0}"
 ''')
         self.fake("pg_restore", '''
-[[ $PGDATABASE == drill_restore && $1 == --single-transaction && $2 == --exit-on-error ]] || exit 2
+printf "%s\\n" "$@" > "$RESTORE_ARGV"
+[[ $PGDATABASE == drill_restore && $PGUSER == fixture && $PGHOST == restore.example && $PGPORT == 5543 ]] || exit 2
+database=
+while (( $# )); do
+    case $1 in
+        --dbname=*) database=${1#*=} ;;
+        --dbname|-d) shift; database=$1 ;;
+    esac
+    shift
+done
+[[ $database == drill_restore ]] || exit 2
 printf "restored\\n" >> "$TRACE"
 exit "${RESTORE_RESULT:-0}"
 ''')
@@ -83,7 +107,8 @@ exit "${RESTORE_RESULT:-0}"
 
     def write_restore_config(self, name):
         self.restore_env.write_text(
-            f'POSTGRES_DB={name}\nPOSTGRES_USER=fixture\nRESTORE_STORAGE_DIR={self.drill}/storage\n'
+            f"POSTGRES_DB={name}\nPOSTGRES_USER=fixture\nPOSTGRES_HOST=restore.example\nPOSTGRES_PORT=5543\n"
+            f"RESTORE_STORAGE_DIR={self.drill}/storage\n"
         )
 
     def fake(self, name, contents):
@@ -98,7 +123,7 @@ exit "${RESTORE_RESULT:-0}"
             env=os.environ | {
                 "STRATMONITOR_ENV_FILE": str(environment_file), "STRATMONITOR_LOCK_DIR": str(self.lock),
                 "PATH": f"{self.bin}:{os.environ['PATH']}", "TRACE": str(self.trace),
-                "EXPECTED_PASSWORD": self.password, **extra,
+                "EXPECTED_PASSWORD": self.password, "RESTORE_ARGV": str(self.root / "restore-argv"), **extra,
             }, capture_output=True, text=True, timeout=10,
         )
 
@@ -120,6 +145,10 @@ exit "${RESTORE_RESULT:-0}"
         self.assertIn("start stratmonitor-web.service stratmonitor-worker.service", self.trace.read_text())
         result = self.run_script("restore", str(pair))
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.root / "restore-argv").read_text().splitlines(), [
+            "--dbname=drill_restore", "--single-transaction", "--exit-on-error", "--no-owner",
+            "--no-privileges", str(pair / "database.dump"),
+        ])
         evidence = self.drill / "storage/private/attachments/evidence.pdf"
         self.assertEqual(evidence.read_text(), "fixture evidence")
         self.assertEqual(evidence.stat().st_mode & 0o777, 0o600)
@@ -137,6 +166,7 @@ exit "${RESTORE_RESULT:-0}"
         pair = self.make_pair()
         self.write_restore_config("active_db")
         self.assertNotEqual(self.run_script("restore", str(pair)).returncode, 0)
+        self.assertFalse((self.root / "restore-argv").exists())
         self.write_restore_config("drill_restore")
         self.assertNotEqual(self.run_script("restore", str(pair), RESTORE_RESULT="3").returncode, 0)
         self.assertFalse((self.drill / "storage").exists())

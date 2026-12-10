@@ -7,6 +7,9 @@ from django.test import Client, TransactionTestCase, override_settings
 from django.urls import reverse
 
 from apps.audit.models import AuditLog
+from apps.chat.models import EventMessage
+from apps.core.jobs import Job
+from apps.notifications.models import Notification
 from apps.core.enums import AuditAction, ReportState, Role
 from apps.core.tests.factories import make_assignee, make_current_period, make_event, make_report, make_user
 from apps.reports.permissions import can_submit_report
@@ -45,4 +48,9 @@ class ConcurrentSubmissionTests(TransactionTestCase):
         self.assertCountEqual(messages, ["Отчёт отправлен на проверку.", "Этот отчёт сейчас недоступен для редактирования."])
         report.refresh_from_db()
         self.assertEqual(report.state, ReportState.SUBMITTED)
-        self.assertEqual(AuditLog.objects.filter(action=AuditAction.REPORT_SUBMITTED, subject_id=str(report.pk)).count(), 1)
+        self.assertEqual(AuditLog.objects.get(action=AuditAction.REPORT_SUBMITTED, subject_id=str(report.pk)).user, user)
+        message = EventMessage.objects.get(event=event)
+        self.assertIsNone(message.user_id)
+        notification = Notification.objects.get(event=event, kind="ReportSubmitted")
+        self.assertEqual((notification.user_id, notification.text), (event.created_by_id, message.body))
+        self.assertEqual(Job.objects.get().payload["notification_id"], notification.pk)

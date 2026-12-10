@@ -115,3 +115,50 @@ class AttachmentSignatureTests(SimpleTestCase):
         ):
             with self.assertRaises(ValidationError):
                 self.validate(extension, data)
+
+    def test_ooxml_rejects_wrong_main_content_type_and_macro_declarations_without_vba_parts(self):
+        from xml.etree import ElementTree
+
+        namespace = "{http://schemas.openxmlformats.org/package/2006/content-types}"
+        for extension, data in office_files():
+            with ZipFile(BytesIO(data)) as source:
+                content_types = source.read("[Content_Types].xml")
+                self.assertFalse(any("vbaproject" in name.lower() for name in source.namelist()))
+            for declared_type in (
+                "application/xml",
+                "application/vnd.ms-word.document.macroEnabled.main+xml",
+                "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
+            ):
+                with self.subTest(extension=extension, declared_type=declared_type):
+                    types = ElementTree.fromstring(content_types)
+                    name = "/word/document.xml" if extension == "docx" else "/xl/workbook.xml"
+                    main = next(element for element in types.findall(f"{namespace}Override")
+                                if element.get("PartName") == name)
+                    main.set("ContentType", declared_type)
+                    with self.assertRaises(ValidationError):
+                        self.validate(extension, rewrite_archive(data, {"[Content_Types].xml": ElementTree.tostring(types)}))
+
+            with self.subTest(extension=extension, declaration="default"):
+                types = ElementTree.fromstring(content_types)
+                ElementTree.SubElement(types, f"{namespace}Default",
+                                       Extension="bin", ContentType="application/vnd.ms-office.vbaProject")
+                with self.assertRaises(ValidationError):
+                    self.validate(extension, rewrite_archive(data, {"[Content_Types].xml": ElementTree.tostring(types)}))
+
+    def test_legacy_excel_mini_stream_and_invalid_allocations(self):
+        header = bytearray(legacy_office("Workbook", b"")[:512])
+        pack_into("<9I", header, 40, 0, 1, 1, 0, 4096, 2, 1, END, 0)
+        fat = pack("<128I", FAT, END, END, END, *([FREE] * 124))
+        directory = bytearray(legacy_office("Workbook", b"")[1024:1536])
+        pack_into("<IQ", directory, 116, 3, 512)
+        pack_into("<IQ", directory, 128 + 116, 0, 128)
+        contents = (pack("<4H", 0x0809, 4, 0x0600, 5) + pack("<2H", 0x000A, 0)).ljust(512, b"\0")
+        for link, valid in ((1, True), (0, False), (200, False)):
+            with self.subTest(link=link):
+                mini_fat = pack("<128I", link, END, *([FREE] * 126))
+                payload = bytes(header) + fat + bytes(directory) + mini_fat + contents
+                if valid:
+                    self.assertEqual(self.validate("xls", payload).mime, MIME["xls"])
+                else:
+                    with self.assertRaises(ValidationError):
+                        self.validate("xls", payload)

@@ -89,3 +89,39 @@ class PlanWriteIntegrityTests(TestCase):
             }])
         row.refresh_from_db()
         self.assertTrue(row.is_lead)
+
+    def test_queryset_update_and_bulk_upsert_cannot_move_events_or_directions(self):
+        from apps.core.tests.factories import make_direction
+        from apps.plan.models import Direction, Event
+
+        for model, field in ((Direction, "strategic_plan"), (Event, "direction"), (Event, "strategic_plan")):
+            for operation in ("update", "upsert"):
+                with self.subTest(model=model.__name__, field=field, operation=operation):
+                    event = make_event()
+                    destination = make_direction()
+                    instance = event.direction if model is Direction else event
+                    value = destination if field == "direction" else destination.strategic_plan
+                    before = list(model.objects.order_by("pk").values())
+                    if operation == "update":
+                        with self.assertRaises(ValueError):
+                            model.objects.filter(pk=instance.pk).update(**{f"{field}_id": value.pk})
+                    else:
+                        setattr(instance, field, value)
+                        with self.assertRaises(ValueError):
+                            model.objects.bulk_create([instance], update_conflicts=True,
+                                                      update_fields=[field], unique_fields=["pk"])
+                    self.assertEqual(list(model.objects.order_by("pk").values()), before)
+
+    def test_bulk_created_events_derive_plan_from_direction(self):
+        from apps.core.tests.factories import make_direction
+        from apps.plan.models import Event
+
+        existing = make_event()
+        other = make_direction()
+        row = Event(
+            direction=other, strategic_plan=existing.strategic_plan, code=existing.code,
+            title="Массовое создание", target_year=existing.target_year, deadline=existing.deadline,
+            target_type=existing.target_type, created_by=self.dsk,
+        )
+        Event.objects.bulk_create([row])
+        self.assertEqual(Event.objects.get(pk=row.pk).strategic_plan_id, other.strategic_plan_id)

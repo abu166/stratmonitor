@@ -19,6 +19,13 @@ class VisibilityTests(TestCase):
         cls.inactive = make_user(role=Role.ADMIN, is_active=False)
         cls.a = make_event()
         cls.b = make_event()
+        cls.department_only = make_event()
+        make_assignee(cls.department_only, cls.dept_a)
+        cls.collision = make_event()
+        other_official = make_user(role=Role.OFFICIAL)
+        collision_department = make_department(pk=other_official.pk)
+        cls.collision_reader = make_user(department=collision_department)
+        make_assignee(cls.collision, other_official)
         cls.personal = make_event()
         cls.deleted = make_event(deleted_at=timezone.now())
         make_assignee(cls.a, cls.dept_a)
@@ -31,7 +38,8 @@ class VisibilityTests(TestCase):
 
     def test_department_personal_and_observer_paths(self):
         for user, visible in (
-            (self.head, [self.a]), (self.staff, [self.b]), (self.official, [self.a, self.personal]),
+            (self.head, [self.a, self.department_only]), (self.staff, [self.b]), (self.official, [self.a, self.personal, self.department_only]),
+            (self.collision_reader, []),
             (self.observer, [self.b]), (self.unassigned, []), (self.inactive, []), (AnonymousUser(), []),
         ):
             with self.subTest(user=user):
@@ -39,4 +47,7 @@ class VisibilityTests(TestCase):
 
     def test_global_roles_see_every_live_event(self):
         for role in (Role.ADMIN, Role.DSK, Role.LEADERSHIP):
-            self.assertCountEqual(Event.objects.visible_to(make_user(role=role)), [self.a, self.b, self.personal])
+            with self.subTest(role=role):
+                self.assertCountEqual(Event.objects.visible_to(make_user(role=role)), [
+                    self.a, self.b, self.personal, self.department_only, self.collision,
+                ])

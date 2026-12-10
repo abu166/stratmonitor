@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.test import Client, TestCase, override_settings
-from django.urls import Resolver404, resolve, reverse
+from django.urls import Resolver404, URLResolver, get_resolver, resolve, reverse
 
 from apps.accounts.models import User
 from apps.core.enums import Role
@@ -10,6 +10,21 @@ from apps.core.tests.factories import make_department, make_event, make_message,
 
 class WebSecurityTests(TestCase):
     def test_no_registration_route(self):
+        from apps.accounts.urls import urlpatterns
+
+        self.assertCountEqual([route.name for route in urlpatterns],
+                              ["login", "logout", "profile", "set_password", "password_done"])
+        def routes(patterns, prefix=""):
+            for pattern in patterns:
+                path = prefix + str(pattern.pattern)
+                if isinstance(pattern, URLResolver):
+                    yield from routes(pattern.url_patterns, path)
+                else:
+                    yield path, pattern.name or ""
+
+        for path, name in routes(get_resolver().url_patterns):
+            with self.subTest(path=path, name=name):
+                self.assertNotRegex(f"{path} {name}".lower(), r"register|registration|sign[-_]?up")
         for url in ("/register/", "/signup/", "/accounts/register/", "/accounts/signup/"):
             with self.subTest(url=url), self.assertRaises(Resolver404):
                 resolve(url)
@@ -24,7 +39,7 @@ class WebSecurityTests(TestCase):
         self.assertFalse(Session.objects.filter(session_key=session_key).exists())
         self.assertNotIn("_auth_user_id", self.client.session)
 
-    def test_default_headers_on_error_and_login_pages(self):
+    def test_default_headers_on_login_and_redirect_responses(self):
         for name in ("accounts:login", "home"):
             response = self.client.get(reverse(name))
             self.assertEqual(response["Content-Security-Policy"], (
@@ -73,3 +88,34 @@ class WebSecurityTests(TestCase):
         self.client.force_login(user)
         response = self.client.get(reverse("plan:detail", args=[event.pk]), {"tab": "chat"})
         self.assertNotContains(response, "<script>alert(1)</script>")
+        self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;")
+
+    @override_settings(DEBUG=False, SESSION_COOKIE_SECURE=True, CSRF_COOKIE_SECURE=True)
+    def test_https_cookies_use_db_session_identifier(self):
+        from django.contrib.auth import SESSION_KEY
+
+        user = make_user()
+        url = reverse("accounts:login")
+        client = Client(enforce_csrf_checks=True)
+        page = client.get(url, secure=True)
+        self.assertContains(page, 'name="csrfmiddlewaretoken"')
+        self.assertTrue(page.cookies[settings.CSRF_COOKIE_NAME]["secure"])
+        response = client.post(url, {
+            "username": user.email, "password": "Университет2026",
+            "csrfmiddlewaretoken": client.cookies[settings.CSRF_COOKIE_NAME].value,
+        }, secure=True, HTTP_REFERER=f"https://testserver{url}")
+        self.assertEqual(response.status_code, 302)
+        cookie = response.cookies[settings.SESSION_COOKIE_NAME]
+        self.assertTrue(cookie["secure"])
+        self.assertTrue(cookie["httponly"])
+        self.assertEqual(cookie["samesite"], "Lax")
+        self.assertEqual(Session.objects.get(session_key=cookie.value).get_decoded()[SESSION_KEY], str(user.pk))
+
+    def test_authenticated_page_loads_only_bundled_assets(self):
+        import re
+
+        self.client.force_login(make_user())
+        page = self.client.get(reverse("home")).content.decode()
+        self.assertEqual(re.findall(r'<script\b[^>]*\bsrc="([^"]+)"', page), ["/static/dist/app.js"])
+        self.assertEqual(re.findall(r'<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"', page), ["/static/dist/app.css"])
+        self.assertNotRegex(page, r"<script\b(?![^>]*\b(?:src=|type=\"application/json\"))")

@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from io import StringIO
+from unittest.mock import patch
 
 from django.core import mail
 from django.core.management import call_command
@@ -12,11 +13,13 @@ from apps.core.enums import ExecutionStatus, Role
 from apps.core.tests.factories import (
     make_assignee, make_current_period, make_department, make_event, make_personal_event, make_report, make_user,
 )
+from apps.core.tests.state import persisted_state
 from apps.notifications.models import Notification
 
 
 class CalendarTests(TestCase):
-    def test_month_shows_visible_deadlines_and_only_own_personal_events(self):
+    @patch("django.utils.timezone.now", return_value=datetime(2026, 9, 30, 19, tzinfo=UTC))
+    def test_month_shows_visible_deadlines_and_only_own_personal_events(self, _now):
         today = timezone.localdate()
         self.month = today.strftime("%Y-%m")
         department = make_department()
@@ -57,12 +60,21 @@ class CalendarTests(TestCase):
         event = PersonalEvent.objects.get(user=owner)
         self.assertIsNone(event.reminded_at)
         detail, edit, delete = (reverse(f"personal:{action}", args=[event.pk]) for action in ("detail", "edit", "delete"))
-        for user in (make_user(role=Role.ADMIN, is_superuser=True), make_user(role=Role.DSK), make_user()):
-            self.client.force_login(user)
-            for url in (detail, edit, delete):
-                self.assertEqual(self.client.get(url).status_code, 404)
-            for url in (edit, delete):
-                self.assertEqual(self.client.post(url, payload).status_code, 404)
+        for role, flagged in ((Role.ADMIN, False), (Role.DSK, False), (Role.STAFF, True), (Role.STAFF, False)):
+            with self.subTest(role=role, flagged=flagged):
+                user = make_user(role=role, is_staff=flagged, is_superuser=flagged)
+                foreign = make_personal_event(owner, title=f"Закрытые сведения {user.pk}", notes="Личная заметка")
+                self.client.force_login(user)
+                before = persisted_state(PersonalEvent)
+                for name in ("detail", "edit", "delete"):
+                    url = reverse(f"personal:{name}", args=[foreign.pk])
+                    response = self.client.get(url)
+                    for marker in (foreign.title, foreign.notes):
+                        self.assertNotContains(response, marker, status_code=404)
+                    if name != "detail":
+                        response = self.client.post(url, payload | {"title": "Подмена"})
+                        self.assertNotContains(response, foreign.title, status_code=404)
+                    self.assertEqual(persisted_state(PersonalEvent), before)
         self.client.force_login(owner)
         self.assertContains(self.client.get(detail), "15.12.2026 16:00")
         self.assertContains(self.client.get(edit), 'value="2026-12-15T16:00"')
@@ -71,14 +83,17 @@ class CalendarTests(TestCase):
         self.client.post(edit, payload | {"title": "Уточнённый отчёт"})
         event.refresh_from_db()
         self.assertIsNotNone(event.reminded_at)
+        self.assertEqual((event.title, event.user_id), ("Уточнённый отчёт", owner.pk))
         self.client.post(edit, payload | {"remind_at": "2026-12-15T15:30"})
         event.refresh_from_db()
         self.assertIsNone(event.reminded_at)
+        self.assertEqual(event.remind_at, datetime(2026, 12, 15, 10, 30, tzinfo=UTC))
         self.assertContains(self.client.get(delete), event.title)
         self.assertEqual(self.client.post(delete).status_code, 302)
         self.assertFalse(PersonalEvent.objects.filter(pk=event.pk).exists())
 
-    def test_personal_reminders_are_idempotent(self):
+    @patch("django.utils.timezone.now", return_value=datetime(2026, 12, 31, 19, tzinfo=UTC))
+    def test_personal_reminders_are_idempotent(self, _now):
         now = timezone.now()
         event = make_personal_event(starts_at=now + timedelta(hours=1), remind_at=now - timedelta(minutes=1))
         later = make_personal_event(starts_at=now + timedelta(hours=3), remind_at=now + timedelta(hours=1))

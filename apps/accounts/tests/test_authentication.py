@@ -37,6 +37,7 @@ class AuthenticationTests(TestCase):
         )
         self.assertRedirects(response, reverse("home"))
         self.assertNotEqual(old_key, self.client.session.session_key)
+        self.assertEqual(self.client.session["before"], "данные сессии")
         self.assertFalse(Session.objects.filter(session_key=old_key).exists())
         self.user.refresh_from_db()
         self.assertIsNotNone(self.user.last_login_at)
@@ -82,7 +83,12 @@ class AuthenticationTests(TestCase):
         self.client.force_login(self.user)
         self.assertContains(self.client.get(reverse("accounts:profile")), self.user.email)
         self.assertEqual(self.client.get(reverse("accounts:logout")).status_code, 405)
+        key = self.client.session.session_key
+        self.assertTrue(Session.objects.filter(session_key=key).exists())
         self.assertRedirects(self.client.post(reverse("accounts:logout")), self.login_url)
+        self.assertFalse(Session.objects.filter(session_key=key).exists())
+        self.assertRedirects(self.client.get(reverse("accounts:profile")),
+                             f"{self.login_url}?next={reverse('accounts:profile')}")
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_admin_provisions_first_password_with_one_use_link(self):
@@ -104,10 +110,14 @@ class AuthenticationTests(TestCase):
         response = client.get(urlsplit(url).path)
         self.assertNotIn(urlsplit(url).path, response.url)
         form_url = response.url
+        password_hash = user.password
         for password in ("Буквы123", "Бездобавленияцифр", "123456789012"):
             response = client.post(form_url, {"new_password1": password, "new_password2": password})
             self.assertEqual(response.status_code, 200)
             self.assertTrue(response.context["form"].errors)
+            user.refresh_from_db()
+            self.assertEqual(user.password, password_hash)
+            self.assertNotIn("_auth_user_id", client.session)
         response = client.post(form_url, {"new_password1": "Наука20261234", "new_password2": "Наука20261234"})
         self.assertRedirects(response, reverse("accounts:password_done"))
         user.refresh_from_db()
@@ -156,7 +166,11 @@ class AuthenticationTests(TestCase):
         request_url = reverse("adminpanel:password_link", args=[self.user.pk])
         for _ in range(5):
             self.assertEqual(self.client.post(request_url).status_code, 302)
+        from apps.core.tests.state import persisted_state
+
+        before = persisted_state(User)
         self.assertContains(self.client.post(request_url), "Слишком много запросов", status_code=429)
+        self.assertEqual(persisted_state(User), before)
 
         client = Client()
         self.user.refresh_from_db()
@@ -190,3 +204,73 @@ class AuthenticationTests(TestCase):
         self.assertFalse(Job.objects.exists())
         self.assertFalse(mail.outbox)
         self.assertEqual(User.objects.get(pk=self.user.pk).credential_version, self.user.credential_version)
+
+    @override_settings(JOBS_EAGER=False)
+    def test_password_delivery_discards_deactivated_recipient(self):
+        from apps.core.enums import JobStatus
+
+        self.client.force_login(self.admin)
+        url = reverse("adminpanel:password_link", args=[self.user.pk])
+        self.assertEqual(self.client.post(url).status_code, 302)
+        job = Job.objects.get(name="send_password_link")
+        User.objects.filter(pk=self.user.pk).update(is_active=False)
+        run_job(job.pk)
+        job.refresh_from_db()
+        self.assertEqual((job.status, job.attempts, job.payload), (JobStatus.DONE, 1, {}))
+        self.assertFalse(mail.outbox)
+
+    @override_settings(PUBLIC_BASE_URL="")
+    def test_missing_public_base_url_rolls_back_password_link_request(self):
+        from apps.core.tests.state import persisted_state
+
+        self.client.force_login(self.admin)
+        before = persisted_state(User)
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            response = self.client.post(reverse("adminpanel:password_link", args=[self.user.pk]), follow=True)
+        self.assertContains(response, "настройте PUBLIC_BASE_URL")
+        self.assertEqual(callbacks, [])
+        self.assertEqual(persisted_state(User), before)
+        self.assertFalse(mail.outbox)
+
+    def test_bad_credentials_and_expired_reset_preserve_password_and_session(self):
+        from datetime import datetime, timedelta
+
+        from django.conf import settings
+        from django.contrib.auth import SESSION_KEY
+
+        from apps.core.tests.state import persisted_state
+
+        before = persisted_state(User)
+        data = {"username": self.user.email, "password": "неверный пароль"}
+        self.assertContains(self.client.post(self.login_url, data), "Неверная электронная почта или пароль.")
+        self.assertNotIn(SESSION_KEY, self.client.session)
+        now = datetime(2026, 9, 30, 19)
+        with patch.object(credential_token_generator, "_now", return_value=now):
+            token = credential_token_generator.make_token(self.user)
+        url = reverse("accounts:set_password", args=[urlsafe_base64_encode(force_bytes(self.user.pk)), token])
+        with patch.object(credential_token_generator, "_now", return_value=now + timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT + 1)):
+            self.assertFalse(self.client.get(url).context["validlink"])
+            data = {"new_password1": "НовыйПароль123", "new_password2": "НовыйПароль123"}
+            self.assertFalse(self.client.post(url, data).context["validlink"])
+        self.assertNotIn(SESSION_KEY, self.client.session)
+        self.assertEqual(persisted_state(User), before)
+
+    def test_selected_client_ip_drives_login_throttle_and_audit(self):
+        from hashlib import sha256
+
+        for trusted, real_ip, remote, selected in (
+            (False, "198.51.100.90", "192.0.2.91", "192.0.2.91"),
+            (True, "2001:0db8::1", "192.0.2.92", "2001:db8::1"),
+            (True, "invalid", "192.0.2.93", None),
+        ):
+            with self.subTest(trusted=trusted, selected=selected), self.settings(TRUST_PROXY_CLIENT_IP=trusted):
+                user = make_user()
+                client = Client()
+                response = client.post(self.login_url, {"username": user.email, "password": "Университет2026"},
+                                       REMOTE_ADDR=remote, HTTP_X_REAL_IP=real_ip)
+                self.assertEqual(response.status_code, 302)
+                keys = [sha256(f"{action}:{identity}".encode()).hexdigest() for action, identity in (
+                    ("login-ip", selected), ("login", (user.email, selected)),
+                )]
+                self.assertEqual(RateLimitBucket.objects.filter(pk__in=keys).count(), 2)
+                self.assertEqual(AuditLog.objects.get(user=user, action="login").ip, selected)

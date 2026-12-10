@@ -1,5 +1,6 @@
+from datetime import date
+
 from django.test import TestCase
-from django.utils import timezone
 
 from apps.calendar_app.permissions import can_delete_personal_event, can_edit_personal_event, can_view_personal_event
 from apps.chat.permissions import can_post_message, can_view_message
@@ -32,7 +33,7 @@ class DomainPermissionsTests(TestCase):
         make_assignee(cls.event, department, responsible_user=cls.responsible)
         make_assignee(cls.event, cls.official)
         make_observer(cls.event, cls.observer)
-        cls.report = make_report(cls.event, make_period(submission_opens_on=timezone.localdate(), submission_deadline=timezone.localdate()))
+        cls.report = make_report(cls.event, make_period(year=2020, submission_opens_on=date(2020, 9, 1)))
         cls.attachment = make_attachment(cls.report)
         cls.message = make_message(cls.event)
         cls.personal = make_personal_event(cls.responsible)
@@ -44,19 +45,23 @@ class DomainPermissionsTests(TestCase):
                 self.assertTrue(permission(user, obj))
 
     def test_only_editors_can_edit_and_submit_drafts(self):
-        for permission in (can_edit_report, can_submit_report):
-            for user in (self.head, self.responsible, self.official, self.dsk):
-                self.assertTrue(permission(user, self.report))
-            for user in (self.staff, self.observer, self.admin, self.leader, self.outsider):
-                self.assertFalse(permission(user, self.report))
-        self.assertTrue(can_delete_attachment(self.responsible, self.attachment))
-        self.report.state = ReportState.SUBMITTED
-        self.attachment.event_report = self.report
-        self.assertFalse(can_edit_report(self.dsk, self.report))
-        self.assertFalse(can_delete_attachment(self.responsible, self.attachment))
-        self.assertFalse(can_set_status(self.admin, self.report))
-        self.assertTrue(can_set_status(self.dsk, self.report))
-        self.assertTrue(can_return_report(self.dsk, self.report))
+        for user, allowed in (
+            (self.head, True), (self.responsible, True), (self.official, True), (self.dsk, True),
+            (self.staff, False), (self.observer, False), (self.admin, False), (self.leader, False),
+            (self.outsider, False),
+        ):
+            for permission in (can_edit_report, can_submit_report):
+                with self.subTest(user=user.email, permission=permission.__name__):
+                    self.assertIs(permission(user, self.report), allowed)
+
+    def test_submitted_reports_can_be_reviewed_only_by_dsk_and_cannot_be_edited(self):
+        report = make_report(self.event, make_period(year=2021), state=ReportState.SUBMITTED)
+        attachment = make_attachment(report)
+        self.assertFalse(can_edit_report(self.dsk, report))
+        self.assertFalse(can_delete_attachment(self.responsible, attachment))
+        self.assertFalse(can_set_status(self.admin, report))
+        self.assertTrue(can_set_status(self.dsk, report))
+        self.assertTrue(can_return_report(self.dsk, report))
 
     def test_chat_requires_participation_and_admin_cannot_post(self):
         for user in (self.staff, self.outsider, self.admin):

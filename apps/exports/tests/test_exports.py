@@ -17,6 +17,7 @@ from apps.core.jobs import Job
 from apps.core.tests.factories import (
     make_assignee, make_attachment, make_department, make_event, make_export, make_period, make_report, make_user,
 )
+from apps.core.tests.state import persisted_state
 from apps.exports.archive import zip_component
 from apps.exports.excel import SafeCell
 from apps.exports.models import Export
@@ -155,7 +156,11 @@ class ExportTests(TestCase):
         self.assertEqual(self.client.post(url).status_code, 405)
         for _ in range(4):
             self.assertEqual(self.client.post(reverse("exports"), {}).status_code, 200)
-        self.assertContains(self.client.post(reverse("exports"), {}), "Слишком много запросов", status_code=429)
+        before = persisted_state(Export, root=self.root)
+        self.assertContains(self.client.post(reverse("exports"), {
+            "format": "xlsx", "start": "2026-09-30", "end": "2026-10-01",
+        }), "Слишком много запросов", status_code=429)
+        self.assertEqual(persisted_state(Export, root=self.root), before)
 
     def test_zip_overflow_is_a_visible_failure(self):
         with override_settings(STRATMONITOR=settings.STRATMONITOR | {"zip_max_bytes": 100}):
@@ -258,10 +263,14 @@ class ExportTests(TestCase):
         secure = Client(enforce_csrf_checks=True)
         secure.force_login(self.dsk)
         self.assertEqual(secure.post(regenerate).status_code, 403)
-        self.client.force_login(self.leader)
-        self.assertEqual(self.client.post(regenerate).status_code, 404)
-        self.client.force_login(self.staff)
-        self.assertEqual(self.client.post(regenerate).status_code, 403)
+        for user, code in ((self.leader, 404), (self.staff, 403)):
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+                before = persisted_state(Export, root=self.root)
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post(regenerate, {"format": "zip", "start": "2026-01-01", "end": "2026-12-31"})
+                self.assertNotContains(response, self.event.title, status_code=code)
+                self.assertEqual(persisted_state(Export, root=self.root), before)
         self.client.force_login(self.dsk)
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(regenerate, {"format": "zip", "start": "2000-01-01", "user": self.leader.pk})
@@ -277,3 +286,136 @@ class ExportTests(TestCase):
         for _ in range(3):
             self.assertEqual(self.client.post(reverse("exports"), {}).status_code, 200)
         self.assertContains(self.client.post(regenerate), "Слишком много запросов", status_code=429)
+
+    @override_settings(JOBS_EAGER=False)
+    def test_job_excludes_event_and_evidence_deleted_after_enqueue(self):
+        from apps.core.jobs import run_job
+
+        deleted = make_event(direction=self.event.direction, code="PRIVATE-CODE-42", title="Чужой отчёт 42")
+        deleted_attachment = make_attachment(make_report(deleted, self.period1), original_name="Скрытый-42.pdf")
+        kept_content = b"%PDF-evidence-kept"
+        kept = make_attachment(self.report, original_name="Оставить.pdf", size=len(kept_content))
+        for attachment, contents in ((deleted_attachment, b"%PDF-deleted-event-private"),
+                                     (self.upload, b"%PDF-deleted-attachment-private"), (kept, kept_content)):
+            path = self.root / attachment.path
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(contents)
+        export = self.request_export("zip")
+        self.assertEqual(export.status, JobStatus.QUEUED)
+        deleted.deleted_at = self.upload.deleted_at = timezone.now()
+        deleted.save(update_fields=["deleted_at"])
+        self.upload.save(update_fields=["deleted_at"])
+        run_job(Job.objects.get().pk)
+        export.refresh_from_db()
+        self.assertEqual(export.status, JobStatus.DONE, export.error)
+        self.assertEqual(export.source_scope, {"events": [self.event.pk], "attachments": [kept.pk]})
+        with ZipFile(self.download(export)) as archive:
+            evidence = [name for name in archive.namelist() if name != "report.xlsx"]
+            self.assertEqual(len(evidence), 1)
+            self.assertEqual(archive.read(evidence[0]), kept_content)
+            book = load_workbook(BytesIO(archive.read("report.xlsx")))
+            values = [value for sheet in book for row in sheet.values for value in row]
+            for marker in (deleted.code, deleted.title, deleted_attachment.original_name, self.upload.original_name):
+                self.assertNotIn(marker, values)
+            self.assertIn(kept.original_name, values)
+
+    def test_excel_sanitizes_user_controlled_columns_in_serialized_sheets(self):
+        self.department.name = "=департамент"
+        self.department.short_name = "+кафедра"
+        self.department.save()
+        self.event.direction.title = "-направление"
+        self.event.direction.save()
+        self.event.unit = "\rединица"
+        self.event.save()
+        self.upload.original_name = "@доказательство.pdf"
+        self.upload.uploaded_by = make_user(last_name="=Загрузивший")
+        self.upload.save()
+        book = load_workbook(self.download(self.request_export()))
+        expected = {
+            "Мероприятия": {"C2": "'=1+2", "D2": "'=департамент", "L2": "'@Комментарий ДСК",
+                            "O2": "'\rединица"},
+            "Департаменты": {"A2": "'+кафедра"},
+            "Доказательства": {"A2": "'+1.1", "B2": "'@доказательство.pdf", "D2": "'=Загрузивший Мария"},
+        }
+        summary = book["Сводка"]
+        label = next(cell for cell in summary["A"] if cell.value == f"1. {self.event.direction.title}")
+        expected["Сводка"] = {label.coordinate: label.value}
+        for sheet, cells in expected.items():
+            for coordinate, value in cells.items():
+                with self.subTest(sheet=sheet, cell=coordinate):
+                    cell = book[sheet][coordinate]
+                    self.assertEqual((cell.value, cell.data_type), (value, "s"))
+
+    def test_zip_sanitizes_hostile_paths_in_finished_archive(self):
+        self.event.code = "../\\.."
+        self.event.save()
+        self.event.direction.title = "／..\\план"
+        self.event.direction.save()
+        self.upload.original_name = "/../../" + "ф" * 110 + ".pdf"
+        self.upload.save()
+        export = self.request_export("zip")
+        with ZipFile(self.download(export)) as archive:
+            path, = set(archive.namelist()) - {"report.xlsx"}
+            parts = path.split("/")
+            self.assertEqual(len(parts), 3)
+            for part, limit in zip(parts, (100, 100, 150), strict=True):
+                self.assertNotIn(part, {"", ".", ".."})
+                self.assertNotIn("\\", part)
+                self.assertLessEqual(len(part.encode()), limit)
+            self.assertEqual(archive.read(path), b"%PDF-1.4")
+
+    def test_zip_checks_evidence_bytes_even_when_stored_size_is_understated(self):
+        from unittest.mock import patch
+
+        from apps.exports.excel import ExcelReportBuilder
+
+        source = self.root / self.upload.path
+        source.write_bytes(b"%PDF-" + bytes(8192))
+        spreadsheet = b"x" * 4096
+
+        def small_report(builder, data, destination, **kwargs):
+            destination.write_bytes(spreadsheet)
+
+        for stored_size in (source.stat().st_size, 1):
+            with self.subTest(stored_size=stored_size):
+                self.upload.size = stored_size
+                self.upload.save(update_fields=["size"])
+                with (patch.object(ExcelReportBuilder, "build", small_report),
+                      self.settings(STRATMONITOR=settings.STRATMONITOR | {"zip_max_bytes": len(spreadsheet) + 4096})):
+                    export = self.request_export("zip")
+                self.assertEqual((export.status, export.path, export.source_scope), (JobStatus.FAILED, "", {}))
+                self.assertIn("превысила допустимый размер ZIP", export.error)
+                self.assertEqual([p for p in self.root.rglob("*") if p.is_file()], [source])
+                self.assertFalse(list(self.root.rglob("*.work")))
+
+    def test_zip_cleans_workspace_if_evidence_disappears_after_spreadsheet(self):
+        from unittest.mock import patch
+
+        from apps.exports.excel import ExcelReportBuilder
+
+        build = ExcelReportBuilder.build
+        source = self.root / self.upload.path
+
+        def build_then_remove(builder, *args, **kwargs):
+            build(builder, *args, **kwargs)
+            source.unlink()
+
+        with patch.object(ExcelReportBuilder, "build", build_then_remove):
+            export = self.request_export("zip")
+        self.assertEqual((export.status, export.path, export.source_scope), (JobStatus.FAILED, "", {}))
+        self.assertIn("Подтверждающий документ недоступен", export.error)
+        self.assertFalse([p for p in self.root.rglob("*") if p.is_file() or p.name.endswith(".work")])
+
+    def test_owner_cannot_download_missing_or_foreign_path(self):
+        export = self.request_export()
+        url = reverse("export_download", args=[export.pk])
+        foreign = self.root / "exports" / str(self.leader.pk) / "outside.xlsx"
+        foreign.parent.mkdir()
+        foreign.write_bytes(b"private-export-marker")
+        for path in (foreign, self.root / "exports" / str(self.dsk.pk) / "missing.xlsx"):
+            with self.subTest(path=path.name):
+                export.path = path.relative_to(self.root).as_posix()
+                export.save(update_fields=["path"])
+                response = self.client.get(url)
+                self.assertFalse(response.streaming)
+                self.assertNotContains(response, "private-export-marker", status_code=404)

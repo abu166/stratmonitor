@@ -2,6 +2,8 @@ from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.chat.models import EventMessage
+from apps.core.tests.state import persisted_state
 from apps.core.enums import Role
 from apps.core.tests.factories import make_assignee, make_department, make_event, make_message, make_observer, make_user
 from apps.notifications.models import Notification
@@ -30,17 +32,26 @@ class EventChatTests(TestCase):
         self.post = reverse("plan:chat:post", args=[self.event.pk])
 
     def test_read_and_write_participation(self):
-        make_message(self.event, self.official)
+        private = make_message(self.event, self.official, body="Закрытое сообщение №1243")
         for user, expected in ((self.staff, 403), (self.outsider, 404), (self.admin, 403)):
-            self.client.force_login(user)
-            self.assertEqual(self.client.get(self.detail).status_code, expected)
-            self.assertEqual(self.client.get(self.updates).status_code, expected)
-            self.assertEqual(self.client.post(self.post, {"body": "Сообщение"}).status_code, expected)
+            with self.subTest(user=user.email):
+                self.client.force_login(user)
+                before = persisted_state()
+                for url in (self.detail, self.updates):
+                    response = self.client.get(url)
+                    self.assertNotContains(response, private.body, status_code=expected)
+                    self.assertNotContains(response, '"messages"', status_code=expected)
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.post(self.post, {"body": "Сообщение"})
+                self.assertNotContains(response, private.body, status_code=expected)
+                self.assertEqual(persisted_state(), before)
         make_observer(self.event, self.admin)
         self.client.force_login(self.admin)
-        self.assertContains(self.client.get(self.detail), "Согласовали отчёт")
+        self.assertContains(self.client.get(self.detail), private.body)
         self.assertEqual(self.client.get(self.updates).status_code, 200)
+        before = persisted_state()
         self.assertEqual(self.client.post(self.post, {"body": "Сообщение"}).status_code, 403)
+        self.assertEqual(persisted_state(), before)
         for user in (self.responsible, self.head, self.official, self.observer, self.leader, self.event.created_by):
             self.client.force_login(user)
             self.assertEqual(self.client.get(self.updates).status_code, 200)
@@ -71,7 +82,10 @@ class EventChatTests(TestCase):
         self.assertContains(self.client.post(self.post, {"body": " "}), "Обязательное поле.")
         for _ in range(17):
             self.assertEqual(self.client.post(self.post, {"body": "Уточнение"}).status_code, 302)
-        self.assertContains(self.client.post(self.post, {"body": "Уточнение"}), "Слишком много запросов", status_code=429)
+        before = persisted_state()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertContains(self.client.post(self.post, {"body": "Уточнение"}), "Слишком много запросов", status_code=429)
+        self.assertEqual(persisted_state(), before)
 
 
     def test_chat_history_is_paged_by_message_cursor_and_only_latest_page_polls(self):
@@ -90,3 +104,43 @@ class EventChatTests(TestCase):
         self.assertContains(earlier, "К последним сообщениям")
         self.assertEqual([item["id"] for item in self.client.get(self.updates, {"after": messages[-1].pk})
                           .json()["messages"]], [str(new.pk)])
+
+    def test_poll_renders_the_endpoint_payload_as_literal_dom_text(self):
+        import shutil
+        import subprocess
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        from django.conf import settings
+
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node.js unavailable")
+        body = '<img src=x onerror="alert(1)">\n<script>alert(2)</script>'
+        author = make_user(first_name="<svg onload=alert(3)>")
+        message = make_message(self.event, author, body=body)
+        self.client.force_login(self.responsible)
+        response = self.client.get(self.updates)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["messages"][0]["body"], body)
+        self.assertEqual(response.json()["messages"][0]["id"], str(message.pk))
+        with TemporaryDirectory() as directory:
+            payload = Path(directory) / "poll.json"
+            payload.write_bytes(response.content)
+            command = subprocess.run(
+                [node, str(Path(__file__).with_name("poll_dom.mjs")), str(payload)],
+                cwd=settings.BASE_DIR, capture_output=True, text=True, timeout=5,
+            )
+        self.assertEqual(command.returncode, 0, command.stderr)
+
+    def test_post_uses_authenticated_author_and_scoped_event(self):
+        self.client.force_login(self.observer)
+        foreign = make_event()
+        response = self.client.post(self.post, {
+            "body": "Новое сообщение", "user": self.official.pk, "user_id": self.official.pk,
+            "event": foreign.pk, "event_id": foreign.pk,
+        })
+        self.assertEqual(response.status_code, 302)
+        message = EventMessage.objects.get()
+        self.assertEqual((message.body, message.user_id, message.event_id),
+                         ("Новое сообщение", self.observer.pk, self.event.pk))

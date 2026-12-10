@@ -336,7 +336,6 @@ class AdministrationTests(TestCase):
                 self.assertFalse(type(obj).objects.filter(pk=obj.pk).exists())
 
     def test_period_state_confirmation_names_period_and_flashes_on_change(self):
-        period = make_period()
         csrf = Client(enforce_csrf_checks=True)
         csrf.force_login(self.dsk)
         index = reverse("adminpanel:periods")
@@ -345,6 +344,7 @@ class AdministrationTests(TestCase):
             ("reopen", "снова смогут", "Отчётный период открыт повторно.", True),
         ):
             with self.subTest(action=verb):
+                period = make_period(year=2026 + was_closed, closed_at=timezone.now() if was_closed else None)
                 confirm = reverse(f"adminpanel:confirm_{verb}_period", args=[period.pk])
                 submit = reverse(f"adminpanel:{verb}_period", args=[period.pk])
                 self.assertContains(csrf.get(index), f'href="{confirm}"')
@@ -385,3 +385,53 @@ class AdministrationTests(TestCase):
         official = make_user(role=Role.OFFICIAL)
         self.client.force_login(official)
         self.assertContains(self.client.get(reverse("accounts:profile")), "Должностное лицо (ректор, проректор)")
+
+    def test_user_edits_cannot_invalidate_live_assignments_or_headship(self):
+        from apps.core.tests.state import PLAN_ROWS, persisted_state
+
+        self.client.force_login(self.admin)
+        for scenario, field, message in (
+            ("official", "role", "Сначала снимите назначения"),
+            ("responsible", "department", "Сначала смените ответственного"),
+            ("head", "department", "Сначала смените руководителя"),
+        ):
+            with self.subTest(scenario=scenario):
+                department = make_department()
+                if scenario == "official":
+                    user = make_user(role=Role.OFFICIAL)
+                    make_assignee(make_event(), user)
+                elif scenario == "responsible":
+                    user = make_user(department=department)
+                    make_assignee(make_event(), department, responsible_user=user)
+                else:
+                    user = make_user(role=Role.DEPT_HEAD, department=department)
+                    department.head_user = user
+                    department.save(update_fields=["head_user"])
+                foreign = make_department()
+                before = persisted_state(User, Department, *PLAN_ROWS)
+                response = self.edit_user(user, **{"department": department.pk if user.department_id else "",
+                                                   field: Role.STAFF if field == "role" else foreign.pk})
+                self.assertIn(message, response.context["form"].errors[field][0])
+                self.assertEqual(persisted_state(User, Department, *PLAN_ROWS), before)
+
+    @patch("django.utils.timezone.now", return_value=datetime(2026, 9, 30, 19, tzinfo=UTC))
+    def test_user_creation_and_edit_record_exact_audit_context(self, now):
+        from apps.core.tests.state import AUDIT_REQUEST, assert_audit
+
+        self.client.force_login(self.admin)
+        data = {"email": "audit-user@university.test", "first_name": "Анна", "last_name": "Смирнова",
+                "role": Role.STAFF, "position": "Сотрудник"}
+        self.assertEqual(self.client.post(reverse("adminpanel:users_create"), data, **AUDIT_REQUEST).status_code, 302)
+        user = User.objects.get(email=data["email"])
+        assert_audit(self, self.admin, user, AuditAction.CREATE, {
+            field: {"before": None, "after": value} for field, value in data.items()
+        } | {
+            "is_active": {"before": None, "after": False},
+            **{field: {"before": None, "after": ""} for field in ("patronymic", "phone_mobile", "phone_internal")},
+        }, now())
+        self.assertEqual(self.client.post(reverse("adminpanel:users_edit", args=[user.pk]),
+                                          data | {"position": "Специалист"}, **AUDIT_REQUEST).status_code, 302)
+        user.refresh_from_db()
+        self.assertEqual(user.position, "Специалист")
+        assert_audit(self, self.admin, user, AuditAction.UPDATE,
+                     {"position": {"before": "Сотрудник", "after": "Специалист"}}, now())

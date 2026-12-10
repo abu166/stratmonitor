@@ -121,13 +121,19 @@ class JobRecoveryTests(TransactionTestCase):
         export = make_export(filters={"start": "2026-01-01", "end": "2026-12-31"})
         job = make_job(name="generate_export", payload={"export_id": export.pk})
         generate = GenerateExportJob._generate
+        stale_outputs, winning_states = [], []
 
         def reclaim_during_build(attempt, output):
             generate(attempt, output)
+            self.assertTrue(output.is_file())
+            stale_outputs.append(output)
             self.assertEqual(Export.objects.get(pk=attempt.pk).path, attempt.path)
             Job.objects.filter(pk=job.pk).update(locked_until=timezone.now())
             with patch.object(GenerateExportJob, "_generate", generate):
                 self.run_worker()
+            winner = Export.objects.get(pk=attempt.pk)
+            winning_states.append((winner.path, winner.source_scope, winner.finished_at,
+                                   (root / winner.path).read_bytes(), Job.objects.get(pk=job.pk).finished_at))
 
         with patch.object(GenerateExportJob, "_generate", side_effect=reclaim_during_build):
             run_job(job.pk)
@@ -135,3 +141,71 @@ class JobRecoveryTests(TransactionTestCase):
         job.refresh_from_db()
         self.assertEqual((export.status, job.status, job.attempts), (JobStatus.DONE, JobStatus.DONE, 2))
         self.assertEqual(list((root / export.path).parent.iterdir()), [root / export.path])
+        stale, = stale_outputs
+        self.assertFalse(stale.parent.exists())
+        self.assertEqual((export.path, export.source_scope, export.finished_at,
+                          (root / export.path).read_bytes(), job.finished_at), winning_states[0])
+
+    def test_mail_backend_exception_retries_with_backoff_then_delivers_or_exhausts(self):
+        from datetime import UTC, datetime
+
+        from django.core.mail.backends.locmem import EmailBackend
+
+        start = datetime(2026, 12, 31, 19, tzinfo=UTC)
+        send = EmailBackend.send_messages
+        for failing_attempts in (2, MAX_ATTEMPTS):
+            with self.subTest(failing_attempts=failing_attempts):
+                user = make_user()
+                notify([user], "DeadlineReminder", None, "Срок сегодня.", mail=True, mandatory=True)
+                notification = user.notifications.get()
+                job = notification.mail_job
+                Job.objects.filter(pk=job.pk).update(run_after=start)
+                delivered_before = len(mail.outbox)
+                attempts = []
+
+                def send_or_raise(backend, messages):
+                    attempts.append(timezone.now())
+                    if len(attempts) <= failing_attempts:
+                        raise OSError("temporary SMTP failure")
+                    return send(backend, messages)
+
+                with patch.object(EmailBackend, "send_messages", send_or_raise):
+                    instant = start
+                    for number in (1, 2, 3):
+                        with patch("django.utils.timezone.now", return_value=instant):
+                            run_job(job.pk)
+                        job.refresh_from_db()
+                        self.assertEqual(job.attempts, number)
+                        if number < MAX_ATTEMPTS:
+                            instant += timedelta(minutes=number)
+                            self.assertEqual((job.status, job.run_after, job.error, job.finished_at),
+                                             (JobStatus.QUEUED, instant, "mail_delivery_failed", None))
+                            with patch("django.utils.timezone.now", return_value=instant - timedelta(microseconds=1)):
+                                run_job(job.pk)
+                            self.assertEqual(len(attempts), number)
+                            self.assertEqual(len(mail.outbox), delivered_before)
+                    with patch("django.utils.timezone.now", return_value=instant + timedelta(minutes=10)):
+                        run_job(job.pk)
+                succeeded = failing_attempts < MAX_ATTEMPTS
+                self.assertEqual(attempts, [start, start + timedelta(minutes=1), start + timedelta(minutes=3)])
+                self.assertEqual((job.status, job.finished_at, job.locked_until, job.error),
+                                 (JobStatus.DONE if succeeded else JobStatus.FAILED, instant, None,
+                                  "" if succeeded else "mail_delivery_failed"))
+                notification.refresh_from_db()
+                self.assertIsNone(notification.mail_mandatory)
+                self.assertEqual([message.to for message in mail.outbox[delivered_before:]],
+                                 [[user.email]] if succeeded else [])
+
+    def test_mandatory_mail_discarded_if_recipient_is_deactivated_before_delivery(self):
+        user = make_user()
+        notify([user], "DeadlineReminder", None, "Обязательное письмо.", mail=True, mandatory=True)
+        notification = user.notifications.get()
+        job = notification.mail_job
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+        self.run_worker()
+        job.refresh_from_db()
+        notification.refresh_from_db()
+        self.assertEqual((job.status, job.attempts, job.payload), (JobStatus.DONE, 1, {}))
+        self.assertIsNone(notification.mail_mandatory)
+        self.assertFalse(mail.outbox)

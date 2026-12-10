@@ -193,6 +193,7 @@ class ImportTests(TestCase):
         csrf = Client(enforce_csrf_checks=True)
         csrf.force_login(self.dsk)
         self.assertEqual(csrf.post(reverse("imports"), {"file": fixture("xlsx", [self.row])}).status_code, 403)
+        before = self.import_state()
         bad = SimpleUploadedFile("bad.xlsx", b"%PDF-1.4", content_type=MIME["xlsx"])
         self.assertContains(self.client.post(reverse("imports"), {"file": bad}), "не соответствует формату")
         with override_settings(STRATMONITOR=settings.STRATMONITOR | {"import_max_mb": 0}):
@@ -201,15 +202,21 @@ class ImportTests(TestCase):
         with override_settings(STRATMONITOR=settings.STRATMONITOR | {"import_max_rows": 2}):
             with self.assertRaises(ValidationError):
                 read_table([HEADERS, self.row, self.row, self.row])
+        self.assertEqual(self.import_state(), before)
 
     def test_stale_preview_and_rate_limit_have_no_side_effects(self):
         batch, url = self.upload()
         preview = self.preview(batch, url)
+        before = self.import_state()
         self.assertContains(self.client.post(preview, {"preview_key": "2fbcd869-8013-43ff-a306-a70dea667806"}),
                             "Предпросмотр изменился.")
+        self.assertEqual(self.import_state(), before)
         self.assertFalse(Event.objects.exists())
         self.assertEqual(self.client.post(reverse("imports"), {}).status_code, 200)
-        self.assertContains(self.client.post(reverse("imports"), {}), "Слишком много запросов", status_code=429)
+        before = self.import_state()
+        self.assertContains(self.client.post(reverse("imports"), {"file": fixture("xlsx", [self.row])}),
+                            "Слишком много запросов", status_code=429)
+        self.assertEqual(self.import_state(), before)
 
     def test_report_rows_are_skipped_when_submitted_or_accepted(self):
         for state, code in ((ReportState.SUBMITTED, self.row[0]), (ReportState.ACCEPTED, "1.9.8")):
@@ -520,3 +527,114 @@ class ImportTests(TestCase):
         self.assertEqual(batch.status, ImportStatus.FAILED)
         self.assertIn("Лист Excel превышает допустимые размеры", batch.summary["error"])
         self.assertFalse(batch.rows.exists())
+
+    def test_stale_mapping_revision_cannot_replace_current_mapping(self):
+        batch, url = self.upload()
+        self.map_batch(batch, url)
+        stale = batch.summary["mapping_key"]
+        self.map_batch(batch, url)
+        self.assertNotEqual(stale, batch.summary["mapping_key"])
+        before = self.import_state()
+        response = self.client.post(reverse("import_generate_preview", args=[batch.pk]), {"mapping_key": stale}, follow=True)
+        self.assertContains(response, "Сопоставление изменилось.")
+        self.assertEqual(self.import_state(), before)
+
+    def import_state(self, *, include_batch=True):
+        from apps.core.tests.state import PLAN_ROWS, REPORT_ROWS, persisted_state
+        from apps.imports.models import ImportRow
+
+        models = (*PLAN_ROWS, *REPORT_ROWS, ImportRow)
+        return persisted_state(*models, *([ImportBatch] if include_batch else []), root=settings.STORAGE_PRIVATE_ROOT)
+
+    def test_changed_headers_fail_preview_without_applying_rows(self):
+        batch, url = self.upload()
+        self.map_batch(batch, url)
+        replacement = fixture("xlsx", [self.row], lambda sheet: setattr(sheet["A2"], "value", "Новый код"))
+        (settings.STORAGE_PRIVATE_ROOT / batch.path).write_bytes(replacement.read())
+        before = self.import_state(include_batch=False)
+        self.assertEqual(self.generate(batch).status_code, 302)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportStatus.FAILED)
+        self.assertIn("Заголовки изменились.", batch.summary["error"])
+        self.assertEqual(self.import_state(include_batch=False), before)
+
+    def test_missing_plan_or_period_at_preview_and_commit(self):
+        for stage in ("preview", "commit"):
+            for missing in ("plan", "period"):
+                with self.subTest(stage=stage, missing=missing):
+                    self.client.force_login(make_user(role=Role.DSK))
+                    self.direction = make_direction()
+                    self.period = make_period(year=2030 + ImportBatch.objects.count())
+                    batch, url = self.upload()
+                    if stage == "commit":
+                        target = self.preview(batch, url)
+                    else:
+                        self.map_batch(batch, url)
+                    if missing == "plan":
+                        plan = self.direction.strategic_plan
+                        self.direction.delete()
+                        plan.delete()
+                    else:
+                        self.period.delete()
+                    before = self.import_state(include_batch=stage == "commit")
+                    if stage == "commit":
+                        response = self.client.post(target, {"preview_key": batch.summary["preview_key"]})
+                        self.assertContains(response, "План или отчётный период больше недоступен.")
+                    else:
+                        self.assertEqual(self.generate(batch).status_code, 302)
+                        batch.refresh_from_db()
+                        self.assertEqual(batch.status, ImportStatus.FAILED)
+                        self.assertIn("План или отчётный период больше недоступен.", batch.summary["error"])
+                    self.assertEqual(self.import_state(include_batch=stage == "commit"), before)
+
+    def test_second_row_failure_rolls_back_first_row_and_commit_callbacks(self):
+        from apps.imports.commit import ImportCommitter
+
+        batch, url = self.upload(rows=[self.row, ["ROLLBACK", *self.row[1:]]])
+        target = self.preview(batch, url)
+        before = self.import_state()
+        apply = ImportCommitter._apply
+
+        def fail_second(committer, values, period, apply_statuses):
+            if values["code"] == "ROLLBACK":
+                self.assertTrue(Event.objects.filter(code=self.row[0]).exists())
+                self.assertTrue(EventReport.objects.filter(event__code=self.row[0]).exists())
+                raise ValidationError("Ошибка после первой строки.")
+            return apply(committer, values, period, apply_statuses)
+
+        with patch.object(ImportCommitter, "_apply", fail_second), self.captureOnCommitCallbacks(execute=True) as callbacks:
+            response = self.client.post(target, {"preview_key": batch.summary["preview_key"], "apply_statuses": "on"})
+        self.assertContains(response, "Ошибка после первой строки.")
+        self.assertEqual(callbacks, [])
+        self.assertEqual(self.import_state(), before)
+
+    def test_real_import_trims_values_and_does_not_evaluate_uncached_formula(self):
+        row = ["  TRIM  ", "  Название с пробелами  ", *self.row[2:7], "=1+2", "", "  Комментарий  "]
+        batch, url = self.upload(rows=[row])
+        self.preview(batch, url)
+        parsed = batch.rows.get().parsed
+        self.assertEqual((parsed["code"], parsed["title"], parsed["comment"], parsed["actual"]),
+                         ("TRIM", "Название с пробелами", "Комментарий", None))
+        self.assertFalse(EventReport.objects.exists())
+
+    def test_disallowed_extension_and_expanded_package_leave_no_batch_or_file(self):
+        from zipfile import ZIP_DEFLATED
+
+        original = fixture("xlsx", [self.row]).read()
+        expanded = BytesIO()
+        with ZipFile(BytesIO(original)) as source, ZipFile(expanded, "w", compression=ZIP_DEFLATED) as output:
+            for name in source.namelist():
+                output.writestr(name, source.read(name))
+            with output.open("xl/padding.bin", "w") as part:
+                block = bytes(1024**2)
+                for _ in range(65):
+                    part.write(block)
+        for name, content, error in (
+            ("valid.xls", original, "расширением не разрешены"),
+            ("expanded.xlsx", expanded.getvalue(), "распакован"),
+        ):
+            with self.subTest(name=name):
+                before = self.import_state()
+                response = self.client.post(reverse("imports"), {"file": SimpleUploadedFile(name, content, content_type=MIME["xlsx"])})
+                self.assertContains(response, error)
+                self.assertEqual(self.import_state(), before)

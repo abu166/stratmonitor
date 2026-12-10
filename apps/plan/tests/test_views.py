@@ -1,18 +1,23 @@
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from html import escape
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.audit.models import AuditLog
-from apps.core.enums import ExecutionStatus, Half, ReportState, Role, TargetType
+from apps.core.enums import AuditAction, ExecutionStatus, Half, ReportState, Role, TargetType
 from apps.core.tests.factories import (
-    make_assignee, make_department, make_direction, make_event, make_observer, make_period, make_report, make_user,
+    make_assignee, make_attachment, make_audit, make_department, make_direction, make_event, make_observer, make_period, make_report, make_status_history, make_user,
 )
+from apps.core.tests.state import AUDIT_REQUEST, PLAN_ROWS, REPORT_ROWS, assert_audit, persisted_state
 from apps.plan.models import Event
 from apps.plan.queries import search_events
+from apps.plan.visibility import assignment_types
 
 
 class EventViewsTests(TestCase):
@@ -41,17 +46,53 @@ class EventViewsTests(TestCase):
         }
 
     def test_scoped_list_detail_and_child_lookups(self):
+        period = make_period()
+        report = make_report(self.event, period, executor_comment="PRIVATE-REPORT-118")
+        evidence = make_attachment(report, original_name="PRIVATE-EVIDENCE-119.pdf")
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(override_settings(STORAGE_PRIVATE_ROOT=root))
+        file = root / evidence.path
+        file.parent.mkdir(parents=True)
+        file.write_bytes(b"%PDF-private-evidence-bytes")
+        history = make_status_history(report, comment="PRIVATE-HISTORY-120")
+        audit = make_audit(subject_id=str(self.event.pk), changes={"title": "PRIVATE-AUDIT-121"})
+        markers = (self.event.title, report.executor_comment, evidence.original_name,
+                   history.comment, audit.changes["title"])
         self.client.force_login(self.stranger)
-        urls = [reverse(f"plan:{name}", args=[self.event.pk]) for name in ("detail", "edit", "delete")]
-        urls += [reverse("plan:responsible", args=[self.event.pk, self.assignment.pk])]
-        self.assertNotContains(self.client.get(reverse("plan:index")), self.event.title)
-        for url in urls:
-            self.assertEqual(self.client.get(url).status_code, 404)
-        self.client.force_login(self.staff)
-        self.assertContains(self.client.get(urls[0]), self.event.title)
-        self.assertEqual(self.client.post(urls[1]).status_code, 403)
-        self.assertEqual(self.client.post(urls[2]).status_code, 403)
-        self.assertEqual(self.client.post(urls[3]).status_code, 403)
+        detail, edit, delete = (reverse(f"plan:{name}", args=[self.event.pk]) for name in ("detail", "edit", "delete"))
+        responsible = reverse("plan:responsible", args=[self.event.pk, self.assignment.pk])
+        download, delete_attachment = (reverse(f"plan:reports:{name}", args=[self.event.pk, evidence.pk])
+                                       for name in ("download", "delete_attachment"))
+        result = self.client.get(reverse("plan:index"), {"q": self.event.code})
+        self.assertEqual(list(result.context["page"]), [])
+        self.assertNotContains(result, self.event.title)
+        before = persisted_state(*PLAN_ROWS, *REPORT_ROWS, root=root)
+        for url in (detail, edit, delete, responsible, download, *(detail + f"?tab={tab}" for tab in
+                                                                    ("history", "documents", "journal"))):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertFalse(response.streaming)
+                for marker in markers:
+                    self.assertNotContains(response, marker, status_code=404)
+        self.client.force_login(self.dsk)
+        self.assertContains(self.client.get(detail, {"period": period.pk}), report.executor_comment)
+        self.assertContains(self.client.get(detail, {"tab": "documents"}), evidence.original_name)
+        self.assertContains(self.client.get(detail, {"tab": "history"}), history.comment)
+        self.assertContains(self.client.get(detail, {"tab": "journal"}), audit.changes["title"])
+        self.assertEqual(b"".join(self.client.get(download).streaming_content), file.read_bytes())
+        for user, expected in ((self.stranger, 404), (self.staff, 403), (self.admin, 403)):
+            self.client.force_login(user)
+            for url, payload in ((edit, self.event_data(self.event.code)), (delete, {}),
+                                 (responsible, {"responsible_user": self.staff.pk}), (delete_attachment, {})):
+                # The responsible staff member may delete their own evidence.
+                if user == self.staff and url == delete_attachment:
+                    continue
+                with self.subTest(user=user.email, url=url):
+                    with self.captureOnCommitCallbacks(execute=True) as callbacks:
+                        response = self.client.post(url, payload)
+                    self.assertEqual(response.status_code, expected)
+                    self.assertEqual(callbacks, [])
+                    self.assertEqual(persisted_state(*PLAN_ROWS, *REPORT_ROWS, root=root), before)
         different_event = make_event()
         different_assignment = make_assignee(different_event, self.department)
         self.client.force_login(self.head)
@@ -168,11 +209,14 @@ class EventViewsTests(TestCase):
         self.assertContains(response, "&lt;script&gt;alert(1)&lt;/script&gt;<br>Строка отчёта", html=True)
         self.assertNotContains(response, "<script>alert(1)</script>")
 
-    def test_event_deadline_filters_and_sort(self):
-        today = timezone.localdate()
-        monday = today - timedelta(days=today.weekday())
+    @patch("django.utils.timezone.now", return_value=datetime(2026, 10, 4, 19, tzinfo=UTC))
+    def test_event_deadline_filters_and_sort(self, _now):
+        monday = date(2026, 10, 5)
+        self.assertEqual(timezone.localdate(), monday)
         overdue = make_event(title="Прошедший срок", deadline=monday - timedelta(days=1))
+        first = make_event(title="Первый день недели", deadline=monday)
         due = make_event(title="Срок на этой неделе", deadline=monday + timedelta(days=6))
+        following = make_event(title="Следующая неделя", deadline=monday + timedelta(days=7))
         self.client.force_login(self.admin)
         index = reverse("plan:index")
         response = self.client.get(index, {"overdue": "on"})
@@ -180,7 +224,8 @@ class EventViewsTests(TestCase):
         self.assertNotIn(due, response.context["page"].object_list)
         response = self.client.get(index, {"due_this_week": "on"})
         self.assertNotIn(overdue, response.context["page"].object_list)
-        self.assertIn(due, response.context["page"].object_list)
+        self.assertCountEqual(response.context["page"].object_list, [first, due])
+        self.assertNotIn(following, response.context["page"].object_list)
         response = self.client.get(index, {"sort": "-deadline"})
         deadlines = [event.deadline for event in response.context["page"]]
         self.assertEqual(deadlines, sorted(deadlines, reverse=True))
@@ -274,7 +319,8 @@ class EventViewsTests(TestCase):
                 self.assertContains(response, "Мероприятие сохранено.")
                 self.assertEqual(Event.objects.get(code=code).target_value, Decimal(stored))
 
-    def test_event_deadlines_explain_urgency_and_long_text_can_wrap(self):
+    @patch("django.utils.timezone.now", return_value=datetime(2026, 12, 31, 19, tzinfo=UTC))
+    def test_event_deadlines_explain_urgency_and_long_text_can_wrap(self, _now):
         self.client.force_login(self.dsk)
         today = timezone.localdate()
         for days, label in ((-1, "Просрочено"), (0, "Сегодня"), (4, "через 4 дн.")):
@@ -287,3 +333,40 @@ class EventViewsTests(TestCase):
             self.assertContains(response, f'<h1 class="wrap-anywhere">{self.event.title}</h1>')
             self.assertContains(response, f'<p class="wrap-anywhere">{self.event.description}</p>')
             self.assertContains(response, '<div class="min-w-0"><div class="actions">')
+
+    @patch("django.utils.timezone.now", return_value=datetime(2026, 9, 30, 19, tzinfo=UTC))
+    def test_event_and_relationship_changes_record_exact_audit_context(self, now):
+        self.client.force_login(self.dsk)
+        data = self.event_data()
+        self.assertEqual(self.client.post(reverse("plan:create"), data, **AUDIT_REQUEST).status_code, 302)
+        event = Event.objects.get(code=data["code"])
+        create_fields = {field: data[field] for field in ("code", "title", "direction", "target_type", "unit",
+                                                           "target_year", "deadline")}
+        assert_audit(self, self.dsk, event, AuditAction.CREATE, {
+            field: {"before": None, "after": value}
+            for field, value in (create_fields | {"description": "", "target_value": "75.00"}).items()
+        }, now())
+        dept_type, user_type = assignment_types()
+        department = {"assignable_type_id": dept_type.pk, "assignable_id": self.department.pk,
+                      "is_lead": True, "responsible_user_id": self.staff.pk}
+        official = {"assignable_type_id": user_type.pk, "assignable_id": self.official.pk,
+                    "is_lead": False, "responsible_user_id": None}
+        assignments = sorted((department, official), key=lambda value: value["assignable_type_id"])
+        assert_audit(self, self.dsk, event, AuditAction.ASSIGNEES_CHANGED,
+                     {"assignments": {"before": [], "after": assignments}}, now())
+        assert_audit(self, self.dsk, event, AuditAction.OBSERVERS_CHANGED,
+                     {"observers": {"before": [], "after": [self.stranger.pk]}}, now())
+        previous_pk = AuditLog.objects.latest("pk").pk
+        response = self.client.post(reverse("plan:edit", args=[event.pk]), data | {
+            "title": "Изменение названия", "observers": [], "assignments-INITIAL_FORMS": 2,
+            "assignments-1-DELETE": "on",
+        }, **AUDIT_REQUEST)
+        self.assertEqual(response.status_code, 302)
+        event.refresh_from_db()
+        self.assertEqual(event.title, "Изменение названия")
+        assert_audit(self, self.dsk, event, AuditAction.UPDATE,
+                     {"title": {"before": data["title"], "after": event.title}}, now(), previous_pk=previous_pk)
+        assert_audit(self, self.dsk, event, AuditAction.ASSIGNEES_CHANGED,
+                     {"assignments": {"before": assignments, "after": [department]}}, now(), previous_pk=previous_pk)
+        assert_audit(self, self.dsk, event, AuditAction.OBSERVERS_CHANGED,
+                     {"observers": {"before": [self.stranger.pk], "after": []}}, now(), previous_pk=previous_pk)
