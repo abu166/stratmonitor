@@ -1,3 +1,5 @@
+from decimal import Decimal, InvalidOperation
+
 from django import template
 from django.utils import timezone
 from django.utils.translation import gettext as _
@@ -5,6 +7,22 @@ from django.utils.translation import gettext as _
 from apps.core.enums import ExecutionStatus, ReportState
 
 register = template.Library()
+
+
+@register.filter
+def ru_number(value):
+    if value is None or value == "":
+        return "—"
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation:
+        return value
+    if not number.is_finite():
+        return value
+    whole, _, fraction = format(number, ",f").partition(".")
+    fraction = fraction.rstrip("0")
+    whole = whole.replace(",", "\u202f")
+    return f"{whole},{fraction}" if fraction else whole
 
 
 @register.inclusion_tag("components/badge.html")

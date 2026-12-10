@@ -9,9 +9,10 @@ from django.utils.translation import gettext as _
 
 from apps.calendar_app.models import PersonalEvent
 from apps.chat.models import EventMessage
-from apps.core.enums import ExecutionStatus, Half
+from apps.core.enums import ExecutionStatus, Half, ReportState
 from apps.notifications.models import Notification
 from apps.notifications.services import notify
+from apps.reports.deadlines import DeadlineResolver
 from apps.reports.files import AttachmentStorage
 from apps.reports.models import ReportingPeriod
 from apps.reports.workflow import ReportWorkflow
@@ -40,28 +41,40 @@ def sample_pdf():
 
 
 def seed_reports(events, accounts, reset, paths):
+    now = timezone.localtime()
+    today = now.date()
     periods = {(period.year, period.half): period for period in ReportingPeriod.objects.filter(year__in=(2026, 2027))}
+    comment = _("Демонстрационный отчёт о выполнении мероприятия.")
+    evidence_slots = 5
     for index, event in enumerate(events):
         period = periods.get((event.target_year, Half.FIRST if event.deadline.month < 10 else Half.SECOND))
-        if not period or event.deleted_at:
+        if not period or period.closed_at or event.deleted_at:
             continue
-        comment = _("Демонстрационный отчёт о выполнении мероприятия.")
+        started = period.starts_on <= today
+        add_evidence = started and evidence_slots > 0
+        if add_evidence:
+            evidence_slots -= 1
         existing = event.reports.filter(reporting_period=period).first()
         if existing:
-            if not reset or existing.executor_comment != comment:
+            if not reset:
                 continue
-            reset_demo_report(existing)
+            if existing.executor_comment == comment:
+                reset_demo_report(existing)
+            elif not is_empty_draft(existing):
+                continue
         submitted_on = period.submission_deadline + timedelta(days=index % 2)
-        now = timezone.make_aware(datetime.combine(submitted_on, time(11)))
-        workflow = ReportWorkflow(accounts["dsk"], now=lambda: now, mail=False)
+        submitted_at = min(now, timezone.make_aware(datetime.combine(submitted_on, time(11))))
+        workflow = ReportWorkflow(accounts["dsk"], now=lambda: submitted_at, mail=False)
         report = workflow.get_or_create(event, period)
+        if not started:
+            continue
         report = workflow.save_draft(
             report, actual_binary=index % 2 == 0, actual_value=event.target_value, executor_comment=comment,
         )
-        if index < 5:
+        if add_evidence:
             upload = SimpleUploadedFile(_("Подтверждение.pdf"), sample_pdf(), content_type="application/pdf")
             AttachmentStorage.store_many(report, [AttachmentStorage.validate(upload)], accounts["dsk"], paths=paths)
-        outcome = index % 7
+        outcome = index % 7 if DeadlineResolver.submissions_open(period, today) else 0
         if outcome >= 1:
             report = workflow.submit(report)
         if outcome == 2:
@@ -73,6 +86,17 @@ def seed_reports(events, accounts, reset, paths):
             EventMessage.objects.get_or_create(event=event, user=author, body=_("Спасибо за обновление отчёта."))
             if not Notification.objects.filter(user=author, event=event, kind="NewChatMessage").exists():
                 notify([author], "NewChatMessage", event, _("Доступны сообщения по мероприятию %(code)s.") % {"code": event.code})
+
+
+def is_empty_draft(report):
+    return (
+        report.state == ReportState.DRAFT
+        and report.actual_value is None
+        and report.actual_binary is None
+        and not any((report.executor_comment, report.deadline_override, report.submitted_at,
+                     report.returned_at, report.execution_status, report.status_set_at))
+        and not report.attachments.exists()
+    )
 
 
 def reset_demo_report(report):
