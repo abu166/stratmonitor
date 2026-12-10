@@ -1,0 +1,101 @@
+from django import forms
+from django.utils.translation import gettext_lazy as _
+
+from apps.accounts.models import Department, User
+from apps.contacts.models import ImportantContact
+from apps.core.enums import AuditAction, Role
+from apps.core.forms import ActionForm, DateInput
+from apps.plan.models import EventAssignee
+from apps.plan.visibility import assignment_types
+from apps.reports.models import ReportingPeriod
+
+
+class UserForm(forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ("email", "last_name", "first_name", "patronymic", "role", "department",
+                  "position", "phone_mobile", "phone_internal", "is_active")
+        labels = {"first_name": _("Имя"), "last_name": _("Фамилия")}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("first_name", "last_name"):
+            self.fields[name].required = True
+
+    def clean_email(self):
+        return User.objects.normalize_email(self.cleaned_data["email"])
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.instance.pk or "role" not in cleaned or "department" not in cleaned:
+            return cleaned
+        department = cleaned["department"]
+        role = cleaned["role"]
+        department_type, user_type = assignment_types()
+        assignments = EventAssignee.objects.filter(event__deleted_at__isnull=True)
+        if role != Role.OFFICIAL and assignments.filter(assignable_type=user_type, assignable_id=self.instance.pk).exists():
+            self.add_error("role", _("Сначала снимите назначения пользователя как должностного лица."))
+        responsible = assignments.filter(assignable_type=department_type, responsible_user=self.instance)
+        if role == Role.STAFF and department:
+            responsible = responsible.exclude(assignable_id=department.pk)
+        if responsible.exists():
+            self.add_error("department", _("Сначала смените ответственного в назначенных мероприятиях."))
+        for headed in self.instance.headed_departments.all():
+            if role != Role.DEPT_HEAD or headed != department:
+                self.add_error("department", _("Сначала смените руководителя в карточке департамента."))
+                break
+        return cleaned
+
+
+class DepartmentForm(forms.ModelForm):
+    class Meta:
+        model = Department
+        fields = ("name", "short_name", "landline", "room", "email", "head_user", "is_active")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["head_user"].queryset = User.objects.filter(
+            role=Role.DEPT_HEAD, department_id=self.instance.pk,
+        ) if self.instance.pk else User.objects.none()
+        self.fields["head_user"].help_text = _("Выберите руководителя из пользователей этого департамента.")
+
+
+class PeriodForm(forms.ModelForm):
+    class Meta:
+        model = ReportingPeriod
+        fields = ("year", "half", "submission_opens_on", "submission_deadline")
+        widgets = {"submission_opens_on": DateInput, "submission_deadline": DateInput}
+
+
+class ClosePeriodForm(ActionForm):
+    pass
+
+
+class ReopenPeriodForm(ActionForm):
+    pass
+
+
+class ImportantContactForm(forms.ModelForm):
+    class Meta:
+        model = ImportantContact
+        fields = ("title", "phone", "note", "sort")
+
+
+class AuditFilterForm(forms.Form):
+    user = forms.ModelChoiceField(queryset=User.objects.all(), required=False, label=_("Пользователь"))
+    action = forms.ChoiceField(required=False, label=_("Действие"))
+    date_from = forms.DateField(required=False, label=_("Дата с"), widget=DateInput)
+    date_to = forms.DateField(required=False, label=_("Дата по"), widget=DateInput)
+
+    def __init__(self, *args, actions=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        labels = dict(AuditAction.choices)
+        self.fields["action"].choices = [("", _("Все действия"))] + [
+            (action, labels.get(action, action)) for action in actions
+        ]
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("date_from") and cleaned.get("date_to") and cleaned["date_from"] > cleaned["date_to"]:
+            self.add_error("date_to", _("Дата окончания должна быть не раньше даты начала."))
+        return cleaned

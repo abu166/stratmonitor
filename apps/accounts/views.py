@@ -1,0 +1,76 @@
+from django.contrib.auth import logout
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import INTERNAL_RESET_SESSION_TOKEN, LoginView, PasswordResetConfirmView
+from django.db import transaction
+from django.shortcuts import redirect, render
+from django.urls import reverse_lazy
+from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.decorators.http import require_POST
+
+from apps.audit.services import AuditLogger
+from apps.core.authz import authorize
+from apps.core.enums import AuditAction
+from apps.core.ratelimit import client_ip, rate_limit
+
+from .forms import EmailLoginForm, PasswordSetupForm, SignOutForm
+from .permissions import can_view_profile
+
+
+def login_identity(request):
+    email = request.POST.get("username", "").strip().lower()
+    return email, client_ip(request)
+
+
+@method_decorator(rate_limit("login", 5, 60, identity=login_identity), name="dispatch")
+class EmailLoginView(LoginView):
+    template_name = "accounts/login.html"
+    authentication_form = EmailLoginForm
+    redirect_authenticated_user = True
+
+    @transaction.atomic
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        user = form.get_user()
+        user.last_login_at = user.last_login or timezone.now()
+        user.save(update_fields=["last_login_at"])
+        AuditLogger.record(AuditAction.LOGIN, user, request=self.request, actor=user)
+        return response
+
+
+@method_decorator(rate_limit("set-password", 5, 60, identity=client_ip), name="dispatch")
+class PasswordSetupView(PasswordResetConfirmView):
+    template_name = "accounts/set_password.html"
+    form_class = PasswordSetupForm
+    success_url = reverse_lazy("accounts:password_done")
+
+    def get_user(self, uidb64):
+        user = super().get_user(uidb64)
+        return user if user is not None and user.is_active else None
+
+    @transaction.atomic
+    def post(self, request, *args, **kwargs):
+        # Re-check the token after serializing concurrent password submissions.
+        from .models import User
+
+        if self.user is not None:
+            self.user = User.objects.select_for_update().filter(pk=self.user.pk).first()
+        session_token = request.session.get(INTERNAL_RESET_SESSION_TOKEN)
+        if not self.user or not self.user.is_active or not self.token_generator.check_token(self.user, session_token):
+            self.validlink = False
+            return self.render_to_response(self.get_context_data())
+        return super().post(request, *args, **kwargs)
+
+
+@login_required
+@require_POST
+def sign_out(request):
+    if SignOutForm(request.POST).is_valid():
+        logout(request)
+    return redirect("accounts:login")
+
+
+@login_required
+def profile(request):
+    authorize(request.user, can_view_profile, request.user)
+    return render(request, "accounts/profile.html")

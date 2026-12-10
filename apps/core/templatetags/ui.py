@@ -1,0 +1,63 @@
+from django import template
+from django.utils import timezone
+from django.utils.translation import gettext as _
+
+from apps.core.enums import ExecutionStatus, ReportState
+
+register = template.Library()
+
+
+@register.inclusion_tag("components/badge.html")
+def status_badge(value):
+    status = ExecutionStatus(value) if value else None
+    return {
+        "label": status.label if status else _("Не оценено"),
+        "color": status.color if status else "bg-slate-100 text-slate-700",
+    }
+
+
+@register.inclusion_tag("components/badge.html")
+def report_state_badge(value):
+    state = ReportState(value) if value else None
+    return {
+        "label": state.label if state else _("Нужно заполнить"),
+        "color": state.color if state else "bg-slate-100 text-slate-700",
+    }
+
+
+@register.inclusion_tag("components/direction_badge.html")
+def direction_badge(direction):
+    return {"direction": direction}
+
+
+@register.inclusion_tag("components/badge.html")
+def deadline_badge(deadline):
+    if deadline is None:
+        return {"label": _("Срок не задан"), "color": "bg-slate-100 text-slate-700"}
+    days = (deadline - timezone.localdate()).days
+    color = "bg-slate-100 text-slate-700"
+    if days < 0:
+        color = "bg-rose-100 text-rose-800"
+    elif days <= 7:
+        color = "bg-amber-100 text-amber-900"
+    return {"label": deadline.strftime("%d.%m.%Y"), "color": color}
+
+
+@register.inclusion_tag("components/kpi_tile.html")
+def kpi_tile(label, value):
+    return {"label": label, "value": value}
+
+
+@register.inclusion_tag("components/filter_bar.html")
+def filter_bar(form):
+    return {"form": form}
+
+
+@register.inclusion_tag("components/empty_state.html")
+def empty_state(label=None):
+    return {"label": label or _("Записей пока нет.")}
+
+
+@register.inclusion_tag("components/card.html")
+def card(title, text=None):
+    return {"title": title, "text": text}
