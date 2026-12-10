@@ -1,5 +1,4 @@
 from django.core import mail
-from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 
@@ -26,7 +25,6 @@ class EventChatTests(TestCase):
         make_observer(cls.event, cls.observer)
 
     def setUp(self):
-        cache.clear()
         self.detail = reverse("plan:detail", args=[self.event.pk], query={"tab": "chat"})
         self.updates = reverse("plan:chat:updates", args=[self.event.pk])
         self.post = reverse("plan:chat:post", args=[self.event.pk])

@@ -60,8 +60,9 @@ class RouteSmokeTests(TestCase):
     def get_status(self, role, url, status):
         with self.subTest(role=role, url=url):
             response = self.client.get(url)
-            response.close()
             self.assertEqual(response.status_code, status)
+            if response.streaming:
+                self.assertTrue(b"".join(response.streaming_content))
 
     def test_get_every_named_route_without_required_arguments(self):
         restrictions = {

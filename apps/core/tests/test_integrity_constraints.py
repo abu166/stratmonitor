@@ -13,18 +13,21 @@ class DatabaseIntegrityTests(TestCase):
         report = make_report()
         period = make_period(year=2025)
         cases = (
-            (make_user, "role"), (make_event, "target_type"), (make_job, "status"),
-            (make_export, "status"), (make_export, "format"), (make_import_batch, "source_type"),
-            (make_import_batch, "status"), (make_import_row, "action"), (make_audit, "action"),
-            (lambda **values: make_report(event=report.event, period=period, **values), "state"),
-            (lambda **values: make_report(event=report.event, period=period, **values), "execution_status"),
-            (lambda **values: make_status_history(report, **values), "from_status"),
-            (lambda **values: make_status_history(report, **values), "to_status"),
+            (make_user, "role", "user_valid_role"), (make_event, "target_type", "event_valid_target_type"),
+            (make_job, "status", "job_valid_status"), (make_export, "status", "export_valid_status"),
+            (make_export, "format", "export_valid_format"), (make_import_batch, "source_type", "import_valid_source"),
+            (make_import_batch, "status", "import_valid_status"), (make_import_row, "action", "import_valid_row_action"),
+            (make_audit, "action", "audit_valid_action"),
+            (lambda **values: make_report(event=report.event, period=period, **values), "state", "report_valid_state"),
+            (lambda **values: make_report(event=report.event, period=period, **values), "execution_status",
+             "report_valid_execution_status"),
+            (lambda **values: make_status_history(report, **values), "from_status", "history_valid_from_status"),
+            (lambda **values: make_status_history(report, **values), "to_status", "history_valid_to_status"),
         )
-        for factory, field in cases:
-            with self.subTest(field=field):
-                with self.assertRaisesRegex(IntegrityError, "valid_"), transaction.atomic():
-                    factory(**{field: "invalid"})
+        for factory, field, constraint in cases:
+            with self.subTest(field=field, constraint=constraint):
+                with self.assertRaisesRegex(IntegrityError, rf"\b{constraint}\b"), transaction.atomic():
+                    factory(**{field: "zz"})
         self.assertIsNone(report.execution_status)
 
     def test_deadline_and_queue_indexes_are_installed(self):

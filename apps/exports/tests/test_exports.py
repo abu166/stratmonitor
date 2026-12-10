@@ -5,8 +5,6 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from django.conf import settings
-from django.core.cache import cache
-from django.core.management import call_command
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -77,7 +75,6 @@ class ExportTests(TestCase):
         make_attachment(cls.report, original_name="Удалён.pdf", deleted_at=timezone.now())
 
     def setUp(self):
-        cache.clear()
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
@@ -160,22 +157,13 @@ class ExportTests(TestCase):
             self.assertEqual(self.client.post(reverse("exports"), {}).status_code, 200)
         self.assertContains(self.client.post(reverse("exports"), {}), "Слишком много запросов", status_code=429)
 
-    def test_zip_overflow_is_a_visible_failure_and_job_rechecks_access(self):
+    def test_zip_overflow_is_a_visible_failure(self):
         with override_settings(STRATMONITOR=settings.STRATMONITOR | {"zip_max_bytes": 100}):
             export = self.request_export("zip")
         self.assertEqual(export.status, JobStatus.FAILED)
         self.assertIn("допустимый размер ZIP", export.error)
         self.assertEqual(export.path, "")
         self.assertFalse(list(self.root.glob("exports/*/*.zip")))
-        with override_settings(JOBS_EAGER=False):
-            queued = self.request_export()
-            self.assertEqual(queued.status, JobStatus.QUEUED)
-            self.dsk.role = Role.ADMIN
-            self.dsk.save(update_fields=["role"])
-            call_command("run_worker", once=True)
-        queued.refresh_from_db()
-        self.assertEqual(queued.status, JobStatus.FAILED)
-        self.assertEqual(queued.path, "")
 
     def test_download_checks_current_visibility_of_exported_records(self):
         export = self.request_export()

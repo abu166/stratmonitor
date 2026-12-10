@@ -2,9 +2,11 @@ from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from xml.etree import ElementTree
+from zipfile import ZipFile
 
 from django.conf import settings
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
@@ -23,13 +25,26 @@ from apps.core.tests.factories import (
 from apps.imports.mapping import ImportMapper
 from apps.imports.models import ImportBatch
 from apps.imports.preview import ImportPreview
-from apps.imports.readers import WordTableReader, read_table
+from apps.imports.readers import SPREADSHEET_NS, WordTableReader, open_reader, read_table
 from apps.plan.models import Event
 from apps.reports.models import EventReport
 from apps.reports.files import MIME
 
 HEADERS = ["Код", "Название", "Направление", "Исполнители", "Цель", "Единица измерения",
            "Срок", "Факт", "Статус", "Комментарий"]
+
+
+def change_xlsx_sheet(source, change):
+    output = BytesIO()
+    with ZipFile(source) as original, ZipFile(output, "w") as amended:
+        for name in original.namelist():
+            data = original.read(name)
+            if name == "xl/worksheets/sheet2.xml":
+                sheet = ElementTree.fromstring(data)
+                change(sheet)
+                data = ElementTree.tostring(sheet)
+            amended.writestr(name, data)
+    return output
 
 
 def fixture(kind, rows, prepare=None):
@@ -68,7 +83,6 @@ class ImportTests(TestCase):
                    "10,00", "чел.", "30.09.2026", "7,50", " Частично исполнено ", "Есть подтверждение"]
 
     def setUp(self):
-        cache.clear()
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.enterContext(override_settings(STORAGE_PRIVATE_ROOT=Path(temporary.name)))
@@ -432,3 +446,77 @@ class ImportTests(TestCase):
         self.assertEqual(preserved.execution_status, ExecutionStatus.DONE)
         for report in (revised, preserved):
             self.assertEqual(report.executor_comment, "Подтверждённый комментарий")
+
+    def test_review_only_import_rejects_plan_changes_and_never_writes_identical_plan_values(self):
+        self.period.closed_at = timezone.now()
+        self.period.save(update_fields=["closed_at"])
+        events = [make_event(direction=self.direction, code=code, target_type=TargetType.PERCENT,
+                             title="Исходное название", target_value=Decimal("10"), unit="чел.")
+                  for code in ("SAFE", "TITLE", "TARGET", "DEADLINE", "ASSIGNEES")]
+        for event in events:
+            make_assignee(event, self.dept, is_lead=True)
+            make_report(event, self.period, state=ReportState.ACCEPTED, execution_status=ExecutionStatus.DONE)
+        before = list(Event.objects.order_by("pk").values())
+        assignments = [list(event.assignees.order_by("pk").values()) for event in events]
+        complete = [events[0].code, events[0].title, self.direction.number, self.dept.short_name,
+                    "10,0", "чел.", events[0].deadline.isoformat(), None, "В работе"]
+        changed_rows = [
+            ["TITLE", "Изменённое название", *complete[2:]],
+            ["TARGET", *complete[1:4], "25", *complete[5:]],
+            ["DEADLINE", *complete[1:6], "2026-11-15", *complete[7:]],
+            ["ASSIGNEES", *complete[1:3], "Иванова Елена", *complete[4:]],
+        ]
+        batch, url = self.upload(rows=[complete, *changed_rows])
+        preview = self.preview(batch, url)
+        self.assertContains(self.client.get(preview), "не может изменять мероприятие или исполнителей", count=4)
+        self.assertRedirects(self.client.post(preview, {
+            "preview_key": batch.summary["preview_key"], "apply_statuses": True,
+        }), preview)
+        self.assertEqual(list(Event.objects.order_by("pk").values()), before)
+        self.assertEqual([list(event.assignees.order_by("pk").values()) for event in events], assignments)
+        self.assertEqual(events[0].reports.get().execution_status, ExecutionStatus.IN_PROGRESS)
+        self.assertTrue(all(event.reports.get().execution_status == ExecutionStatus.DONE for event in events[1:]))
+
+    def test_xlsx_layout_is_bounded_before_openpyxl_iterates_cells(self):
+        def change_dimension(sheet, reference):
+            sheet.find(f"{SPREADSHEET_NS}dimension").set("ref", reference)
+
+        def move_cell(sheet):
+            sheet.find(f".//{SPREADSHEET_NS}c[@r='J3']").set("r", "XFD3")
+
+        def move_row(sheet):
+            sheet.find(f".//{SPREADSHEET_NS}row[@r='3']").set("r", "10001")
+
+        for label, edit, prepare in (
+            ("declared rows", lambda sheet: change_dimension(sheet, "A1:J10001"), None),
+            ("declared columns", lambda sheet: change_dimension(sheet, "A1:XFD3"), None),
+            ("sparse logical cells", lambda sheet: change_dimension(sheet, "A1:IV1000"), None),
+            ("actual cell", move_cell, None),
+            ("actual row", move_row, None),
+            ("vertical merge", lambda sheet: change_dimension(sheet, "A1:J3"), lambda sheet: sheet.merge_cells("A4:A104")),
+            ("horizontal merge", lambda sheet: change_dimension(sheet, "A1:J3"), lambda sheet: sheet.merge_cells("A4:CW4")),
+        ):
+            with self.subTest(label=label):
+                source = change_xlsx_sheet(fixture("xlsx", [self.row], prepare), edit)
+                with open_reader(source, "xlsx") as (reader, book):
+                    with patch.object(book.worksheets[1], "iter_rows") as iteration:
+                        for headers_only in (True, False):
+                            with self.assertRaisesMessage(ValidationError, "Лист Excel превышает допустимые размеры"):
+                                reader.table(book, 1, headers_only=headers_only)
+                        iteration.assert_not_called()
+
+    def test_mapping_and_preview_use_same_xlsx_layout_limit(self):
+        batch, url = self.upload()
+        self.map_batch(batch, url)
+        path = settings.STORAGE_PRIVATE_ROOT / batch.path
+        modified = change_xlsx_sheet(
+            BytesIO(path.read_bytes()),
+            lambda sheet: sheet.find(f"{SPREADSHEET_NS}dimension").set("ref", "A1:XFD3"),
+        )
+        path.write_bytes(modified.getvalue())
+        self.assertContains(self.client.get(url), "Лист Excel превышает допустимые размеры")
+        self.assertRedirects(self.generate(batch), reverse("import_mapping", args=[batch.pk]))
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportStatus.FAILED)
+        self.assertIn("Лист Excel превышает допустимые размеры", batch.summary["error"])
+        self.assertFalse(batch.rows.exists())

@@ -5,7 +5,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
@@ -44,7 +43,6 @@ class ReportViewsTests(TestCase):
         make_observer(cls.event, cls.observer)
 
     def setUp(self):
-        cache.clear()
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.enterContext(override_settings(STORAGE_PRIVATE_ROOT=self.root))
 

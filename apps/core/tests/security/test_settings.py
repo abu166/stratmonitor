@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from django.conf import global_settings, settings
 from django.core.exceptions import ImproperlyConfigured
+from django.db import connection
 from django.test import SimpleTestCase
 
 
@@ -38,6 +39,29 @@ class StartupSettingsTests(SimpleTestCase):
             configured["SESSION_COOKIE_HTTPONLY"], configured["SESSION_COOKIE_SAMESITE"],
         ], [False, "django.db.backends.postgresql", True, True, True, "Lax"])
 
+    def test_test_runner_selects_postgres_only_when_requested(self):
+        expected_vendor = "postgresql" if os.getenv("TEST_DB") == "postgres" else "sqlite"
+        self.assertEqual(connection.vendor, expected_vendor)
+        env = {
+            "POSTGRES_DB": "stratmonitor", "POSTGRES_USER": "runner", "POSTGRES_PASSWORD": "fixture",
+            "POSTGRES_HOST": "/private/tmp/postgresql", "POSTGRES_PORT": "6543",
+        }
+        default = self.load_settings(testing=True, **env)["DATABASES"]["default"]
+        self.assertEqual(default["ENGINE"], "django.db.backends.sqlite3")
+        postgres = self.load_settings(testing=True, TEST_DB="postgres", **env)["DATABASES"]["default"]
+        self.assertEqual(postgres, {
+            "ENGINE": "django.db.backends.postgresql", "NAME": "stratmonitor", "USER": "runner",
+            "PASSWORD": "fixture", "HOST": "/private/tmp/postgresql", "PORT": "6543", "CONN_MAX_AGE": 0,
+        })
+        with self.assertRaisesMessage(ImproperlyConfigured, "TEST_DB=postgres requires POSTGRES_DB"):
+            self.load_settings(testing=True, TEST_DB="postgres")
+
+    def test_readme_disables_access_logging_in_password_setup_location(self):
+        readme = (settings.BASE_DIR / "README.md").read_text()
+        location = readme.split("location ^~ /accounts/set-password/ {", 1)[1].split("}", 1)[0]
+        self.assertIn("access_log off;", location)
+        self.assertIn("proxy_pass http://127.0.0.1:8000;", location)
+
     def test_production_rejects_missing_and_placeholder_secrets(self):
         for env in ({}, {"SECRET_KEY": ""}, {"SECRET_KEY": "replace-with-generated-django-secret-key"},
                     {"SECRET_KEY": "Django-Insecure-abcdefghijklmnopqrstuvwxyz0123456789!"},
@@ -67,9 +91,15 @@ print(",".join(str(view(request).status_code) for _ in range(int(sys.argv[1]))))
 """
         with TemporaryDirectory() as directory:
             env = os.environ | {
-                "DJANGO_SETTINGS_MODULE": "config.settings", "DEBUG": "True",
-                "POSTGRES_DB": "", "RATE_LIMIT_CACHE_DIR": directory,
+                "DJANGO_SETTINGS_MODULE": "config.settings", "DEBUG": "False",
+                "SECRET_KEY": KEY, "ALLOW_SQLITE_IN_PRODUCTION": "True",
+                "POSTGRES_DB": "", "SQLITE_PATH": os.path.join(directory, "quota.sqlite3"),
             }
+            migration = subprocess.run(
+                [sys.executable, "manage.py", "migrate", "core", "--noinput", "--verbosity=0"],
+                cwd=settings.BASE_DIR, env=env, capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(migration.returncode, 0, migration.stderr)
             for count, expected in (("3", "200,200,200"), ("3", "200,200,429")):
                 result = subprocess.run(
                     [sys.executable, "-c", "import django; django.setup()\n" + script, count],

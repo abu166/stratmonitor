@@ -1,18 +1,25 @@
-from datetime import date
+from datetime import UTC, date, datetime
+from unittest.mock import patch
 
+from django.contrib.sessions.models import Session
 from django.core import mail
-from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 
+from apps.accounts.credentials import credential_token_generator
 from apps.accounts.models import Department, User
 from apps.audit.models import AuditLog
 from apps.contacts.models import ImportantContact
 from apps.core.enums import AuditAction, ExecutionStatus, Half, ReportState, Role
+from apps.core.jobs import Job
 from apps.core.tests.factories import (
-    make_assignee, make_audit, make_contact, make_department, make_event, make_notification, make_period, make_user,
+    make_assignee, make_audit, make_contact, make_department, make_event, make_export, make_notification, make_period,
+    make_personal_event, make_report, make_user,
 )
+from apps.notifications.models import Notification
 from apps.reports.models import ReportingPeriod
 
 
@@ -102,7 +109,6 @@ class AdministrationTests(TestCase):
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_password_resend_throttled_and_post_only(self):
-        cache.clear()
         self.client.force_login(self.admin)
         user = make_user()
         url = reverse("adminpanel:password_link", args=[user.pk])
@@ -111,7 +117,7 @@ class AdministrationTests(TestCase):
             for _ in range(5):
                 self.assertEqual(self.client.post(url).status_code, 302)
         self.assertEqual(self.client.post(url).status_code, 429)
-        self.assertEqual(len(mail.outbox), 5)
+        self.assertEqual(len(mail.outbox), 1)
 
     def test_admin_must_reassign_responsible_staff_before_deleting_account(self):
         department = make_department()
@@ -124,6 +130,88 @@ class AdministrationTests(TestCase):
         self.assertEqual(assignment.responsible_user_id, user.pk)
         self.assertTrue(User.objects.filter(pk=user.pk).exists())
         self.assertFalse(AuditLog.objects.filter(action=AuditAction.DELETE, subject_id=str(user.pk)).exists())
+
+    def test_deactivation_retains_owned_data_and_user_delete_is_refused(self):
+        self.client.force_login(self.admin)
+        for create_owned_data in (make_personal_event, make_export, make_notification, make_audit):
+            with self.subTest(model=create_owned_data.__name__):
+                user = make_user()
+                record = create_owned_data(user)
+                delete = reverse("adminpanel:users_delete", args=[user.pk])
+                self.assertContains(self.client.post(delete), "Деактивируйте")
+                self.assertTrue(User.objects.filter(pk=user.pk).exists())
+                self.assertFalse(AuditLog.objects.filter(action=AuditAction.DELETE, subject_id=str(user.pk)).exists())
+                self.assertRedirects(self.edit_user(user, is_active=""), reverse("adminpanel:users"))
+                user.refresh_from_db()
+                self.assertFalse(user.is_active)
+                record.refresh_from_db()
+
+    def edit_user(self, user, **data):
+        return self.client.post(reverse("adminpanel:users_edit", args=[user.pk]), {
+            "email": user.email, "first_name": user.first_name, "last_name": user.last_name,
+            "role": user.role, "is_active": "on",
+        } | data)
+
+    def test_last_active_admin_cannot_be_deactivated_or_demoted(self):
+        make_user(role=Role.ADMIN, is_active=False)
+        self.client.force_login(self.admin)
+        for changes in ({"is_active": ""}, {"role": Role.STAFF}):
+            with self.subTest(changes=changes):
+                self.assertContains(self.edit_user(self.admin, **changes), "последнего активного администратора")
+                self.admin.refresh_from_db()
+                self.assertTrue(self.admin.is_active)
+                self.assertEqual((self.admin.role, self.admin.credential_version), (Role.ADMIN, 0))
+                self.assertFalse(AuditLog.objects.exists())
+        other = make_user(role=Role.ADMIN)
+        self.assertRedirects(self.edit_user(other, role=Role.STAFF), reverse("adminpanel:users"))
+
+    def test_credential_changes_revoke_idle_sessions_and_previously_issued_links(self):
+        self.client.force_login(self.admin)
+        for action in ("suspend", "role", "password_link", "end_sessions"):
+            with self.subTest(action=action):
+                user = make_user()
+                user_client, reset_client = Client(), Client()
+                user_client.force_login(user)
+                key = user_client.session.session_key
+                self.assertEqual(user_client.get(reverse("accounts:profile")).status_code, 200)
+                token_url = reverse("accounts:set_password", args=[
+                    urlsafe_base64_encode(force_bytes(user.pk)), credential_token_generator.make_token(user),
+                ])
+                form_url = reset_client.get(token_url).url
+                if action == "suspend":
+                    self.assertRedirects(self.edit_user(user, is_active=""), reverse("adminpanel:users"))
+                    self.assertRedirects(self.edit_user(user), reverse("adminpanel:users"))
+                elif action == "role":
+                    self.assertRedirects(self.edit_user(user, role=Role.LEADERSHIP), reverse("adminpanel:users"))
+                else:
+                    url = reverse(f"adminpanel:{action}", args=[user.pk])
+                    self.assertEqual(self.client.post(url).status_code, 302)
+                user.refresh_from_db()
+                self.assertEqual(user.credential_version, 1)
+                self.assertEqual(user_client.get(reverse("accounts:profile")).status_code, 302)
+                self.assertFalse(Session.objects.filter(session_key=key).exists())
+                self.assertFalse(Client().get(token_url).context["validlink"])
+                self.assertFalse(reset_client.post(form_url, {
+                    "new_password1": "Проверка2026", "new_password2": "Проверка2026",
+                }).context["validlink"])
+                user_client.force_login(user)
+                self.assertEqual(user_client.get(reverse("accounts:profile")).status_code, 200)
+
+    def test_end_sessions_requires_admin_csrf_and_post_and_is_audited(self):
+        user = make_user()
+        url = reverse("adminpanel:end_sessions", args=[user.pk])
+        self.client.force_login(self.dsk)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.admin)
+        self.assertEqual(csrf.get(url).status_code, 405)
+        self.assertEqual(csrf.post(url).status_code, 403)
+        self.assertFalse(AuditLog.objects.exists())
+        edit = reverse("adminpanel:users_edit", args=[user.pk])
+        self.assertContains(csrf.get(edit), "Завершить все сеансы")
+        self.assertRedirects(csrf.post(url, {"csrfmiddlewaretoken": csrf.cookies["csrftoken"].value}), edit)
+        log = AuditLog.objects.get(action=AuditAction.SESSIONS_REVOKED)
+        self.assertEqual((log.user_id, log.subject_type, log.subject_id), (self.admin.pk, "user", str(user.pk)))
 
     def test_audit_view_filters_paginates_and_refuses_writes(self):
         url = reverse("adminpanel:audit")
@@ -161,11 +249,9 @@ class AdministrationTests(TestCase):
         self.assertContains(self.client.get(reverse("exports")), "Запросить выгрузку")
         self.assertContains(self.client.get(reverse("imports")), "Файл Excel или Word")
 
-    def test_period_deadline_edit_validates_overrides_and_notifies_only_affected_editors(self):
+    @patch("django.utils.timezone.now", return_value=datetime(2026, 9, 15, tzinfo=UTC))
+    def test_period_deadline_edit_validates_overrides_and_notifies_only_affected_editors(self, _now):
         from django.core.exceptions import ValidationError
-
-        from apps.core.tests.factories import make_period, make_report
-        from apps.notifications.models import Notification
 
         period = make_period()
         department = make_department()
@@ -195,6 +281,40 @@ class AdministrationTests(TestCase):
         self.assertCountEqual(Notification.objects.filter(kind="DeadlineChanged").values_list("event_id", "user_id"),
                               [(event.pk, user.pk) for event in (missing, standard) for user in (head, staff)])
         self.assertFalse(missing.reports.exists())
+
+    @override_settings(JOBS_EAGER=False)
+    @patch("django.utils.timezone.now", return_value=datetime(2026, 9, 15, tzinfo=UTC))
+    def test_period_deadline_change_only_notifies_open_obligations_in_that_period(self, _now):
+        period = make_period()
+        other_period = make_period(half=Half.SECOND)
+        eligible = []
+        for state in (None, ReportState.DRAFT, ReportState.RETURNED, ReportState.SUBMITTED, ReportState.ACCEPTED):
+            official = make_user(role=Role.OFFICIAL)
+            event = make_event()
+            make_assignee(event, official)
+            if state is not None:
+                make_report(event, period, state=state)
+            make_report(event, other_period, state=ReportState.DRAFT if state == ReportState.ACCEPTED else ReportState.ACCEPTED)
+            if state in (None, ReportState.DRAFT, ReportState.RETURNED):
+                eligible.append((event.pk, official.pk))
+
+        self.client.force_login(self.dsk)
+        url = reverse("adminpanel:periods_edit", args=[period.pk])
+        data = {"year": period.year, "half": period.half, "submission_opens_on": period.submission_opens_on.isoformat()}
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(self.client.post(url, data | {"submission_deadline": "2026-10-03"}),
+                                 reverse("adminpanel:periods"))
+        notices = Notification.objects.filter(kind="DeadlineChanged", period=period)
+        self.assertCountEqual(notices.values_list("event_id", "user_id"), eligible)
+        self.client.post(reverse("adminpanel:close_period", args=[period.pk]))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertRedirects(self.client.post(url, data | {"submission_deadline": "2026-10-04"}),
+                                 reverse("adminpanel:periods"))
+        self.assertCountEqual(notices.values_list("event_id", "user_id"), eligible)
+        self.assertCountEqual(
+            (job.payload["user_id"] for job in Job.objects.filter(name="send_mail")),
+            (user_id for _, user_id in eligible),
+        )
 
     def test_resource_deletions_show_confirmation_and_flash_after_csrf_post(self):
         csrf = Client(enforce_csrf_checks=True)

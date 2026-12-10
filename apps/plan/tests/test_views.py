@@ -12,6 +12,7 @@ from apps.core.tests.factories import (
     make_assignee, make_department, make_direction, make_event, make_observer, make_period, make_report, make_user,
 )
 from apps.plan.models import Event
+from apps.plan.queries import search_events
 
 
 class EventViewsTests(TestCase):
@@ -147,6 +148,17 @@ class EventViewsTests(TestCase):
         response = self.client.get(index, {"period": old.pk})
         self.assertContains(response, self.event.title)
         self.assertNotContains(response, unreported.title)
+
+    def test_cyrillic_search_filters_visible_queryset_in_database(self):
+        matching = make_event(title="Учёт успеваемости 100%")
+        make_assignee(matching, self.department, responsible_user=self.staff)
+        make_event(title=matching.title)
+        make_event(title="Учёт успеваемости 1000")
+        for query, expected in (("УЧЁТ", [matching]), ("100%", [matching]), ("100_", [])):
+            with self.subTest(query=query):
+                with self.assertNumQueries(0):
+                    rows = search_events(Event.objects.visible_to(self.staff), query)
+                self.assertEqual(list(rows.order_by("pk")), expected)
 
     def test_event_card_escapes_user_supplied_content(self):
         self.event.description = "<script>alert(1)</script>\nСтрока отчёта"

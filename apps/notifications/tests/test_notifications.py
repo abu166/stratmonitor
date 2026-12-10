@@ -1,6 +1,6 @@
 from django.core import mail
 from django.core.management import call_command
-from django.db import transaction
+from django.db import connection, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -107,6 +107,7 @@ class NotificationWorkerTests(TransactionTestCase):
         self.assertEqual(job.status, JobStatus.QUEUED)
         self.assertEqual(job.payload, {"user_id": user.pk, "notification_id": user.notifications.get().pk, "mandatory": False})
         call_command("run_worker", once=True)
+        self.assertTrue(connection.get_autocommit())
         self.assertEqual(Job.objects.get().status, JobStatus.DONE)
         self.assertEqual([message.to for message in mail.outbox], [[user.email]])
 

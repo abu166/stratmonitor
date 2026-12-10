@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -32,6 +33,24 @@ class SeedDemoTests(TestCase):
         output = StringIO()
         call_command("seed_demo", force=True, stdout=output)
         self.assertIn("dsk@stratmonitor.test / Password123", output.getvalue())
+
+    @override_settings(DEBUG=False)
+    def test_postgres_reset_refuses_force_without_debug(self):
+        user = make_event().created_by
+        marker = self.storage / "existing.pdf"
+        marker.write_bytes(b"%PDF-1.4")
+        with patch.object(connection, "vendor", "postgresql"):
+            with self.assertRaisesMessage(CommandError, "вне SQLite требует DEBUG=True"):
+                call_command("seed_demo", reset=True, force=True, stdout=StringIO())
+        self.assertEqual(list(User.objects.values_list("pk", flat=True)), [user.pk])
+        self.assertEqual(list(self.storage.iterdir()), [marker])
+        self.assertEqual(marker.read_bytes(), b"%PDF-1.4")
+
+    @override_settings(DEBUG=True)
+    def test_postgres_reset_allowed_in_debug(self):
+        with patch.object(connection, "vendor", "postgresql"):
+            call_command("seed_demo", reset=True, stdout=StringIO())
+        self.assertTrue(User.objects.filter(email="admin@stratmonitor.test").exists())
 
     @override_settings(DEBUG=True)
     @patch("django.utils.timezone.now", return_value=datetime(2026, 12, 10, 8, tzinfo=UTC))

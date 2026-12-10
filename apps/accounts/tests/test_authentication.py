@@ -1,20 +1,19 @@
-from pathlib import Path
-from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
+from unittest.mock import patch
 
-from django.contrib.auth.tokens import default_token_generator
 from django.contrib.sessions.models import Session
 from django.core import mail
-from django.core.cache import cache
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from apps.accounts.credentials import SESSION_CREDENTIAL_VERSION, credential_token_generator
 from apps.accounts.models import User
 from apps.audit.models import AuditLog
 from apps.core.enums import Role
 from apps.core.jobs import Job, run_job
+from apps.core.models import RateLimitBucket
 from apps.core.tests.factories import make_user
 
 
@@ -25,7 +24,6 @@ class AuthenticationTests(TestCase):
         cls.admin = make_user(role=Role.ADMIN)
 
     def setUp(self):
-        cache.clear()
         self.login_url = reverse("accounts:login")
 
     def test_login_rotates_session_and_audits(self):
@@ -42,33 +40,43 @@ class AuthenticationTests(TestCase):
         self.assertFalse(Session.objects.filter(session_key=old_key).exists())
         self.user.refresh_from_db()
         self.assertIsNotNone(self.user.last_login_at)
+        self.assertEqual(self.client.session[SESSION_CREDENTIAL_VERSION], self.user.credential_version)
         log = AuditLog.objects.get(action="login", user=self.user)
         self.assertEqual(log.ip, "192.0.2.1")
         self.assertEqual(log.user_agent, "Проверка входа")
         self.assertEqual(log.subject_id, str(self.user.pk))
 
-    def assert_login_limit(self):
-        for _ in range(5):
-            response = self.client.post(self.login_url, {"username": self.user.email.upper(), "password": "ошибка"})
+    def test_login_limits_ip_before_allocating_email_buckets(self):
+        for number in range(5):
+            response = self.client.post(self.login_url, {
+                "username": f"user{number}@university.test", "password": "ошибка",
+            })
             self.assertContains(response, "Неверная электронная почта или пароль.")
+        self.assertEqual(RateLimitBucket.objects.count(), 6)
         response = Client().post(self.login_url, {"username": self.user.email, "password": "Университет2026"})
         self.assertContains(response, "Слишком много запросов", status_code=429)
         self.assertGreater(int(response["Retry-After"]), 0)
-        self.assertEqual(self.client.post(self.login_url, {"username": "other@university.test", "password": "x"}).status_code, 200)
+        self.assertEqual(RateLimitBucket.objects.count(), 6)
         self.assertEqual(self.client.post(
             self.login_url, {"username": self.user.email, "password": "Университет2026"}, REMOTE_ADDR="192.0.2.2",
         ).status_code, 302)
 
-    def test_login_limit_groups_case_variants_per_email_and_ip(self):
-        self.assert_login_limit()
-
-    def test_login_limit_uses_shared_file_cache(self):
-        with TemporaryDirectory() as folder:
-            with self.settings(RATE_LIMIT_CACHE_DIR=Path(folder), CACHES={"default": {
-                "BACKEND": "django.core.cache.backends.filebased.FileBasedCache", "LOCATION": folder,
-            }}):
-                self.assert_login_limit()
-                self.assertTrue(list((Path(folder) / "locks").iterdir()))
+    @override_settings(CACHES={"default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "quota-flood", "OPTIONS": {"MAX_ENTRIES": 4},
+    }})
+    def test_unique_login_buckets_do_not_evict_another_live_quota(self):
+        self.client.force_login(self.admin)
+        url = reverse("adminpanel:password_link", args=[self.user.pk])
+        for _ in range(5):
+            self.assertEqual(self.client.post(url).status_code, 302)
+        attacker = Client()
+        for number in range(1, 13):
+            self.assertEqual(attacker.post(self.login_url, {
+                "username": f"user{number}@university.test", "password": "ошибка",
+            }, REMOTE_ADDR=f"192.0.2.{number}").status_code, 200)
+        self.assertContains(self.client.post(url), "Слишком много запросов", status_code=429)
+        self.assertEqual(Job.objects.filter(name="send_password_link").count(), 5)
 
     def test_profile_and_post_only_logout(self):
         self.client.force_login(self.user)
@@ -114,7 +122,8 @@ class AuthenticationTests(TestCase):
             response = self.client.post(reverse("adminpanel:password_link", args=[self.user.pk]))
         self.assertEqual(response.status_code, 302)
         job = Job.objects.get()
-        self.assertEqual(job.payload, {"user_id": self.user.pk})
+        self.user.refresh_from_db()
+        self.assertEqual(job.payload, {"user_id": self.user.pk, "credential_version": self.user.credential_version})
         self.user.email = "updated-address@university.test"
         self.user.save(update_fields=["email"])
         run_job(job.pk)
@@ -124,13 +133,13 @@ class AuthenticationTests(TestCase):
         self.user.is_active = False
         self.user.save()
         url = reverse("accounts:set_password", args=[
-            urlsafe_base64_encode(force_bytes(self.user.pk)), default_token_generator.make_token(self.user),
+            urlsafe_base64_encode(force_bytes(self.user.pk)), credential_token_generator.make_token(self.user),
         ])
         self.assertFalse(self.client.get(url).context["validlink"])
 
     def test_successful_password_link_redemption_is_audited(self):
         url = reverse("accounts:set_password", args=[
-            urlsafe_base64_encode(force_bytes(self.user.pk)), default_token_generator.make_token(self.user),
+            urlsafe_base64_encode(force_bytes(self.user.pk)), credential_token_generator.make_token(self.user),
         ])
         form_url = self.client.get(url).url
         data = {"new_password1": "Новыйпароль2026", "new_password2": "Новыйпароль2026"}
@@ -150,11 +159,34 @@ class AuthenticationTests(TestCase):
         self.assertContains(self.client.post(request_url), "Слишком много запросов", status_code=429)
 
         client = Client()
+        self.user.refresh_from_db()
         token_url = reverse("accounts:set_password", args=[
-            urlsafe_base64_encode(force_bytes(self.user.pk)), default_token_generator.make_token(self.user),
+            urlsafe_base64_encode(force_bytes(self.user.pk)), credential_token_generator.make_token(self.user),
         ])
         form_url = client.get(token_url).url
         for _ in range(5):
             self.assertEqual(client.post(form_url, {"new_password1": "слабый"}).status_code, 200)
         self.assertContains(client.post(form_url), "Слишком много запросов", status_code=429)
         self.assertEqual(client.get(form_url).status_code, 200)
+
+    def test_password_link_job_and_audit_are_visible_before_commit_but_eager_delivery_waits(self):
+        self.client.force_login(self.admin)
+        url = reverse("adminpanel:password_link", args=[self.user.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.post(url).status_code, 302)
+            job = Job.objects.get(name="send_password_link")
+            self.assertEqual(job.status, "queued")
+            self.assertTrue(AuditLog.objects.filter(action="password_link", subject_id=str(self.user.pk)).exists())
+            self.assertFalse(mail.outbox)
+        self.assertEqual([message.to for message in mail.outbox], [[self.user.email]])
+
+    def test_failed_password_link_audit_rolls_back_job_and_credential_version(self):
+        self.client.force_login(self.admin)
+        url = reverse("adminpanel:password_link", args=[self.user.pk])
+        with patch("apps.adminpanel.services.AuditLogger.record", side_effect=RuntimeError("audit failure")):
+            with self.captureOnCommitCallbacks(execute=True) as callbacks, self.assertRaisesMessage(RuntimeError, "audit failure"):
+                self.client.post(url)
+        self.assertEqual(callbacks, [])
+        self.assertFalse(Job.objects.exists())
+        self.assertFalse(mail.outbox)
+        self.assertEqual(User.objects.get(pk=self.user.pk).credential_version, self.user.credential_version)
