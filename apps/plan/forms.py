@@ -62,6 +62,13 @@ class AssignmentForm(forms.Form):
     )
     is_lead = forms.BooleanField(required=False, label=_("Ведущий исполнитель"))
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in ("official", "responsible_user"):
+            self.fields[field].queryset = self.fields[field].queryset.filter(
+                Q(is_active=True) | Q(pk=self.initial.get(field)),
+            )
+
     def clean(self):
         cleaned = super().clean()
         department = cleaned.get("department")
@@ -111,14 +118,14 @@ class ResponsibleForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["responsible_user"].queryset = User.objects.filter(
             role=Role.STAFF, department_id=self.instance.assignable_id,
-        )
+        ).filter(Q(is_active=True) | Q(pk=self.instance.responsible_user_id))
 
 
 class EventFilterForm(SearchForm):
     SORTS = [
         ("code", _("Код, по возрастанию")), ("-code", _("Код, по убыванию")),
         ("title", _("Название, А–Я")), ("-title", _("Название, Я–А")),
-        ("deadline", _("Срок, ближайшие сначала")), ("-deadline", _("Срок, дальние сначала")),
+        ("deadline", _("Срок мероприятия, ближайшие сначала")), ("-deadline", _("Срок мероприятия, дальние сначала")),
         ("direction__number", _("По направлению")), ("target_year", _("Год, по возрастанию")),
         ("-target_year", _("Год, по убыванию")), ("current_status", _("По статусу")),
     ]
@@ -150,5 +157,8 @@ class EventFilterForm(SearchForm):
             | Q(pk__in=assignees.values("responsible_user_id"))
         )
         self.fields["period"].empty_label = _("Текущий период")
+        if not current_period and not (self.is_bound and self.data.get("period")):
+            self.fields["overdue"].label = _("Просрочен срок мероприятия")
+            self.fields["due_this_week"].label = _("Срок мероприятия на этой неделе")
         if current_period:
             self.fields["period"].empty_label = _("Текущий период (%(period)s)") % {"period": current_period}

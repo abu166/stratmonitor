@@ -31,7 +31,8 @@ def report_context(user, event, period, forms):
     report = report_for(event, period)
     editable = can_edit_report(user, report)
     context.update(
-        report=report, deadline=DeadlineResolver.effective_deadline(period, report),
+        report=report, submitted_late=DeadlineResolver.was_submitted_late(report),
+        deadline=DeadlineResolver.effective_deadline(period, report),
         progress=ProgressCalculator.percent(event, report), editable=editable,
         submittable=editable and can_submit_report(user, report),
     )

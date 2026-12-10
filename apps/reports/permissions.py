@@ -4,6 +4,7 @@ from apps.plan.models import Event
 from apps.plan.permissions import can_view_event, executor_assignments
 
 from .deadlines import DeadlineResolver
+from .obligations import OUTSTANDING_STATES
 
 
 def can_manage_period(user, obj=None):
@@ -25,7 +26,7 @@ def is_report_editor(user, event):
 
 def can_edit_report(user, report):
     return (
-        report.state in {ReportState.DRAFT, ReportState.RETURNED}
+        report.state in OUTSTANDING_STATES
         and not report.reporting_period.closed_at
         and is_report_editor(user, report.event)
     )

@@ -2,6 +2,7 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.models import Department
+from apps.core.decimals import DECIMAL_PLACES, PORTABLE_DECIMAL_DIGITS
 from apps.core.enums import ExecutionStatus
 from apps.core.forms import ActionForm, DateInput
 from apps.plan.models import Direction
@@ -23,7 +24,10 @@ class EvidenceField(forms.FileField):
 
 
 class ReportDraftForm(forms.Form):
-    actual_value = forms.DecimalField(label=_("Фактическое значение"), max_digits=18, decimal_places=2, required=False)
+    actual_value = forms.DecimalField(
+        label=_("Фактическое значение"), max_digits=PORTABLE_DECIMAL_DIGITS, decimal_places=DECIMAL_PLACES,
+        required=False, localize=True,
+    )
     actual_binary = forms.TypedChoiceField(
         label=_("Фактическое выполнение"), required=False, empty_value=None,
         choices=[("", _("Не указано")), ("yes", _("Да")), ("no", _("Нет"))], coerce=lambda value: value == "yes",

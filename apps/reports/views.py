@@ -13,14 +13,16 @@ from apps.core.ratelimit import rate_limit
 from apps.plan.edit_views import event_scope
 
 from .card import report_for
+from .deadlines import DeadlineResolver
 from .files import AttachmentStorage
 from .forms import (
     AttachmentDeleteForm, DeadlineForm, ReopenForm, ReportDraftForm, ReportSubmitForm, ReturnForm, ReviewFilterForm,
     StatusForm,
 )
 from .models import Attachment, ReportingPeriod
-from .permissions import can_delete_attachment, can_set_status, can_view_attachment, is_report_editor
+from .permissions import can_delete_attachment, can_edit_report, can_set_status, can_submit_report, can_view_attachment
 from .queries import review_queue
+from .updates import save_report_update
 from .workflow import ReportWorkflow
 
 
@@ -38,27 +40,27 @@ def render_invalid(request, event, period, key, form):
 @event_scope
 @require_POST
 def update(request, event, period_id, *, submit=False):
-    authorize(request.user, is_report_editor, event)
     period = get_object_or_404(ReportingPeriod, pk=period_id)
-    return save_report(request, event, period, submit=submit)
+    report = report_for(event, period)
+    error = ReportWorkflow.editability_error(period, report.state)
+    if not error and submit and not DeadlineResolver.submissions_open(period):
+        error = _("Приём отчётов за этот период ещё не начался.")
+    authorize(request.user, can_submit_report if submit else can_edit_report, report, message=error)
+    return save_report(request, report, submit=submit)
 
 
 @rate_limit("uploads", 30, 60, cost=lambda request: len(request.FILES.getlist("attachments")))
-def save_report(request, event, period, *, submit):
+def save_report(request, report, *, submit):
+    event, period = report.event, report.reporting_period
     form_class = ReportSubmitForm if submit else ReportDraftForm
-    form = form_class(request.POST, request.FILES, report=report_for(event, period))
+    form = form_class(request.POST, request.FILES, report=report)
     if not form.is_valid():
         return render_invalid(request, event, period, "draft", form)
     workflow = ReportWorkflow(request.user, request=request)
     values = form.cleaned_data.copy()
     uploads = values.pop("attachments")
     try:
-        with AttachmentStorage.cleanup_on_error() as paths, transaction.atomic():
-            report = workflow.save_draft(workflow.get_or_create(event, period), **values)
-            if uploads:
-                AttachmentStorage.store_many(report, uploads, request.user, paths=paths, request=request)
-            if submit:
-                workflow.submit(report)
+        save_report_update(workflow, event, period, values, uploads, submit=submit)
     except ValidationError as error:
         messages.error(request, error.messages[0])
     else:

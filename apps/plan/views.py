@@ -27,7 +27,7 @@ def index(request):
     form.is_valid()
     return render(request, "events/list.html", {
         "page": paginate(request, event_list(visible, form, period)), "form": form,
-        "can_manage": can_manage_event(request.user),
+        "can_manage": can_manage_event(request.user), "period": form.cleaned_data.get("period") or period,
     })
 
 

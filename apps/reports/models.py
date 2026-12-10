@@ -1,10 +1,11 @@
 from datetime import date
 
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, router, transaction
 from django.db.models import F, Q
 from django.utils.translation import gettext_lazy as _
 
+from apps.core.decimals import validate_portable_decimal
 from apps.core.enums import ExecutionStatus, Half, ReportState
 from apps.core.models import TimestampedModel
 
@@ -40,12 +41,29 @@ class ReportingPeriod(models.Model):
         if self.submission_opens_on and self.submission_deadline and self.submission_opens_on > self.submission_deadline:
             raise ValidationError({"submission_deadline": _("Срок должен быть не раньше начала приёма.")})
 
+        self.validate_overrides()
+
+    def validate_overrides(self, using=None):
+        if self.pk and self.submission_opens_on and self.reports.using(using).filter(
+            deadline_override__lt=self.submission_opens_on,
+        ).exists():
+            raise ValidationError({
+                "submission_opens_on": _("Начало приёма позже индивидуального срока одного или нескольких отчётов."),
+            })
+
     def save(self, *args, **kwargs):
         self.starts_on = date(self.year, 1 if self.half == Half.FIRST else 10, 1)
         self.ends_on = date(self.year, 9, 30) if self.half == Half.FIRST else date(self.year, 12, 31)
         if kwargs.get("update_fields") is not None and {"year", "half"}.intersection(kwargs["update_fields"]):
             kwargs["update_fields"] = {*kwargs["update_fields"], "starts_on", "ends_on"}
-        return super().save(*args, **kwargs)
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        fields = kwargs.get("update_fields")
+        with transaction.atomic(using=using):
+            if self.pk and (fields is None or "submission_opens_on" in fields):
+                previous = type(self).objects.using(using).select_for_update().filter(pk=self.pk).first()
+                if previous and previous.submission_opens_on != self.submission_opens_on:
+                    self.validate_overrides(using)
+            return super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.year} · {self.get_half_display()}"
@@ -55,11 +73,13 @@ class EventReport(TimestampedModel):
     event = models.ForeignKey("plan.Event", on_delete=models.PROTECT, related_name="reports")
     reporting_period = models.ForeignKey(ReportingPeriod, on_delete=models.PROTECT, related_name="reports")
     state = models.CharField(max_length=12, choices=ReportState, default=ReportState.DRAFT)
-    actual_value = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    actual_value = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True,
+                                       validators=[validate_portable_decimal])
     actual_binary = models.BooleanField(null=True, blank=True)
     executor_comment = models.TextField(blank=True)
     deadline_override = models.DateField(null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_deadline = models.DateField(null=True, blank=True)
     submitted_late = models.BooleanField(null=True, blank=True)
     submitted_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, blank=True, related_name="submitted_reports")
     returned_at = models.DateTimeField(null=True, blank=True)
@@ -71,7 +91,19 @@ class EventReport(TimestampedModel):
 
     class Meta:
         db_table = "event_reports"
-        constraints = [models.UniqueConstraint(fields=["event", "reporting_period"], name="event_period_report_unique")]
+        indexes = [
+            models.Index(fields=["state", "submitted_at", "id"], name="report_review_queue"),
+            models.Index(fields=["reporting_period", "deadline_override"], name="report_period_override"),
+            models.Index(fields=["reporting_period", "execution_status"], name="report_period_status"),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["event", "reporting_period"], name="event_period_report_unique"),
+            models.CheckConstraint(condition=Q(state__in=ReportState.values), name="report_valid_state"),
+            models.CheckConstraint(
+                condition=Q(execution_status__isnull=True) | Q(execution_status__in=ExecutionStatus.values),
+                name="report_valid_execution_status",
+            ),
+        ]
 
 
 class ReportStatusHistory(models.Model):
@@ -85,6 +117,13 @@ class ReportStatusHistory(models.Model):
 
     class Meta:
         db_table = "report_status_histories"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(from_status__isnull=True) | Q(from_status__in=ExecutionStatus.values),
+                name="history_valid_from_status",
+            ),
+            models.CheckConstraint(condition=Q(to_status__in=ExecutionStatus.values), name="history_valid_to_status"),
+        ]
         ordering = ("-created_at", "-pk")
 
 

@@ -7,6 +7,7 @@ from apps.accounts.models import User
 from apps.audit.services import AuditLogger, changes_between, snapshot
 from apps.chat.models import EventMessage
 from apps.core.authz import authorize
+from apps.core.decimals import validate_portable_decimal
 from apps.core.enums import AuditAction, ExecutionStatus, ReportState, Role
 from apps.notifications.services import notify
 from apps.plan.models import Event
@@ -14,6 +15,7 @@ from apps.plan.recipients import executor_users
 
 from .deadlines import DeadlineResolver
 from .models import EventReport, ReportingPeriod, ReportStatusHistory
+from .obligations import OUTSTANDING_STATES
 from .permissions import can_set_status, is_report_editor
 
 
@@ -30,7 +32,6 @@ def lock_report(report):
 
 
 class ReportWorkflow:
-    editable_states = {ReportState.DRAFT, ReportState.RETURNED}
     reviewed_states = {ReportState.SUBMITTED, ReportState.ACCEPTED}
 
     def __init__(self, actor, *, request=None, now=timezone.now, mail=True):
@@ -44,6 +45,10 @@ class ReportWorkflow:
         event = Event.objects.select_for_update().get(pk=event.pk)
         authorize(self.actor, is_report_editor, event)
         period = ReportingPeriod.objects.select_for_update().get(pk=period.pk)
+        return self.ensure_report(event, period)
+
+    def ensure_report(self, event, period):
+        """Get the report while the caller holds the event and period locks."""
         report, created = EventReport.objects.get_or_create(event=event, reporting_period=period)
         if created:
             self._audit(AuditAction.CREATE, report, {"state": report.state})
@@ -63,9 +68,11 @@ class ReportWorkflow:
         now = self.now()
         if not DeadlineResolver.submissions_open(report.reporting_period, DeadlineResolver.local_date(now)):
             raise WorkflowError(_("Приём отчётов за этот период ещё не начался."))
-        late = DeadlineResolver.is_late(report, now)
+        deadline = DeadlineResolver.effective_deadline(report.reporting_period, report)
+        late = DeadlineResolver.local_date(now) > deadline
         self._transition(report, ReportState.SUBMITTED, AuditAction.REPORT_SUBMITTED,
-                         submitted_at=now, submitted_by=self.actor, submitted_late=late)
+                         submitted_at=now, submitted_by=self.actor, submitted_late=late,
+                         submitted_deadline=deadline)
         self._announce(report, "ReportSubmitted", _("Отчёт отправлен на проверку."),
                        User.objects.filter(role=Role.DSK))
         return report
@@ -116,6 +123,9 @@ class ReportWorkflow:
         return report
 
     def _save_values(self, report, actual_value, actual_binary, executor_comment):
+        if not report.event.is_binary and actual_value is not None and actual_value != report.actual_value:
+            actual_value = EventReport._meta.get_field("actual_value").to_python(actual_value)
+            validate_portable_decimal(actual_value)
         values = {
             "actual_value": None if report.event.is_binary else actual_value,
             "actual_binary": actual_binary if report.event.is_binary else None,
@@ -142,7 +152,8 @@ class ReportWorkflow:
         )
         self._transition(
             report, ReportState.ACCEPTED, AuditAction.STATUS_ASSIGNED, execution_status=status,
-            status_comment=comment, status_set_by=self.actor, status_set_at=self.now(), audit_extra={"reason": reason},
+            status_comment=comment, status_set_by=self.actor, status_set_at=self.now(),
+            audit_extra={"from_status": previous, "to_status": status, "comment": comment, "reason": reason},
         )
         self._announce(
             report, "StatusAssigned", _("Статус отчёта: %(status)s.") % {"status": ExecutionStatus(status).label},
@@ -182,11 +193,11 @@ class ReportWorkflow:
         if error:
             raise WorkflowError(error)
 
-    @classmethod
-    def editability_error(cls, period, state):
+    @staticmethod
+    def editability_error(period, state):
         if period.closed_at:
             return _("Отчётный период закрыт.")
-        if state is not None and state not in cls.editable_states:
+        if state is not None and state not in OUTSTANDING_STATES:
             return _("Этот отчёт сейчас недоступен для редактирования.")
 
     def _transition(self, report, state, action, *, audit_extra=None, **values):

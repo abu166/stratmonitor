@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.utils.translation import gettext as _
 
 from apps.accounts.models import Department, User
@@ -7,7 +8,7 @@ from apps.core.enums import AuditAction
 from apps.notifications.services import notify
 
 from .forms import EventForm
-from .models import EventAssignee, EventObserver
+from .models import Event, EventAssignee, EventObserver
 from .recipients import executor_users
 from .visibility import assignment_types
 
@@ -54,11 +55,20 @@ def notify_deadline(event):
            _("Изменён срок мероприятия %(code)s.") % {"code": event.code}, mail=True)
 
 
+@transaction.atomic
 def save_assignments(request, event, assignments):
+    event = Event.objects.select_for_update().get(pk=event.pk)
+    assignments = list(assignments)
+    if sum(bool(row["is_lead"]) for row in assignments) != 1:
+        raise ValidationError(_("Укажите ровно одного ведущего исполнителя."))
     previous = assignment_snapshot(event)
     department_type, user_type = assignment_types()
     department_ids = {row["department"].pk for row in assignments if row["department"]}
     user_ids = {row[key].pk for row in assignments for key in ("official", "responsible_user") if row[key]}
+    targets = {(bool(row["department"]), (row["department"] or row["official"]).pk) for row in assignments
+               if bool(row["department"]) != bool(row["official"])}
+    if len(targets) != len(assignments):
+        raise ValidationError(_("Укажите разных исполнителей: департамент или должностное лицо."))
     departments = Department.objects.select_for_update().in_bulk(department_ids)
     users = User.objects.select_for_update().in_bulk(user_ids)
     if departments.keys() != department_ids or users.keys() != user_ids:

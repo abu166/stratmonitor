@@ -21,6 +21,22 @@ class DeadlineResolver:
     def is_late(cls, report, submitted_at):
         return cls.local_date(submitted_at) > cls.effective_deadline(report.reporting_period, report)
 
+    @classmethod
+    def submission_delay(cls, report):
+        if report.submitted_at is None:
+            return None
+        day = cls.local_date(report.submitted_at)
+        if report.submitted_deadline:
+            return (day - report.submitted_deadline).days
+        if report.submitted_late is not None:
+            return None
+        return (day - cls.effective_deadline(report.reporting_period, report)).days
+
+    @classmethod
+    def was_submitted_late(cls, report):
+        delay = cls.submission_delay(report)
+        return report.submitted_late if delay is None else delay > 0
+
     @staticmethod
     def local_date(value=None):
         return timezone.localdate(value, timezone.get_default_timezone())

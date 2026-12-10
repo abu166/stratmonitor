@@ -7,6 +7,7 @@ from django.db import models, router, transaction
 from django.db.models import F, Q
 from django.utils.translation import gettext_lazy as _
 
+from apps.core.decimals import validate_portable_decimal
 from apps.core.enums import Role, TargetType
 from apps.core.models import TimestampedModel
 
@@ -102,7 +103,8 @@ class Event(TimestampedModel):
     title = models.CharField(_("Название"), max_length=255)
     description = models.TextField(_("Описание"), blank=True)
     target_type = models.CharField(_("Тип цели"), max_length=8, choices=TargetType)
-    target_value = models.DecimalField(_("Целевое значение"), max_digits=18, decimal_places=2, null=True, blank=True)
+    target_value = models.DecimalField(_("Целевое значение"), max_digits=18, decimal_places=2, null=True, blank=True,
+                                       validators=[validate_portable_decimal])
     unit = models.CharField(_("Единица измерения"), max_length=40, null=True, blank=True)
     target_year = models.PositiveSmallIntegerField(_("Целевой год"), validators=YEAR_VALIDATORS)
     deadline = models.DateField(_("Срок мероприятия"))
@@ -112,9 +114,11 @@ class Event(TimestampedModel):
 
     class Meta:
         db_table = "events"
+        indexes = [models.Index(fields=["deadline"], condition=Q(deleted_at__isnull=True), name="live_event_deadline")]
         ordering = ("code", "pk")
         constraints = [
             models.UniqueConstraint(fields=["strategic_plan", "code"], name="event_plan_code_unique"),
+            models.CheckConstraint(condition=Q(target_type__in=TargetType.values), name="event_valid_target_type"),
             models.CheckConstraint(condition=Q(target_year__range=(1, 9999)), name="event_target_year_range"),
             models.CheckConstraint(
                 condition=~Q(target_type=TargetType.BINARY) | Q(target_value__isnull=True),
@@ -130,6 +134,18 @@ class Event(TimestampedModel):
         if self.is_binary and self.target_value is not None:
             raise ValidationError({"target_value": _("Для цели «Выполнено / не выполнено» оставьте значение пустым.")})
 
+        self.validate_target_type()
+
+    def validate_target_type(self, using=None, *, previous_type=None, target_type=None):
+        if not self.pk:
+            return
+        if previous_type is None:
+            previous_type = type(self).objects.using(using).filter(pk=self.pk).values_list("target_type", flat=True).first()
+        if previous_type != (target_type or self.target_type) and self.reports.using(using).filter(
+            Q(actual_value__isnull=False) | Q(actual_binary__isnull=False),
+        ).exists():
+            raise ValidationError({"target_type": _("Тип цели нельзя изменить после ввода фактических значений.")})
+
     def derive_plan(self, using=None, *, lock=False):
         directions = Direction.objects.using(using)
         if lock:
@@ -140,13 +156,23 @@ class Event(TimestampedModel):
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=using):
             update_fields = kwargs.get("update_fields")
-            if update_fields is not None and not {"direction", "direction_id"}.intersection(update_fields):
-                if {"strategic_plan", "strategic_plan_id"}.intersection(update_fields):
-                    raise ValueError("Change the event direction to change its plan.")
-            else:
+            target_fields = {"target_type", "target_value"}
+            if update_fields is None or target_fields.intersection(update_fields):
+                previous = type(self).objects.using(using).select_for_update().filter(pk=self.pk).values(
+                    "target_type", "target_value",
+                ).first() if self.pk else None
+                if previous and (update_fields is None or "target_type" in update_fields):
+                    self.validate_target_type(using, previous_type=previous["target_type"])
+                if self.target_value is not None and (update_fields is None or "target_value" in update_fields):
+                    value = self._meta.get_field("target_value").to_python(self.target_value)
+                    if not previous or previous["target_value"] != value:
+                        validate_portable_decimal(value)
+            if update_fields is None or {"direction", "direction_id"}.intersection(update_fields):
                 self.derive_plan(using, lock=True)
                 if update_fields is not None:
                     kwargs["update_fields"] = {*update_fields, "strategic_plan"}
+            elif {"strategic_plan", "strategic_plan_id"}.intersection(update_fields):
+                raise ValueError("Change the event direction to change its plan.")
             return super().save(*args, **kwargs)
 
     def __str__(self):
@@ -191,6 +217,19 @@ class EventAssignee(models.Model):
             raise ValidationError({
                 "responsible_user": _("Выберите сотрудника назначенного департамента."),
             })
+
+        if ((self.assignable_type_id == user_type.pk and not target.is_active)
+                or (self.responsible_user_id and not self.responsible_user.is_active)):
+            previous = type(self).objects.filter(pk=self.pk).values(
+                "assignable_type_id", "assignable_id", "responsible_user_id",
+            ).first() or {}
+            if self.assignable_type_id == user_type.pk and not target.is_active and (
+                previous.get("assignable_type_id"), previous.get("assignable_id"),
+            ) != (self.assignable_type_id, self.assignable_id):
+                raise ValidationError(_("Выберите действующее должностное лицо."))
+            if (self.responsible_user_id and not self.responsible_user.is_active
+                    and previous.get("responsible_user_id") != self.responsible_user_id):
+                raise ValidationError({"responsible_user": _("Выберите действующего сотрудника.")})
 
     def save(self, *args, **kwargs):
         self.clean()
