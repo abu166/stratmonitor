@@ -3,6 +3,7 @@ from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.forms import ActionForm
+from apps.core.system_settings import current_settings
 
 from .models import User, UserManager
 
@@ -47,6 +48,13 @@ class SignOutForm(ActionForm):
 
 
 class MailPreferenceForm(forms.ModelForm):
+    mail_optional = forms.BooleanField(label=_("Получать необязательные письма"), required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.mail_optional is None:
+            self.initial["mail_optional"] = current_settings().mail_optional_default
+
     class Meta:
         model = User
         fields = ("mail_optional",)

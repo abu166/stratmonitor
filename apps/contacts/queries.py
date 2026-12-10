@@ -1,6 +1,6 @@
 from re import fullmatch
 
-from django.db.models import Case, CharField, F, Q, Value, When
+from django.db.models import CharField, Q, Value
 from django.db.models.functions import Concat
 
 from apps.accounts.models import Department, User
@@ -11,11 +11,10 @@ from .search import FoldedText, PhoneDigits, phone_digits
 
 def directory(tab, query):
     if tab == "departments":
-        rows = Department.objects.filter(is_active=True).select_related("head_user")
-        head_fields = [Case(When(head_user__is_active=True, then=F(f"head_user__{field}")),
-                            default=Value(""), output_field=CharField())
-                       for field in ("last_name", "first_name", "patronymic", "email")]
-        fields, phones = ["name", "short_name", "email", *head_fields], ["landline"]
+        rows = Department.objects.select_related("head_user")
+        fields = ["name", "short_name", "email", "head_user__first_name", "head_user__last_name",
+                  "head_user__patronymic", "head_user__email"]
+        phones = ["landline"]
     elif tab == "important":
         rows = ImportantContact.objects.all()
         fields, phones = ["title", "note"], ["phone"]
@@ -26,7 +25,6 @@ def directory(tab, query):
         phones = ["phone_mobile", "phone_internal"]
     if not query:
         return rows
-
     text = []
     for field in [*fields, *phones]:
         if text:
@@ -43,8 +41,3 @@ def directory(tab, query):
                 matches |= Q(**{f"{alias}__contains": digits})
         rows = rows.filter(matches)
     return rows
-
-
-def active_head(department):
-    head = department.head_user
-    return head.get_full_name() if head and head.is_active else ""

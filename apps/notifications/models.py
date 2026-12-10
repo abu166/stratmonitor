@@ -1,6 +1,8 @@
 from django.db import models
+from django.urls import reverse
 
 from apps.core.models import TimestampedModel
+from apps.plan.navigation import card_url
 
 WEEKLY_DIGEST = "WeeklyDigest"
 PERSONAL_EVENT_REMINDER = "PersonalEventReminder"
@@ -21,6 +23,7 @@ class Notification(TimestampedModel):
     user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="notifications")
     kind = models.CharField(max_length=80)
     event = models.ForeignKey("plan.Event", on_delete=models.CASCADE, null=True, blank=True)
+    period = models.ForeignKey("reports.ReportingPeriod", on_delete=models.SET_NULL, null=True, blank=True)
     personal_event = models.ForeignKey("calendar_app.PersonalEvent", on_delete=models.CASCADE, null=True, blank=True)
     text = models.TextField()
     read_at = models.DateTimeField(null=True, blank=True)
@@ -36,6 +39,14 @@ class Notification(TimestampedModel):
         ]
 
     @property
+    def target_url(self):
+        if self.personal_event_id:
+            return reverse("personal:detail", args=[self.personal_event_id])
+        if self.event_id:
+            return card_url(self.event_id, self.period_id, fragment="review" if self.kind == "ReportSubmitted" else "")
+        return ""
+
+    @property
     def display_text(self):
         return "\n".join([self.text, *(entry.text for entry in getattr(self, "visible_digest_entries", ()))])
 
@@ -43,7 +54,12 @@ class Notification(TimestampedModel):
 class DigestEntry(models.Model):
     notification = models.ForeignKey(Notification, on_delete=models.CASCADE, related_name="digest_entries")
     event = models.ForeignKey("plan.Event", on_delete=models.CASCADE)
+    period = models.ForeignKey("reports.ReportingPeriod", on_delete=models.SET_NULL, null=True, blank=True)
     text = models.TextField()
+
+    @property
+    def target_url(self):
+        return card_url(self.event_id, self.period_id)
 
     class Meta:
         db_table = "notification_digest_entries"

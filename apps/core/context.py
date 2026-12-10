@@ -1,7 +1,14 @@
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.enums import Role
+from apps.core.system_settings import current_settings
 from apps.notifications.permissions import latest_notifications, visible_notifications
+
+
+def branding(request):
+    if not request.user.is_authenticated:
+        return {}
+    return {"organization_name": current_settings(request=request).organization_name}
 
 
 def navigation(request):

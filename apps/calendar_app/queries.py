@@ -21,9 +21,11 @@ WEEKDAYS = (
 )
 
 
-def deadline_entry(label, url, status=None):
+def deadline_entry(label, url, *, status=None, show_status=False):
+    status = ExecutionStatus(status) if status else None
     return {
-        "label": label, "url": url, "color": ExecutionStatus(status).color if status else "bg-slate-100 text-slate-700",
+        "label": label, "url": url, "color": status.color if status else "bg-slate-100 text-slate-700",
+        "status_label": (status.label if status else _("Не оценено")) if show_status else None,
     }
 
 
@@ -34,7 +36,7 @@ def calendar_entries(user, start, end):
     for event in annotate_reporting(events.filter(deadline__range=(start, end)), period):
         days[event.deadline].append(deadline_entry(
             _("%(code)s · %(title)s") % {"code": event.code, "title": event.title},
-            reverse("plan:detail", args=[event.pk]), event.current_status,
+            reverse("plan:detail", args=[event.pk]), status=event.current_status, show_status=True,
         ))
     if period:
         outstanding = outstanding_obligations(events=events, period=period, through=end, due_range=(start, end))
@@ -48,7 +50,7 @@ def calendar_entries(user, start, end):
             days[item.deadline].append(deadline_entry(
                 _("Отчёт · %(code)s") % {"code": item.event.code},
                 reverse("plan:detail", args=[item.event.pk], query={"period": period.pk}),
-                item.report.execution_status if item.report else None,
+                status=item.report.execution_status if item.report else None, show_status=True,
             ))
     for reporting_period in ReportingPeriod.objects.filter(submission_deadline__range=(start, end)):
         days[reporting_period.submission_deadline].append(deadline_entry(

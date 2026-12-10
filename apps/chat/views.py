@@ -1,6 +1,5 @@
 from django.http import JsonResponse
 from django.shortcuts import redirect
-from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST, require_safe
@@ -8,6 +7,7 @@ from django.views.decorators.http import require_POST, require_safe
 from apps.core.authz import authorize
 from apps.core.ratelimit import rate_limit
 from apps.plan.edit_views import event_scope
+from apps.plan.navigation import card_origin, card_url
 
 from .forms import MessageCursorForm, MessageForm
 from .permissions import can_post_message, can_read_chat
@@ -45,7 +45,5 @@ def save_message(request, event):
 
         return render_card(request, event, tab="chat", forms={"chat": form})
     post_message(event, request.user, form.cleaned_data["body"])
-    query = {"tab": "chat"}
-    if period := request.GET.get("period"):
-        query["period"] = period
-    return redirect(reverse("plan:detail", kwargs={"pk": event.pk}, query=query, fragment="chat-end"))
+    return redirect(card_url(event.pk, request.GET.get("period"), tab="chat",
+                             origin=card_origin(request), fragment="chat-end"))

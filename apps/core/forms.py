@@ -1,4 +1,7 @@
+import re
+
 from django import forms
+from django.utils.formats import get_format
 from django.utils.translation import gettext_lazy as _
 
 
@@ -8,6 +11,19 @@ class ActionForm(forms.Form):
 
 class DeleteForm(ActionForm):
     pass
+
+
+class LocalizedDecimalField(forms.DecimalField):
+    def __init__(self, **kwargs):
+        super().__init__(localize=True, **kwargs)
+        self.widget.attrs.setdefault("inputmode", "decimal")
+
+    def to_python(self, value):
+        if isinstance(value, str) and get_format("DECIMAL_SEPARATOR") == ",":
+            value = value.strip()
+            if re.fullmatch(r"[+-]?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[,.]\d+)?", value):
+                value = re.sub(r"[ \u00a0\u202f]", "", value)
+        return super().to_python(value)
 
 
 class DateInput(forms.DateInput):

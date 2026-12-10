@@ -41,6 +41,14 @@ def password_link(request, pk):
 
 
 @role_required(Role.ADMIN, Role.DSK)
+@require_safe
+def confirm_period_state(request, pk, *, close):
+    period = get_object_or_404(ReportingPeriod, pk=pk)
+    authorize(request.user, can_manage_period, period)
+    return render(request, "admin/confirm_period.html", {"period": period, "close": close})
+
+
+@role_required(Role.ADMIN, Role.DSK)
 @require_POST
 @transaction.atomic
 def period_state(request, pk, *, close):
@@ -55,6 +63,7 @@ def period_state(request, pk, *, close):
             AuditAction.PERIOD_CLOSED if close else AuditAction.PERIOD_REOPENED, period,
             request=request, changes={"closed_at": {"before": before, "after": period.closed_at}},
         )
+        messages.success(request, _("Отчётный период закрыт.") if close else _("Отчётный период открыт повторно."))
     return redirect("adminpanel:periods")
 
 

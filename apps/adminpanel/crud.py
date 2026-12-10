@@ -89,7 +89,7 @@ class ResourceView(RoleRequiredMixin, View):
             else:
                 form.add_error(None, _("Запись связана с другими данными или уже существует."))
             return self.render_form(request, instance, form)
-        messages.success(request, _("Изменения сохранены."))
+        messages.success(request, _("Запись удалена.") if self.action == "delete" else _("Изменения сохранены."))
         return redirect(self.resource.list_url)
 
     def get_instance(self, request, pk, *, lock=False):

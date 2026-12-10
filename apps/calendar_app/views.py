@@ -1,7 +1,10 @@
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods, require_safe
 
 from apps.core.authz import authorize
@@ -53,10 +56,16 @@ def edit(request, pk=None):
 
 @login_required
 @require_http_methods(["GET", "POST"])
+@transaction.atomic
 def delete(request, pk):
-    event = get_object_or_404(request.user.personal_events.all(), pk=pk)
+    events = request.user.personal_events.all()
+    if request.method == "POST":
+        events = events.select_for_update()
+    event = get_object_or_404(events, pk=pk)
     authorize(request.user, can_delete_personal_event, event)
     if request.method == "POST" and PersonalEventDeleteForm(request.POST).is_valid():
+        month = timezone.localtime(event.starts_at).strftime("%Y-%m")
         event.delete()
-        return redirect("calendar")
+        messages.success(request, _("Личное событие удалено."))
+        return redirect(reverse("calendar", query={"month": month}))
     return render(request, "calendar/personal_delete.html", {"event": event})

@@ -8,7 +8,7 @@ class Role(models.TextChoices):
     LEADERSHIP = "leadership", _("Руководство")
     DEPT_HEAD = "dept_head", _("Руководитель департамента")
     STAFF = "staff", _("Сотрудник департамента")
-    OFFICIAL = "official", _("Должностное лицо")
+    OFFICIAL = "official", _("Должностное лицо (ректор, проректор)")
 
 
 class TargetType(models.TextChoices):

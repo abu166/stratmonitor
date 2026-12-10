@@ -5,6 +5,8 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.core.enums import AuditAction
 
+from .presentation import audit_value
+
 
 SUBJECT_LABELS = {
     "user": _("Пользователь"),
@@ -18,6 +20,7 @@ SUBJECT_LABELS = {
     "importantcontact": _("Важный номер"),
     "export": _("Выгрузка"),
     "importbatch": _("Импорт"),
+    "systemsettings": _("Системные настройки"),
 }
 
 
@@ -70,8 +73,12 @@ class AuditLog(models.Model):
             immutable()
         return super().save_base(raw=raw, force_insert=True, using=using)
 
+    @property
+    def localized_changes(self):
+        return audit_value(self.changes)
+
     def get_action_display(self):
-        return dict(AuditAction.choices).get(self.action, self.action)
+        return dict(AuditAction.choices).get(self.action, _("Неизвестное действие"))
 
     def get_subject_type_display(self):
-        return SUBJECT_LABELS.get(self.subject_type, self.subject_type)
+        return SUBJECT_LABELS.get(self.subject_type, _("Запись"))

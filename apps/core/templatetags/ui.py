@@ -1,12 +1,31 @@
 from decimal import Decimal, InvalidOperation
+from urllib.parse import urlencode
 
 from django import template
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from apps.core.enums import ExecutionStatus, ReportState
+from apps.plan.navigation import card_url
 
 register = template.Library()
+
+
+@register.simple_tag(takes_context=True)
+def open_event(context, event_id, period_id=None, fragment=""):
+    return card_url(event_id, period_id, origin=context["request"].get_full_path(), fragment=fragment)
+
+
+@register.filter
+def keep_origin(url, origin):
+    if not origin:
+        return url
+    return url + ("&" if "?" in url else "?") + urlencode({"from": origin})
+
+
+@register.filter
+def key(mapping, name):
+    return mapping.get(name)
 
 
 @register.filter
@@ -58,7 +77,13 @@ def deadline_badge(deadline):
         color = "bg-rose-100 text-rose-800"
     elif days <= 7:
         color = "bg-amber-100 text-amber-900"
-    return {"label": deadline.strftime("%d.%m.%Y"), "color": color}
+    if days < 0:
+        urgency = _("Просрочено")
+    elif days == 0:
+        urgency = _("Сегодня")
+    else:
+        urgency = _("через %(days)s дн.") % {"days": days}
+    return {"label": "%s · %s" % (deadline.strftime("%d.%m.%Y"), urgency), "color": color}
 
 
 @register.inclusion_tag("components/kpi_tile.html")
@@ -77,5 +102,5 @@ def empty_state(label=None):
 
 
 @register.inclusion_tag("components/card.html")
-def card(title, text=None):
-    return {"title": title, "text": text}
+def card(title, text=None, *, page_heading=False):
+    return {"title": title, "text": text, "page_heading": page_heading}

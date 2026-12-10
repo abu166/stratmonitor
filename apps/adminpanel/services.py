@@ -8,6 +8,7 @@ from apps.accounts.models import Department, User
 from apps.accounts.services import queue_password_link
 from apps.audit.services import AuditLogger, changes_between, snapshot
 from apps.core.enums import AuditAction
+from apps.core.models import SystemSettings
 from apps.notifications.services import notify
 from apps.plan.recipients import executor_users
 from apps.reports.models import ReportingPeriod
@@ -41,7 +42,8 @@ def notify_period_deadline(period):
     for event in assigned_events().exclude(pk__in=overrides).iterator():
         notify(executor_users(event), "DeadlineChanged", event, _(
             "Изменён срок отчёта за период %(period)s по мероприятию %(code)s. Новый срок: %(date)s."
-        ) % {"period": period, "code": event.code, "date": period.submission_deadline.strftime("%d.%m.%Y")}, mail=True)
+        ) % {"period": period, "code": event.code, "date": period.submission_deadline.strftime("%d.%m.%Y")},
+            mail=True, period=period)
 
 
 def send_password_link(request, user):
@@ -68,3 +70,17 @@ def check_deletable(request, instance):
         assignable_type=department_type, assignable_id=instance.pk,
     ).exists():
         raise ValidationError(_("Сначала удалите назначения в мероприятиях."))
+
+
+@transaction.atomic
+def save_system_settings(request, data):
+    values, created = SystemSettings.objects.select_for_update().get_or_create(pk=1, defaults=data)
+    if created:
+        AuditLogger.record(AuditAction.CREATE, values, request=request, changes=data)
+        return
+    changes = changes_between(snapshot(values, data), data)
+    if changes:
+        for field, value in data.items():
+            setattr(values, field, value)
+        values.save(update_fields=data.keys())
+        AuditLogger.record(AuditAction.UPDATE, values, request=request, changes=changes)

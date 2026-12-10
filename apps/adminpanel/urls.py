@@ -6,7 +6,7 @@ from apps.contacts.permissions import can_manage_important_contact
 from apps.core.enums import Role
 from apps.reports.permissions import can_manage_period
 
-from . import views
+from . import settings_views, views
 from .crud import Resource, resource_patterns
 from .forms import DepartmentForm, ImportantContactForm, PeriodForm, UserForm
 
@@ -18,8 +18,11 @@ resources = (
     Resource("contacts", _("Важные номера"), _("Важный номер"), (Role.ADMIN, Role.DSK), can_manage_important_contact, ImportantContactForm),
 )
 urlpatterns = [
+    path("settings/", settings_views.edit, name="settings"),
     path("audit/", views.audit_view, name="audit"),
     path("users/<int:pk>/password-link/", views.password_link, name="password_link"),
+    path("periods/<int:pk>/close/confirm/", views.confirm_period_state, {"close": True}, name="confirm_close_period"),
+    path("periods/<int:pk>/reopen/confirm/", views.confirm_period_state, {"close": False}, name="confirm_reopen_period"),
     path("periods/<int:pk>/close/", views.period_state, {"close": True}, name="close_period"),
     path("periods/<int:pk>/reopen/", views.period_state, {"close": False}, name="reopen_period"),
 ]

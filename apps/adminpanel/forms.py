@@ -1,10 +1,13 @@
 from django import forms
+from django.conf import settings
+from django.core.validators import MaxValueValidator
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.models import Department, User
 from apps.contacts.models import ImportantContact
 from apps.core.enums import AuditAction, Role
-from apps.core.forms import ActionForm, DateInput
+from apps.core.forms import ActionForm, DateInput, LocalizedDecimalField
+from apps.core.models import SystemSettings
 from apps.plan.models import EventAssignee
 from apps.plan.visibility import assignment_types
 from apps.reports.models import ReportingPeriod
@@ -99,3 +102,18 @@ class AuditFilterForm(forms.Form):
         if cleaned.get("date_from") and cleaned.get("date_to") and cleaned["date_from"] > cleaned["date_to"]:
             self.add_error("date_to", _("Дата окончания должна быть не раньше даты начала."))
         return cleaned
+
+
+class SystemSettingsForm(forms.ModelForm):
+    class Meta:
+        model = SystemSettings
+        fields = ("organization_name", "partial_weight", "mail_optional_default", "max_upload_mb")
+        field_classes = {"partial_weight": LocalizedDecimalField}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        limit = settings.STRATMONITOR["max_upload_mb"]
+        field = self.fields["max_upload_mb"]
+        field.max_value = limit
+        field.validators.append(MaxValueValidator(limit))
+        field.help_text = _("Верхняя граница: %(limit)s МБ.") % {"limit": limit}

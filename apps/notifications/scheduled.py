@@ -67,7 +67,7 @@ class DeadlineLadder:
             if created:
                 new.append(user)
         if new:
-            notify(new, kind, report.event, text, mail=True, mandatory=days <= 1)
+            notify(new, kind, report.event, text, mail=True, mandatory=days <= 1, period=period)
 
 
 class DigestBuilder:
@@ -89,7 +89,7 @@ class DigestBuilder:
     @staticmethod
     def entries(items):
         for deadline, event, period in items:
-            yield event.pk, _("%(date)s · %(code)s · %(title)s · %(period)s") % {
+            yield event.pk, period.pk, _("%(date)s · %(code)s · %(title)s · %(period)s") % {
                 "date": deadline.strftime("%d.%m.%Y"), "code": event.code, "title": event.title, "period": period,
             }
 
