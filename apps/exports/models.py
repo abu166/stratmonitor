@@ -18,6 +18,10 @@ class Export(TimestampedModel):
 
     class Meta:
         db_table = "exports"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(status__in=JobStatus.values), name="export_valid_status"),
+            models.CheckConstraint(condition=models.Q(format__in=ExportFormat.values), name="export_valid_format"),
+        ]
 
     @property
     def is_ready(self):

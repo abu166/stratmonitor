@@ -1,4 +1,5 @@
 import re
+from decimal import Decimal
 
 from django.utils.functional import Promise
 from django.utils.translation import gettext as _
@@ -8,6 +9,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from apps.analytics.metrics import DEPARTMENT_HEADERS, STATUS_LABELS
+from apps.core.decimals import PORTABLE_DECIMAL_DIGITS
 from apps.reports.deadlines import DeadlineResolver
 
 from .data import date_label
@@ -18,6 +20,10 @@ INVALID_XML = re.compile(r"[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF
 class SafeCell:
     @staticmethod
     def set(cell, value):
+        if isinstance(value, Decimal) and len("".join(map(str, value.as_tuple().digits)).rstrip("0")) > PORTABLE_DECIMAL_DIGITS:
+            value = format(value, "f")
+        if isinstance(value, int) and not isinstance(value, bool) and len(str(abs(value)).rstrip("0")) > PORTABLE_DECIMAL_DIGITS:
+            value = str(value)
         if not isinstance(value, (str, Promise)):
             cell.value = value
             return
@@ -66,8 +72,8 @@ class ExcelReportBuilder:
         self._table(book.create_sheet(_("Мероприятия")), [
             _("Код"), _("Направление"), _("Название"), _("Исполнители"), _("Цель"), _("Факт"),
             _("Прогресс, %"), _("Срок"), _("Дата отправки"), _("В срок"), _("Статус"), _("Комментарий ДСК"),
-            _("Файлов"), _("Отчётный период"), _("Единица измерения"),
-        ], data.event_rows(), [14, 30, 48, 36, 14, 14, 16, 15, 18, 12, 25, 42, 12, 25, 20])
+            _("Файлов"), _("Отчётный период"), _("Единица измерения"), _("Задержка, дн."),
+        ], data.event_rows(), [14, 30, 48, 36, 14, 14, 16, 15, 18, 12, 25, 42, 12, 25, 20, 16])
         self._table(book.create_sheet(_("Департаменты")), DEPARTMENT_HEADERS,
                     ([department.short_name, *stats.table_values()] for department, stats in data.departments),
                     [28, 14, 15, 24, 14, 16, 15, 14, 14, 25, 15])

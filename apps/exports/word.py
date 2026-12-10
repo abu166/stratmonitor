@@ -9,9 +9,18 @@ from docx.oxml import OxmlElement
 from docx.shared import Mm, Pt
 
 from apps.analytics.metrics import STATUS_LABELS
+from apps.reports.deadlines import DeadlineResolver
 
 from .data import date_label, event_status
 from .excel import INVALID_XML
+
+
+def submitted_on_time(report):
+    late = DeadlineResolver.was_submitted_late(report)
+    delay = DeadlineResolver.submission_delay(report)
+    if delay is not None and delay > 0:
+        return _("Нет · %(days)s дн.") % {"days": delay}
+    return {True: _("Нет"), False: _("Да"), None: None}[late]
 
 
 def text(value):
@@ -70,10 +79,11 @@ class WordReportBuilder:
             items = list(results)
             document.add_heading(text(direction), level=2)
             self._table(document, [
-                _("Мероприятие"), _("Период"), _("Статус"), _("Комментарий исполнителя"), _("Комментарий ДСК"),
+                _("Мероприятие"), _("Период"), _("Статус"), _("Комментарий исполнителя"), _("Комментарий ДСК"), _("В срок"),
             ], (
                 (str(item.event), str(item.report.reporting_period), event_status(item.report),
-                 item.report.executor_comment, item.report.status_comment)
+                 item.report.executor_comment, item.report.status_comment,
+                 submitted_on_time(item.report))
                 for item in items
             ))
             for item in items:

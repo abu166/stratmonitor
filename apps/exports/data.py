@@ -5,7 +5,7 @@ from django.db.models import Prefetch
 from django.utils.translation import gettext as _
 
 from apps.accounts.models import Department, User
-from apps.analytics.metrics import STATUS_LABELS, UNASSESSED, Timeliness
+from apps.analytics.metrics import STATUS_LABELS, UNASSESSED
 from apps.analytics.progress import ProgressCalculator
 from apps.analytics.queries import (
     EventResult, department_summaries, direction_summaries, filtered_events, filtered_reports, summarize, with_assignments,
@@ -65,14 +65,18 @@ class ExportData:
     def event_rows(self):
         for event, report in ((item.event, item.report) for item in self.results):
             actual, target = actual_and_target(event, report)
-            delay = Timeliness.delay(report)
+            late = DeadlineResolver.was_submitted_late(report)
+            delay = DeadlineResolver.submission_delay(report)
+            deadline = report.submitted_deadline
+            if deadline is None and (report.submitted_at is None or delay is not None):
+                deadline = DeadlineResolver.effective_deadline(report.reporting_period, report)
             executors = ", ".join(str(row.assignable) for row in event.analytics_assignments if row.assignable)
             yield [
                 event.code, str(event.direction), event.title, executors, target, actual,
                 ProgressCalculator.percent(event, report),
-                date_label(DeadlineResolver.effective_deadline(report.reporting_period, report)),
+                date_label(deadline),
                 date_label(DeadlineResolver.local_date(report.submitted_at)) if report.submitted_at else None,
-                (_("Да") if delay <= 0 else _("Нет")) if delay is not None else None,
+                (_("Нет") if late else _("Да")) if late is not None else None,
                 event_status(report), report.status_comment, len(report.attachments.all()), str(report.reporting_period),
-                event.unit,
+                event.unit, max(delay, 0) if delay is not None else None,
             ]

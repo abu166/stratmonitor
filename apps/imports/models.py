@@ -19,6 +19,10 @@ class ImportBatch(TimestampedModel):
 
     class Meta:
         db_table = "import_batches"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(status__in=ImportStatus.values), name="import_valid_status"),
+            models.CheckConstraint(condition=models.Q(source_type__in=ImportSource.values), name="import_valid_source"),
+        ]
 
 
 class ImportRow(TimestampedModel):
@@ -32,7 +36,10 @@ class ImportRow(TimestampedModel):
     class Meta:
         db_table = "import_rows"
         ordering = ("row_number",)
-        constraints = [models.UniqueConstraint(fields=["import_batch", "row_number"], name="import_batch_row_unique")]
+        constraints = [
+            models.UniqueConstraint(fields=["import_batch", "row_number"], name="import_batch_row_unique"),
+            models.CheckConstraint(condition=models.Q(action__in=ImportAction.values), name="import_valid_row_action"),
+        ]
 
     @property
     def actual_display(self):

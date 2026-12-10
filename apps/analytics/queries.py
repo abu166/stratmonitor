@@ -1,6 +1,6 @@
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.db.models import Prefetch, Q
 
@@ -10,6 +10,7 @@ from apps.plan.models import Event, EventAssignee
 from apps.plan.visibility import assignment_types
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.models import EventReport
+from apps.reports.obligations import outstanding_obligations
 
 from .metrics import UNASSESSED, ExecutionIndex, Summary, Timeliness
 
@@ -37,25 +38,30 @@ def filtered_reports(reports, status):
 class EventResult:
     event: Event
     report: EventReport | None
+    obligation_deadline: date | None = None
 
 
-def summarize(results, today):
+def summarize(results, today, *, use_obligations=False):
     reports = [result.report for result in results if result.report is not None]
+    overdue = sum(
+        result.obligation_deadline is not None and result.obligation_deadline < today for result in results
+    ) if use_obligations else None
     return Summary(
         len({result.event.pk for result in results}), ExecutionIndex(result.report for result in results),
-        Timeliness(reports, today), sum(report.state == ReportState.SUBMITTED for report in reports),
+        Timeliness(reports, today, overdue=overdue),
+        sum(report.state == ReportState.SUBMITTED for report in reports),
     )
 
 
-def direction_summaries(results, today):
+def direction_summaries(results, today, *, use_obligations=False):
     groups = defaultdict(list)
     for result in results:
         groups[result.event.direction].append(result)
-    return [(direction, summarize(groups[direction], today))
+    return [(direction, summarize(groups[direction], today, use_obligations=use_obligations))
             for direction in sorted(groups, key=lambda item: (item.number, item.pk))]
 
 
-def department_summaries(results, today, *, department=None):
+def department_summaries(results, today, *, department=None, use_obligations=False):
     groups = defaultdict(list)
     department_type, _ = assignment_types()
     for result in results:
@@ -65,10 +71,10 @@ def department_summaries(results, today, *, department=None):
             ):
                 groups[assignment.assignable_id].append(result)
     departments = Department.objects.in_bulk(groups)
-    rows = [(departments[pk], summarize(items, today)) for pk, items in groups.items() if pk in departments]
+    rows = [(departments[pk], summarize(items, today, use_obligations=use_obligations)) for pk, items in groups.items() if pk in departments]
     return sorted(rows, key=lambda row: (
-        -(row[1].execution.index if row[1].execution.index is not None else -1),
-        -(row[1].timing.on_time if row[1].timing.on_time is not None else -1),
+        -(row[1].execution.ratio if row[1].execution.ratio is not None else -1),
+        -(row[1].timing.on_time_ratio if row[1].timing.on_time_ratio is not None else -1),
         row[0].short_name.casefold(), row[0].pk,
     ))
 
@@ -86,38 +92,43 @@ class DashboardQuery:
         self.events = filtered_events(user, filters)
         self.filters = filters
         self.today = today or DeadlineResolver.local_date()
-        self.period = filters.get("period") or DeadlineResolver.current_period(self.today)
+        self.current_period = DeadlineResolver.current_period(self.today)
+        self.period = filters.get("period") or self.current_period
 
     def run(self):
         reports = EventReport.objects.filter(event__in=self.events).select_related("reporting_period")
         matching = filtered_reports(reports, self.filters.get("status"))
         current = {report.event_id: report for report in reports.filter(reporting_period=self.period)}
-        results = self._current_results(current)
+        obligations = {
+            item.event.pk: item.deadline for item in outstanding_obligations(
+                events=self.events, period=self.period, through=self.today + timedelta(days=14),
+            )
+        } if self.period else {}
+        results = self._current_results(current, obligations)
         department = self.filters.get("department")
         return {
-            "summary": summarize(results, self.today),
-            "directions": direction_summaries(results, self.today),
-            "departments": department_summaries(results, self.today, department=getattr(department, "pk", department)),
+            "summary": summarize(results, self.today, use_obligations=True),
+            "directions": direction_summaries(results, self.today, use_obligations=True),
+            "departments": department_summaries(results, self.today, department=getattr(department, "pk", department),
+                                               use_obligations=True),
             "periods": self._timeline(matching),
             "urgent": self._urgent(results),
         }
 
-    def _current_results(self, reports):
+    def _current_results(self, reports, obligations):
         status = self.filters.get("status")
         for_event = []
         for event in with_assignments(self.events):
             report = reports.get(event.pk)
             if report:
                 report.event = event
-            elif self.filters.get("period"):
-                continue
             actual_status = (report.execution_status if report else None) or UNASSESSED
             if not status or actual_status == status:
-                for_event.append(EventResult(event, report))
+                for_event.append(EventResult(event, report, obligations.get(event.pk)))
         return for_event
 
     def _timeline(self, reports):
-        if self.filters.get("period"):
+        if self.period and self.period != self.current_period:
             reports = reports.filter(reporting_period=self.period)
         periods = defaultdict(list)
         for report in reports.order_by("reporting_period__starts_on"):
@@ -125,13 +136,9 @@ class DashboardQuery:
         return [(period, ExecutionIndex(items).index) for period, items in periods.items()]
 
     def _urgent(self, results):
-        if self.period and self.period.closed_at:
-            return []
-        items = []
-        for event, report in ((item.event, item.report) for item in results):
-            if report and report.state not in {ReportState.DRAFT, ReportState.RETURNED}:
-                continue
-            deadline = DeadlineResolver.effective_deadline(self.period, report) if self.period else event.deadline
-            if deadline <= self.today + timedelta(days=14):
-                items.append((event, deadline))
-        return sorted(items, key=lambda item: (item[1], item[0].code, item[0].pk))
+        limit = self.today + timedelta(days=14)
+        return sorted(
+            ((item.event, item.obligation_deadline) for item in results
+             if item.obligation_deadline is not None and item.obligation_deadline <= limit),
+            key=lambda item: (item[1], item[0].code, item[0].pk),
+        )

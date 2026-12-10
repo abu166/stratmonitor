@@ -1,12 +1,14 @@
 from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
 
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.enums import ExecutionStatus
 from apps.reports.deadlines import DeadlineResolver
+from apps.reports.obligations import OUTSTANDING_STATES
 
 UNASSESSED = "unassessed"
 STATUS_LABELS = dict(ExecutionStatus.choices) | {UNASSESSED: _("Не оценено")}
@@ -24,6 +26,7 @@ class ExecutionIndex:
             self.counts[status if status in ExecutionStatus.values else UNASSESSED] += 1
         self.assessed = sum(self.counts[status] for status in ExecutionStatus.values)
         weight = Decimal(str(settings.STRATMONITOR["partial_weight"]))
+        self.ratio = Fraction(self.done + weight * self.partial) / self.assessed if self.assessed else None
         self.index = percentage(self.done + weight * self.partial, self.assessed)
         self.done_percent = percentage(self.done, self.assessed)
 
@@ -39,25 +42,26 @@ class ExecutionIndex:
 class Timeliness:
     @staticmethod
     def delay(report):
-        if report.submitted_at is None:
-            return None
-        return (DeadlineResolver.local_date(report.submitted_at)
-                - DeadlineResolver.effective_deadline(report.reporting_period, report)).days
+        return DeadlineResolver.submission_delay(report)
 
-    def __init__(self, reports, today):
-        submissions = Counter()
-        self.overdue = 0
+    def __init__(self, reports, today, *, overdue=None):
+        delays = []
+        on_time = submitted = 0
+        self.overdue = overdue if overdue is not None else 0
         for report in reports:
-            delay = self.delay(report)
-            if delay is not None:
-                submissions[delay] += 1
-            elif DeadlineResolver.effective_deadline(report.reporting_period, report) < today:
+            if report.submitted_at:
+                submitted += 1
+                delay = self.delay(report)
+                if delay is not None and delay > 0:
+                    delays.append(delay)
+                late = report.submitted_late if delay is None else delay > 0
+                on_time += late is False
+            if (overdue is None and report.state in OUTSTANDING_STATES and not report.reporting_period.closed_at
+                    and DeadlineResolver.effective_deadline(report.reporting_period, report) < today):
                 self.overdue += 1
-        late_count = sum(count for delay, count in submissions.items() if delay > 0)
-        self.on_time = percentage(submissions.total() - late_count, submissions.total())
-        self.average_delay = round(sum(
-            delay * count for delay, count in submissions.items() if delay > 0
-        ) / late_count, 1) if late_count else None
+        self.on_time_ratio = Fraction(on_time, submitted) if submitted else None
+        self.on_time = percentage(on_time, submitted)
+        self.average_delay = round(sum(delays) / len(delays), 1) if delays else None
 
 
 @dataclass(frozen=True)

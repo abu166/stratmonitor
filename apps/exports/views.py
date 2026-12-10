@@ -1,4 +1,3 @@
-from functools import partial
 from pathlib import Path
 
 from django.conf import settings
@@ -11,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize, role_required
 from apps.core.enums import AuditAction, ExportFormat, JobStatus, Role
-from apps.core.jobs import enqueue
+from apps.core.jobs import enqueue, run_job
 from apps.core.pagination import paginate
 from apps.core.ratelimit import rate_limit
 from apps.plan.models import Event
@@ -35,7 +34,9 @@ def index(request):
                                            filters=form.export_filters())
             AuditLogger.record(AuditAction.EXPORT, export, request=request,
                                changes={"format": export.format, **export.filters})
-            transaction.on_commit(partial(enqueue, "generate_export", {"export_id": export.pk}), robust=True)
+            job = enqueue("generate_export", {"export_id": export.pk}, eager=False)
+            if settings.JOBS_EAGER:
+                transaction.on_commit(lambda: run_job(job.pk), robust=True)
         return redirect("exports")
     page = paginate(request, Export.objects.filter(user=request.user).order_by("-created_at", "-pk"))
     return render(request, "exports/index.html", {"form": form, "page": page})

@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.utils.translation import gettext as _
 
 from apps.accounts.models import Department, User
+from apps.core.decimals import DECIMAL_PLACES, PORTABLE_DECIMAL_DIGITS
 from apps.core.enums import ExecutionStatus, ImportAction, Role, TargetType
 from apps.plan.models import Direction, Event
 from apps.reports.models import EventReport
@@ -26,7 +27,7 @@ class RowValues(forms.Form):
     code = forms.CharField(max_length=50)
     title = forms.CharField(max_length=255, required=False)
     unit = forms.CharField(max_length=40, required=False)
-    target = forms.DecimalField(max_digits=18, decimal_places=2, required=False)
+    target = forms.DecimalField(max_digits=PORTABLE_DECIMAL_DIGITS, decimal_places=DECIMAL_PLACES, required=False)
     actual = forms.CharField(required=False)
     direction = forms.IntegerField(required=False, min_value=1, max_value=5)
     deadline = forms.DateField(required=False, input_formats=["%d.%m.%Y", "%Y-%m-%d"])
@@ -125,6 +126,11 @@ class ImportPreview:
                       updated_at=event.updated_at.isoformat() if event else None)
         parsed["status"] = STATUSES.get(normalized(parsed["status_text"]))
         self._values(raw, values, event, parsed, errors)
+        if event and parsed["target_type"] != event.target_type:
+            try:
+                event.validate_target_type(previous_type=event.target_type, target_type=parsed["target_type"])
+            except ValidationError as error:
+                errors.extend(error.messages)
         if self.period and (parsed["actual"] is not None or parsed["status_text"]):
             error = ReportWorkflow.editability_error(self.period, report_state)
             if error:
