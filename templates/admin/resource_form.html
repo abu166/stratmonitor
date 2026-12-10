@@ -14,9 +14,14 @@
         <a class="button" href="{% url resource.list_url %}">{% translate "Отмена" %}</a>
     </div>
 </form>
-{% if object and object.is_active and resource.slug == "users" and not deleting %}
+{% if object and resource.slug == "users" and not deleting %}
+{% if object.is_active %}
 <form class="mt-4" method="post" action="{% url 'adminpanel:password_link' object.pk %}">
     {% csrf_token %}<button class="button" type="submit">{% translate "Отправить ссылку «Установить пароль»" %}</button>
+</form>
+{% endif %}
+<form class="mt-4" method="post" action="{% url 'adminpanel:end_sessions' object.pk %}">
+    {% csrf_token %}<button class="button" type="submit">{% translate "Завершить все сеансы" %}</button>
 </form>
 {% endif %}
 {% endblock %}
