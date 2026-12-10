@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 0077
+
+app_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+source "$app_dir/deploy/bin/environment.sh"
+load_environment_file "${STRATMONITOR_ENV_FILE:-/etc/stratmonitor/stratmonitor.env}"
+cd -- "$app_dir"
+exec "$app_dir/.venv/bin/python" manage.py "$@"

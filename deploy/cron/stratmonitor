@@ -1,0 +1,12 @@
+SHELL=/bin/bash
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+LANG=C.UTF-8
+TZ=Asia/Almaty
+CRON_TZ=Asia/Almaty
+
+0 9 * * * stratmonitor /srv/stratmonitor/deploy/bin/scheduled deadline_reminders
+*/5 * * * * stratmonitor /srv/stratmonitor/deploy/bin/scheduled personal_reminders
+30 8 * * 1 stratmonitor /srv/stratmonitor/deploy/bin/scheduled weekly_digest
+20 2 * * * stratmonitor /srv/stratmonitor/deploy/bin/scheduled cleanup_data
+45 2 * * * stratmonitor /srv/stratmonitor/deploy/bin/scheduled clearsessions
+10 3 * * * root /srv/stratmonitor/deploy/backup/stratmonitor-backup.sh

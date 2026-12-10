@@ -1,0 +1,23 @@
+[Unit]
+Description=StratMonitor web
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=stratmonitor
+Group=stratmonitor
+WorkingDirectory=/srv/stratmonitor
+EnvironmentFile=/etc/stratmonitor/stratmonitor.env
+UMask=0077
+ExecStartPre=/srv/stratmonitor/.venv/bin/python manage.py preflight
+ExecStart=/srv/stratmonitor/.venv/bin/gunicorn --config /srv/stratmonitor/deploy/gunicorn.conf.py config.wsgi:application
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=45s
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

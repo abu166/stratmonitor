@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 0077
+
+command_name=$1
+case "$command_name" in
+    deadline_reminders|personal_reminders|weekly_digest|cleanup_data|clearsessions) ;;
+    *) exit 2 ;;
+esac
+
+lock_dir=${STRATMONITOR_LOCK_DIR:-/var/lib/stratmonitor/locks}
+# Take the per-command lock before waiting for backup or release maintenance to finish.
+exec 8>"$lock_dir/$command_name.lock"
+flock -n 8 || exit 0
+exec 9>"$lock_dir/writers.lock"
+flock -s 9
+"$(dirname -- "${BASH_SOURCE[0]}")/manage" "$command_name"
+touch -- "$lock_dir/$command_name.ok"
