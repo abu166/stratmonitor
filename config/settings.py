@@ -58,6 +58,7 @@ TEMPLATES = [{
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
         "apps.core.context.navigation",
+        "apps.core.context.branding",
     ]},
 }]
 WSGI_APPLICATION = "config.wsgi.application"
@@ -95,6 +96,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
     {"NAME": "apps.accounts.validators.LettersAndDigitsValidator"},
 ]
+CSRF_FAILURE_VIEW = "apps.core.errors.csrf_failure"
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "accounts:login"
@@ -134,7 +136,9 @@ if flag("TRUST_PROXY_HTTPS"):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 STRATMONITOR = {
+    "organization_name": os.getenv("ORGANIZATION_NAME", "").strip() or "СтратМонитор",
     "partial_weight": 0.5,
+    "mail_optional_default": flag("MAIL_OPTIONAL_DEFAULT", default=True),
     "max_upload_mb": int(os.getenv("MAX_UPLOAD_MB", "20")),
     "allowed_extensions": ("pdf", "doc", "docx", "xls", "xlsx", "jpg", "jpeg", "png"),
     "ladder_days": [30, 14, 7, 3, 1, 0],
