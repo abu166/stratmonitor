@@ -4,7 +4,7 @@ Use [docs/SPEC.md](docs/SPEC.md) as the source of truth. Implement the tasks in 
 
 ## Stack and configuration
 
-- Use Python 3.14 through `.venv/bin/python`, Django 5.2 LTS, openpyxl, python-docx, and psycopg 3 as pinned in `requirements.txt`. Use SQLite locally and in tests and PostgreSQL in production. Use portable Django migrations and the ORM.
+- Use Python 3.14 through `.venv/bin/python`, Django 5.2 LTS, openpyxl, python-docx, and psycopg 3 as pinned in `requirements.txt`. Use SQLite by default locally and in tests. Use PostgreSQL in production and for tests when `TEST_DB=postgres`. Use portable Django migrations and the ORM.
 - Django templates, Alpine.js, Tailwind CSS v4 (`@tailwindcss/cli`), Chart.js, and esbuild are the frontend stack. Add the build scripts to `package.json` to compile `frontend/app.css` and bundle `frontend/app.js` and its chart and feature modules into `static/dist/` with `npm run build`. Serve assets through Django's static-file mechanism. Embed server-supplied data with `json_script`.
 - Set `AUTH_USER_MODEL = "accounts.User"`. Use the application screens in `apps/adminpanel/` for end-user administration. `django.contrib.admin` may remain disabled.
 - `config/env.py` loads `.env` using the Python standard library. Read environment variables in `config/settings.py` and document public keys and placeholders in `.env.example`. Keep domain settings in `STRATMONITOR`, including `partial_weight = 0.5`, `max_upload_mb = 20`, `allowed_extensions` (SPEC §7.3), `ladder_days = [30, 14, 7, 3, 1, 0]`, `import_max_mb = 10`, `import_max_rows = 5000`, and `zip_max_bytes = 2 * 1024**3`.
@@ -18,7 +18,7 @@ apps/core/                       Base layout support, shared utilities
   enums.py                       Role, TargetType, ExecutionStatus, ReportState, other choices
   authz.py                       authorize, role_required, RoleRequiredMixin
   middleware.py                  EnsureUserIsActive, SecurityHeadersMiddleware
-  ratelimit.py                   Cache-based per-action limits
+  ratelimit.py                   Shared database-backed per-action limits
   jobs.py                        Job model, queue and dispatch helpers
   management/commands/           run_worker
   templatetags/ui.py             Shared UI inclusion tags
@@ -59,11 +59,12 @@ storage/private/                 Authorized private files only
 - Always resolve request-supplied event IDs through `get_object_or_404(Event.objects.visible_to(user), pk=...)` or an equivalent scoped lookup, including child IDs through their event. Reuse `apps/plan/visibility.py` for every event list, search, dashboard, calendar, chat, file, export, and JSON query. Personal events and exports also require owner checks.
 - Per write action, use a dedicated `Form` or `ModelForm` with explicit field allowlists, Russian inline validation, and authorization at the view boundary. Wrap multi-row changes such as report transitions and import commits in `transaction.atomic()` and enqueue dependent work after commit.
 - Use `models.TextChoices` or `models.IntegerChoices` in `apps/core/enums.py` for Russian labels and a Tailwind `color` helper. Templates use helpers for enum and role checks. Put reusable template partials under `templates/components/` with inclusion tags in `apps/core/templatetags/ui.py` (`status_badge`, `direction_badge`, `deadline_badge`, `kpi_tile`, `filter_bar`, `empty_state`, `card`).
-- Configure Django DB sessions with `SESSION_COOKIE_HTTPONLY=True` and `SESSION_COOKIE_SAMESITE="Lax"`. Use Django login session rotation and update `last_login_at`. Register `EnsureUserIsActive` and `SecurityHeadersMiddleware` globally for web requests. Use `AUTH_PASSWORD_VALIDATORS` for ten characters minimum plus letters and digits. Build set-password links using `PasswordResetTokenGenerator` and throttle login to five attempts per minute per email and IP through the cache. Use `@rate_limit(...)` in `apps/core/ratelimit.py` for the §7.8 limits and return Russian HTTP 429 responses.
+- Configure Django DB sessions with `SESSION_COOKIE_HTTPONLY=True` and `SESSION_COOKIE_SAMESITE="Lax"`. Use Django login session rotation and update `last_login_at`. Register `EnsureUserIsActive` and `SecurityHeadersMiddleware` globally for web requests. Use `AUTH_PASSWORD_VALIDATORS` for ten characters minimum plus letters and digits. Bind sessions and set-password links to the user's credential version. Throttle login to five attempts per minute per IP and per email/IP pair using database-backed counters. Use `@rate_limit(...)` in `apps/core/ratelimit.py` for the §7.8 limits and return Russian HTTP 429 responses.
 - Set `STORAGE_PRIVATE_ROOT = BASE_DIR / "storage" / "private"`. Keep files outside public static and media paths and use authorized `FileResponse(as_attachment=True)` downloads with sanitized filenames and `nosniff`. Use the standard-library signature checks in `apps/reports/files.py` for matching content and extension, including rejection of macro-enabled files, per SPEC §7.3.
 - Queue exports and Django mail via the DB `Job` model in `apps/core/jobs.py` (`name`, `payload`, `status`, `attempts`, `error`, `run_after`) and `run_worker`. Use `JOBS_EAGER=True` in tests. Use `notify` for database notifications and queued mail. Run `deadline_reminders` daily at 09:00, `personal_reminders` every five minutes, and `weekly_digest` Mondays at 08:30, in Asia/Almaty. Document cron and, if implemented, the optional `run_scheduler` command.
 - Test each new route and every security requirement in SPEC §7. Use the Django test runner with `test_*.py` in app test packages and the shared security test package. Use helper functions from `apps/core/tests/factories.py` for all domain models. Use Django's test helpers without pytest or factory_boy.
 - `seed_demo` only runs with `DEBUG=True` or explicit `--force`, prints the demo logins with password `Password123`, and supports `--reset`. Normal migrations never create demo users.
+  PostgreSQL demo resets require `DEBUG=True`.
 - In the phase 3 README, document the production configuration in SPEC §7.12, including `DEBUG=False`, HTTPS, secure session/CSRF cookies, production HTTPS HSTS, PostgreSQL, Gunicorn installed on the server, nginx serving static files only, the systemd worker and cron, daily DB and private storage backups, and hosting in Kazakhstan.
 
 ## Commands
@@ -72,6 +73,7 @@ Run the tests and build at the end of each implementation task. Verify the deplo
 
 ```sh
 .venv/bin/python manage.py test
+TEST_DB=postgres POSTGRES_DB=stratmonitor_dev .venv/bin/python manage.py test
 npm run build
 .venv/bin/python manage.py check --deploy
 .venv/bin/python manage.py makemigrations --check
