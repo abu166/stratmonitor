@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -9,12 +10,20 @@ from .env import flag, items, load_env
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_env(BASE_DIR / ".env")
 TESTING = "test" in sys.argv[1:2]
-DEBUG = flag("DEBUG", True)
-SECRET_KEY = os.getenv("SECRET_KEY") or (
-    "django-insecure-local-stratmonitor-development-key-not-for-production" if DEBUG or TESTING else ""
-)
-if not SECRET_KEY:
-    raise ImproperlyConfigured("SECRET_KEY is required with DEBUG=False.")
+DEBUG = flag("DEBUG")
+SECRET_KEY = os.getenv("SECRET_KEY", "").strip()
+if DEBUG:
+    SECRET_KEY = SECRET_KEY or "django-insecure-local-stratmonitor-development-key-not-for-production"
+else:
+    key_marker = re.sub(r"[^a-z0-9]", "", SECRET_KEY.lower())
+    placeholder = any(marker in key_marker for marker in (
+        "djangoinsecure", "changeme", "changethis", "replacewith", "placeholder",
+    )) or key_marker.startswith(("development", "devkey", "devsecret", "testkey", "testsecret", "yoursecret"))
+    if len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5 or placeholder:
+        raise ImproperlyConfigured(
+            "With DEBUG=False, set SECRET_KEY to a generated key of at least 50 characters. "
+            "Development keys and placeholders are not allowed."
+        )
 ALLOWED_HOSTS = items("ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]" if DEBUG else "")
 CSRF_TRUSTED_ORIGINS = items("CSRF_TRUSTED_ORIGINS")
 
@@ -95,7 +104,9 @@ EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = flag("EMAIL_USE_TLS")
 EMAIL_TIMEOUT = 20
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "СтратМонитор <no-reply@stratmonitor.test>")
-PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")
+PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "").rstrip("/") or (
+    "http://localhost:8000" if DEBUG or TESTING else ""
+)
 
 LANGUAGE_CODE = "ru"
 TIME_ZONE = "Asia/Almaty"
@@ -124,6 +135,9 @@ STRATMONITOR = {
     "ladder_days": [30, 14, 7, 3, 1, 0],
     "import_max_mb": 10,
     "import_max_rows": 5000,
+    "import_max_columns": 256,
+    "import_max_cell_span": 100,
+    "import_max_logical_cells": 200_000,
     "zip_max_bytes": 2 * 1024**3,
 }
 
