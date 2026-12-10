@@ -15,3 +15,11 @@ Do not change application behaviour except to fix real bugs the new tests expose
 explicitly in your reply. Keep the full suite under ~30 s.
 
 Finish: `.venv/bin/python manage.py test` green, `npm run build` OK.
+
+ALSO (bug found by the coordinator in a live restore drill on PostgreSQL 17):
+- `deploy/backup/stratmonitor-restore.sh` calls `pg_restore --single-transaction ... "$pair/database.dump"`
+  without `--dbname`; pg_restore does NOT read PGDATABASE for the target and fails with
+  "one of -d/--dbname and -f/--file must be specified". Pass `--dbname="$PGDATABASE"` (connection params
+  from PG* env). Extend the backup/restore fixture tests so they assert the restore invocation targets
+  the isolated *_restore database (e.g. stub pg_restore on PATH that records its argv and fails without
+  --dbname/-d). Review backup.sh/postgres.sh for any similar assumption.

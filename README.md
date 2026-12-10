@@ -92,14 +92,7 @@ TEST_DB=postgres POSTGRES_DB=stratmonitor_dev .venv/bin/python manage.py test
 
 После обновления с добавлением версий учётных данных пользователи должны войти заново. Для ранее отправленных ссылок установки пароля администратор может запросить новые.
 
-Пример crontab для Cronie. Укажите каталог установки и запускайте команды от пользователя приложения. Если cron не поддерживает `CRON_TZ`, настройте часовой пояс планировщика сервера на `Asia/Almaty`.
-
-```cron
-CRON_TZ=Asia/Almaty
-0 9 * * * cd /srv/stratmonitor && .venv/bin/python manage.py deadline_reminders
-*/5 * * * * cd /srv/stratmonitor && .venv/bin/python manage.py personal_reminders
-30 8 * * 1 cd /srv/stratmonitor && .venv/bin/python manage.py weekly_digest
-```
+Расписание рабочей среды задано в [deploy/cron/stratmonitor](deploy/cron/stratmonitor). Напоминания запускаются ежедневно в 09:00, личные напоминания каждые пять минут, дайджест по понедельникам в 08:30. Все времена указаны для Asia/Almaty.
 
 `NotificationChannels` в первой версии использует уведомления в приложении и электронную почту. Пользователь может отключить необязательные письма в профиле. Напоминания за день до срока, в день срока и при просрочке доставляются независимо от этой настройки. Интеграция с Telegram относится к последующим версиям.
 
@@ -112,61 +105,103 @@ CRON_TZ=Asia/Almaty
 
 ## Рабочая среда
 
-Размещайте приложение, PostgreSQL, приватное хранилище и резервные копии на территории Казахстана в соответствии с требованиями к размещению персональных данных из Закона РК «О персональных данных и их защите».
+Размещайте приложение, PostgreSQL, приватное хранилище и резервные копии в Казахстане в соответствии с Законом РК «О персональных данных и их защите». Пример установки рассчитан на Linux с systemd, nginx 1.19.4+, PostgreSQL и cron.
 
-1. Настройте PostgreSQL через параметры `POSTGRES_*` из `.env.example`. При `DEBUG=False` SQLite требует явного параметра `ALLOW_SQLITE_IN_PRODUCTION=True`. Задайте `DEBUG=False`, уникальный сгенерированный `SECRET_KEY`, домен в `ALLOWED_HOSTS`, HTTPS-адрес в `PUBLIC_BASE_URL` для ссылок в письмах и доверенный HTTPS-источник в `CSRF_TRUSTED_ORIGINS`. По умолчанию `DEBUG=False`. В этом режиме приложение откажется запускаться, если ключ отсутствует, содержит менее 50 символов или является шаблоном либо ключом для разработки. Настройте SMTP и ограничьте права на файл `.env`.
-2. Завершайте TLS в nginx. Django с `DEBUG=False` перенаправляет HTTP на HTTPS, устанавливает `SESSION_COOKIE_SECURE=True` и `CSRF_COOKIE_SECURE=True` и отправляет HSTS на HTTPS. За nginx включите `TRUST_PROXY_HTTPS=True` и `TRUST_PROXY_CLIENT_IP=True`, если nginx перезаписывает соответствующие заголовки. Сессии используют `django.contrib.sessions.backends.db`, `HttpOnly` и `SameSite=Lax`. Браузер хранит идентификатор, данные сессии остаются в БД.
-3. Установите Gunicorn на сервере отдельно от закреплённого набора зависимостей (`pip install gunicorn` в серверном виртуальном окружении). Соберите клиентские файлы, выполните миграции, соберите статику в каталог nginx и проверьте конфигурацию.
+### Установка и выпуск
+
+1. Создайте отдельного системного пользователя и разместите релиз в `/srv/stratmonitor`. Оставьте код, зависимости и сценарии выпуска во владении доверенного пользователя развёртывания. Пользователю приложения нужны права записи в собранную статику, приватное хранилище и каталог блокировок.
 
    ```sh
-   npm run build
-   .venv/bin/python manage.py migrate
-   .venv/bin/python manage.py collectstatic --noinput
-   .venv/bin/python manage.py check --deploy
-   .venv/bin/gunicorn config.wsgi:application --bind 127.0.0.1:8000
+   sudo useradd --system --user-group --home-dir /srv/stratmonitor --shell /usr/sbin/nologin stratmonitor
+   sudo install -d -o root -g stratmonitor -m 0750 /etc/stratmonitor
+   sudo install -d -o stratmonitor -g stratmonitor -m 0700 /srv/stratmonitor/storage/private /var/lib/stratmonitor/locks
+   sudo install -d -o stratmonitor -g stratmonitor -m 0755 /srv/stratmonitor/staticfiles
+   sudo install -o root -g stratmonitor -m 0640 .env.example /etc/stratmonitor/stratmonitor.env
    ```
 
-4. Настройте nginx на выдачу только собранной статики по `/static/`. Все остальные маршруты обслуживает Gunicorn. Каталог `storage/` остаётся вне корня сайта, а права записи в `storage/private/` принадлежат пользователю приложения.
+2. Заполните `/etc/stratmonitor/stratmonitor.env` и создайте отдельную БД PostgreSQL. Используйте по одной записи `KEY=value` на строку, без подстановок и концевых комментариев. Для значения с пробелами используйте внешние кавычки. Укажите `DEBUG=False`, сгенерированный `SECRET_KEY`, параметры `POSTGRES_*`, `JOBS_EAGER=False`, точный домен в `ALLOWED_HOSTS` и один и тот же HTTPS-источник в `PUBLIC_BASE_URL` и `CSRF_TRUSTED_ORIGINS`. Для поставляемого nginx включите `TRUST_PROXY_HTTPS=True` и `TRUST_PROXY_CLIENT_IP=True`. Настройте SMTP с проверенным адресом отправителя и `EMAIL_TIMEOUT`. Выберите STARTTLS (`EMAIL_USE_TLS=True`) или TLS с момента подключения (`EMAIL_USE_SSL=True`) согласно настройкам реле. Если используете локальный `.env` для разработки, храните его с правами `0600`.
 
-   Первый запрос по ссылке установки пароля содержит токен в URL. Отключите журнал доступа для всего префикса `/accounts/set-password/` или удаляйте URL из соответствующих записей на каждом прокси. Если включено журналирование запросов Gunicorn, примените к нему ту же фильтрацию.
+3. Установите зависимости в серверное окружение Python 3.14. Установите Gunicorn на сервере отдельно от `requirements.txt`. Для сборки используйте Node 25, указанный в `package.json` (сборка проверена на Node 25.8.0 / npm 11.11.0). Выполняйте команды из каталога релиза.
+
+   ```sh
+   python3.14 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.txt
+   .venv/bin/python -m pip install gunicorn
+   npm ci
+   npm run build
+   sudo -u stratmonitor deploy/bin/manage collectstatic --noinput
+   sudo -u stratmonitor deploy/bin/manage preflight
+   sudo -u stratmonitor deploy/bin/manage check --deploy
+   sudo -u stratmonitor deploy/bin/manage migrate --noinput
+   ```
+
+   При обновлении подготовьте статику заранее. Django использует `ManifestStaticFilesStorage`, а nginx кэширует файлы с хешем имени. Сохраните манифест, статику и код предыдущего релиза для отката. Выполните миграцию с остановленными веб-процессом и worker и заблокированным cron, затем перезапустите сервисы. Порядок выпуска: `npm ci → npm run build → collectstatic → проверки → migrate → restart`.
+
+4. Установите [веб-сервис](deploy/systemd/stratmonitor-web.service) и [worker](deploy/systemd/stratmonitor-worker.service). Оба используют отдельного пользователя, `EnvironmentFile`, `UMask=0077` и journald. [Конфигурация Gunicorn](deploy/gunicorn.conf.py) привязывает сервер к loopback и задаёт тайм-ауты.
+
+   ```sh
+   sudo install -m 0644 deploy/systemd/stratmonitor-{web,worker}.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now stratmonitor-web stratmonitor-worker
+   # Для следующего выпуска
+   sudo systemctl restart stratmonitor-web stratmonitor-worker
+   ```
+
+5. Установите [конфигурацию nginx](deploy/nginx/stratmonitor.conf) в каталог, подключаемый из блока `http`. Замените домен и пути сертификатов, удалите конфликтующий стандартный сайт, включите `TRUST_PROXY_HTTPS=True` и `TRUST_PROXY_CLIENT_IP=True` за этим прокси. nginx перезаписывает `Host`, `X-Forwarded-Proto`, `X-Real-IP` и идентификатор запроса. nginx отдаёт только `STATIC_ROOT` по `/static/` и запрещает доступ к `/storage/`. Приватные файлы выдаёт Django после проверки прав. Для HTTPS Django включает `SESSION_COOKIE_SECURE=True`, `CSRF_COOKIE_SECURE=True` и HSTS. Если политика университета требует HSTS для поддоменов или preload, согласуйте флаги Django и значение заголовка в nginx.
+
+   ```sh
+   sudo install -m 0644 deploy/nginx/stratmonitor.conf /etc/nginx/conf.d/stratmonitor.conf
+   sudo nginx -t
+   sudo systemctl reload nginx
+   ```
+
+   nginx отключает журнал доступа для запросов с токеном установки пароля. Остальные записи содержат идентификатор запроса, HTTP-статус и длительность. Локация наследует остальные настройки из блока `server`.
 
    ```nginx
-   # В контексте server, чтобы заголовки наследовались обеими прокси-локациями.
-   proxy_set_header Host $host;
-   proxy_set_header X-Forwarded-Proto $scheme;
-   proxy_set_header X-Real-IP $remote_addr;
-   client_max_body_size 64m;
-
-   location /static/ {
-       alias /srv/stratmonitor/staticfiles/;
-   }
-   location /storage/ {
-       return 404;
-   }
    location ^~ /accounts/set-password/ {
        access_log off;
        proxy_pass http://127.0.0.1:8000;
    }
-   location / {
-       proxy_pass http://127.0.0.1:8000;
-   }
    ```
 
-5. Запустите обработчик очереди через systemd и установите crontab выше. Счётчики ограничений запросов общие для веб-процессов и хранятся в БД. Обработчик очереди удаляет истёкшие счётчики.
+   Лимит по умолчанию составляет 10 файлов и 63 МиБ файлов на запрос. Сохраняются отдельные лимиты 20 МиБ для подтверждения и 10 МиБ для импорта. nginx принимает 64 МиБ с учётом 1 МиБ служебных данных формы. При изменении `UPLOAD_TOTAL_MB` измените `client_max_body_size` на то же значение плюс 1 МиБ. Django пишет загружаемые файлы во временный каталог, поэтому учитывайте место для параллельных запросов.
 
-   ```systemd
-   [Unit]
-   Description=StratMonitor queue worker
-   After=network.target
+6. Установите [cron](deploy/cron/stratmonitor). Проверьте время сервера, tzdata, NTP и локаль `C.UTF-8`. Если cron не поддерживает `CRON_TZ`, настройте сам планировщик на Asia/Almaty. Следите за временем изменения файлов `/var/lib/stratmonitor/locks/*.ok` и настройте доставку ошибок cron в мониторинг. Ночные операции включают очистку сессий, данных и резервное копирование.
 
-   [Service]
-   User=stratmonitor
-   WorkingDirectory=/srv/stratmonitor
-   ExecStart=/srv/stratmonitor/.venv/bin/python manage.py run_worker
-   Restart=on-failure
-
-   [Install]
-   WantedBy=multi-user.target
+   ```sh
+   sudo install -m 0644 deploy/cron/stratmonitor /etc/cron.d/stratmonitor
    ```
 
-6. Ежедневно резервируйте PostgreSQL и `storage/private/`. Храните копии с ограниченным доступом и регулярно проверяйте восстановление БД и файлов вместе.
+7. Создайте первую учётную запись ИТ-администратора через терминал с ограниченным доступом.
+
+   ```sh
+   sudo -u stratmonitor deploy/bin/manage bootstrap_admin --email admin@example.kz --name 'Имя Фамилия'
+   ```
+
+   Команда выводит секретную одноразовую ссылку. Добавьте `--send-email`, чтобы передать её в почтовую очередь. После входа администратор создаёт учётную запись ДСК и открывает отчётный период. ДСК создаёт план и направления. Проверьте через nginx вход с CSRF, CSS и оба JS-бандла, ответы 200/403/413/502 и отсутствие токенов в журналах. Проверьте письмо установки пароля и необязательное уведомление в тестовом почтовом ящике.
+
+### Миграции PostgreSQL и откат
+
+Перед обновлением сделайте согласованную пару копий БД и файлов. Запланируйте окно обслуживания для миграций данных и выполните пробный запуск на изолированной копии с соответствующей версией PostgreSQL. Проверьте исходные значения, время выполнения и блокировки. В старых миграциях `reports.0003` и `notifications.0004–0005` есть заполнение данных. Номера и порядок уже выпущенных миграций сохранены. Для новых больших обновлений переносите заполнение данных в отдельные миграции с пакетной обработкой.
+
+Перед `migrate` остановите web и worker и держите эксклюзивную блокировку `/var/lib/stratmonitor/locks/writers.lock` до завершения обновления. Для команды миграции установите `PGOPTIONS='-c lock_timeout=5s -c statement_timeout=15min'` с помощью `sudo -u stratmonitor env PGOPTIONS=…`. Проверьте план через `migrate --plan`. В случае отката после изменения данных используйте код, статический манифест и проверенную пару БД и файлов одного выпуска.
+
+### Резервное копирование и проверка восстановления
+
+[Сценарий резервного копирования](deploy/backup/stratmonitor-backup.sh) берёт общую блокировку с cron, останавливает web и worker, сохраняет `pg_dump -Fc` и архив `storage/private/`, затем возвращает ранее работавшие сервисы. Остановите любые внешние процессы записи на время копирования. Пара и SHA-256 публикуются в каталоге с одним UTC-штампом. По умолчанию локальные пары хранятся 14 дней. Укажите `BACKUP_DIR` на зашифрованном томе, перенесите копии на отдельный защищённый носитель в Казахстане и проверяйте возраст последней пары.
+
+Для учения по восстановлению используйте отдельную установку той же версии, отдельного пользователя PostgreSQL и пустую БД с именем, оканчивающимся на `_restore`. Укажите новый абсолютный `RESTORE_STORAGE_DIR`, например `/srv/stratmonitor-restore/storage`. Ограничьте доступ к стенду и заблокируйте исходящий SMTP на уровне сети. Для тестового Django можно выбрать `django.core.mail.backends.dummy.EmailBackend` и запустить в изолированной среде без штатных производственных сервисов и cron.
+
+```sh
+STRATMONITOR_ENV_FILE=/etc/stratmonitor/restore.env \
+    deploy/backup/stratmonitor-restore.sh /путь/к/копии/20261210T220000Z
+```
+
+Запускайте сценарий от владельца стенда с доступом к копии. Он проверяет SHA-256, распаковывает файлы с правами `0700/0600` и восстанавливает БД одной транзакцией. Сверьте несколько SHA-256 подтверждений с записями БД. Войдите с разрешённой и посторонней учётными записями и проверьте, что выгрузки и подтверждения выдаются только с нужными правами. Зафиксируйте время восстановления и возраст данных, удалите стенд после согласованной проверки.
+
+### Мониторинг, сроки хранения и сеансы
+
+- `GET /healthz` проверяет веб-процесс. `GET /readyz` проверяет БД за ограниченное время и при сбое возвращает общий ответ 503. Проверки не требуют входа.
+- Запускайте `deploy/bin/manage queue_status --json` от пользователя приложения. Ненулевой код означает просроченную блокировку, ошибку за 24 часа, недоступную БД или превышение порогов глубины и возраста очереди. Сопоставляйте HTTP 5xx по `X-Request-ID` и ошибки почты по полям `job_id`, `kind` и `outcome` в journald. Для письма установки пароля запросите новую ссылку через администрирование.
+- Просмотрите объём удаления через `deploy/bin/manage cleanup_data --dry-run`. Сроки `RETENTION_*` заданы в днях, ноль отключает очистку категории. Удаляются завершённые выгрузки и импорты вместе с файлами, прочитанные уведомления, завершённые задания и старые журналы напоминаний закрытых периодов. Для старых заданий без даты завершения используется время запланированной попытки. При повторном открытии старого периода очищенные записи дедупликации могут появиться снова. Аудит, отчёты и подтверждающие документы сохраняются.
+- Сессии хранятся в БД. Cookie содержит идентификатор с `HttpOnly` и `SameSite=Lax`. `SESSION_COOKIE_AGE` — абсолютный предел с момента входа (8 часов), `SESSION_IDLE_TIMEOUT` — скользящий срок без действий (1 час). Фоновые запросы чата и проверки здоровья сеанс не продлевают. После обновления со старого формата пользователям потребуется войти снова.
