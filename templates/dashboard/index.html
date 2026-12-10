@@ -1,0 +1,80 @@
+{% extends "layouts/base.html" %}
+{% load i18n static ui %}
+{% block title %}{% translate "Главная" %} · {% translate "СтратМонитор" %}{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <h1>{% translate "Главная" %}</h1>
+    {% if active_period %}<p class="muted">{{ active_period }}</p>{% endif %}
+</div>
+{% filter_bar form %}
+{% if summary %}
+<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+    {% for label, value, percent in summary.kpis %}
+        {% if value is None %}{% kpi_tile label "—" %}
+        {% elif percent %}{% with formatted=value|floatformat:"-1"|add:"%" %}{% kpi_tile label formatted %}{% endwith %}
+        {% else %}{% kpi_tile label value %}{% endif %}
+    {% endfor %}
+</div>
+{% if summary.assigned or periods %}
+<div class="card-grid">
+    {% if summary.assigned %}
+    <section class="surface min-w-0">
+        <h2 id="status-title">{% translate "Статусы исполнения" %}</h2>
+        <div class="relative h-64"><canvas id="chart-status" role="img" aria-labelledby="status-title"></canvas></div>
+        <ul class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            {% for item in charts.statuses %}<li><a href="{{ item.url }}">{{ item.label }} ({{ item.count }})</a></li>{% endfor %}
+        </ul>
+    </section>
+    <section class="surface min-w-0">
+        <h2 id="direction-title">{% translate "Исполнение по направлениям" %}</h2>
+        <div class="relative h-64"><canvas id="chart-direction" role="img" aria-labelledby="direction-title"></canvas></div>
+    </section>
+    {% endif %}
+    <section class="surface min-w-0">
+        <h2 id="rating-title">{% translate "Рейтинг департаментов" %}</h2>
+        {% if charts.departments %}
+            <div class="relative h-72"><canvas id="chart-department" role="img" aria-labelledby="rating-title"></canvas></div>
+        {% else %}{% empty_state _("Нет оценённых отчётов департаментов.") %}{% endif %}
+    </section>
+    <section class="surface min-w-0">
+        <h2 id="period-title">{% translate "Индекс исполнения по периодам" %}</h2>
+        {% if periods %}
+            <div class="relative h-64"><canvas id="chart-period" role="img" aria-labelledby="period-title"></canvas></div>
+        {% else %}{% empty_state _("Нет отчётов по периодам.") %}{% endif %}
+    </section>
+</div>
+{{ charts|json_script:"dashboard-data" }}
+<script type="module" src="{% static 'dist/charts/dashboard.js' %}"></script>
+{% else %}{% empty_state _("По выбранным фильтрам мероприятий нет.") %}{% endif %}
+<section class="surface space-y-3">
+    <h2>{% translate "Горящие сроки" %}</h2>
+    {% if urgent %}
+        <ul class="people-list">
+            {% for event, deadline in urgent %}
+            <li class="flex flex-wrap items-center justify-between gap-2">
+                <a href="{% url 'plan:detail' event.pk %}{% if active_period %}?period={{ active_period.pk }}{% endif %}">{{ event.code }} · {{ event.title }}</a>
+                {% deadline_badge deadline %}
+            </li>
+            {% endfor %}
+        </ul>
+    {% else %}{% empty_state _("Нет просроченных или ближайших сроков.") %}{% endif %}
+</section>
+<section class="space-y-3">
+    <h2>{% translate "Департаменты" %}</h2>
+    {% if departments %}
+        <div class="surface table-wrap">
+            <table>
+                <thead><tr>{% for label in department_headers %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                    {% for department, stats in departments %}
+                        <tr><th scope="row">{{ department.short_name }}</th>
+                            {% for value in stats.table_values %}<td>{{ value|default_if_none:"—" }}</td>{% endfor %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}{% empty_state _("Нет назначений департаментам.") %}{% endif %}
+</section>
+{% endif %}
+{% endblock %}

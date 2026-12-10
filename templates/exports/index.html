@@ -1,0 +1,37 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{% translate "Отчёты и выгрузка" %} · {% translate "СтратМонитор" %}{% endblock %}
+{% block content %}
+<h1>{% translate "Отчёты и выгрузка" %}</h1>
+<form method="post" class="surface filters">
+    {% csrf_token %}
+    <div class="filter-grid">{% include "components/fields.html" %}</div>
+    <button class="button primary" type="submit">{% translate "Запросить выгрузку" %}</button>
+</form>
+<section class="space-y-3">
+    <div class="page-heading">
+        <h2>{% translate "Мои выгрузки" %}</h2>
+        <a href="{{ request.get_full_path }}" class="button compact">{% translate "Обновить список" %}</a>
+    </div>
+    {% if page %}
+        <div class="surface table-wrap"><table>
+            <thead><tr>
+                <th>{% translate "Запрошено" %}</th><th>{% translate "Диапазон" %}</th>
+                <th>{% translate "Формат" %}</th><th>{% translate "Статус" %}</th><th>{% translate "Файл" %}</th>
+            </tr></thead>
+            <tbody>
+                {% for export in page %}
+                <tr>
+                    <td>{{ export.created_at|date:"d.m.Y H:i" }}</td>
+                    <td>{{ export.display_range }}</td>
+                    <td>{{ export.get_format_display }}</td>
+                    <td>{{ export.get_status_display }}{% if export.error %}<p class="errorlist">{{ export.error }}</p>{% endif %}</td>
+                    <td>{% if export.is_ready %}<a href="{% url 'export_download' export.pk %}">{% translate "Скачать" %}</a>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table></div>
+        {% include "components/pagination.html" %}
+    {% else %}{% empty_state _("Выгрузок пока нет.") %}{% endif %}
+</section>
+{% endblock %}

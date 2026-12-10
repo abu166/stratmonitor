@@ -1,0 +1,24 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{% translate "Импорт" %} · {% translate "СтратМонитор" %}{% endblock %}
+{% block content %}
+<h1>{% translate "Импорт" %}</h1>
+<form method="post" enctype="multipart/form-data" class="surface form-stack form-width">
+    {% csrf_token %}
+    <p class="muted">{% translate "Загрузите файл .xlsx или .docx, выберите таблицу и проверьте строки перед применением." %}</p>
+    {% include "components/fields.html" %}
+    <div><button class="button primary" type="submit">{% translate "Загрузить" %}</button></div>
+</form>
+<h2>{% translate "Мои импорты" %}</h2>
+{% if page %}
+<ul class="surface people-list">
+    {% for batch in page %}
+    <li class="flex flex-wrap items-center justify-between gap-2">
+        <a href="{% url 'import_preview' batch.pk %}">{{ batch.original_name }}</a>
+        <span class="muted">{{ batch.get_status_display }} · {{ batch.created_at|date:"d.m.Y H:i" }}</span>
+    </li>
+    {% endfor %}
+</ul>
+{% include "components/pagination.html" %}
+{% else %}{% empty_state _("Импортов пока нет.") %}{% endif %}
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Предпросмотр импорта" %} · {% translate "СтратМонитор" %}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'imports' %}">{% translate "К списку импортов" %}</a>
+<div class="page-heading">
+    <h1>{% translate "Предпросмотр импорта" %}</h1>
+    {% if form %}
+        <a class="button" href="{% url 'import_mapping' batch.pk %}?table={{ batch.summary.table }}">{% translate "Изменить сопоставление" %}</a>
+    {% else %}<p>{{ batch.get_status_display }}</p>{% endif %}
+</div>
+<p class="muted">{{ batch.original_name }}</p>
+<p>{% blocktranslate with create=batch.summary.create|default:"0" update=batch.summary.update|default:"0" skip=batch.summary.skip|default:"0" %}Создать: {{ create }} · Обновить: {{ update }} · Пропустить: {{ skip }}{% endblocktranslate %}</p>
+<div class="surface table-wrap">
+    <table>
+        <thead><tr>
+            <th>{% translate "Строка" %}</th><th>{% translate "Мероприятие" %}</th><th>{% translate "Направление" %}</th>
+            <th>{% translate "Исполнители" %}</th><th>{% translate "Цель / факт" %}</th><th>{% translate "Срок" %}</th>
+            <th>{% translate "Статус и комментарий" %}</th><th>{% translate "Действие" %}</th><th>{% translate "Ошибки" %}</th>
+        </tr></thead>
+        <tbody>
+            {% for row in page %}{% with item=row.parsed %}
+            <tr>
+                <td>{{ row.row_number }}</td><td>{{ item.code }} · {{ item.title }}</td><td>{{ item.direction_name }}</td>
+                <td>{% for recipient in item.executors %}{{ recipient.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+                <td>{{ item.target|default_if_none:"—" }} / {{ row.actual_display }} {{ item.unit|default_if_none:"" }}</td>
+                <td>{{ row.deadline_display }}</td>
+                <td>{{ item.status_text }}{% if row.status_display %}<br>{{ row.status_display }}{% endif %}{% if item.comment %}<p>{{ item.comment }}</p>{% endif %}</td>
+                <td>{{ row.get_action_display }}</td><td>{% for error in row.errors %}<p class="errorlist">{{ error }}</p>{% endfor %}</td>
+            </tr>
+            {% endwith %}{% endfor %}
+        </tbody>
+    </table>
+</div>
+{% include "components/pagination.html" %}
+{% if form %}
+<form method="post" class="surface form-stack form-width">
+    {% csrf_token %}
+    {% include "components/fields.html" %}
+    <div><button type="submit" class="button primary">{% translate "Применить импорт" %}</button></div>
+</form>
+{% endif %}
+{% endblock %}
