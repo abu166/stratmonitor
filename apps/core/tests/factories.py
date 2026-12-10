@@ -167,3 +167,14 @@ def make_import_row(batch=None, **fields):
 
 def make_job(**fields):
     return _make(Job, {"name": "send_mail"}, fields)
+
+
+def make_current_period(**fields):
+    from datetime import timedelta
+
+    today = timezone.localdate()
+    return make_period(**({
+        "year": today.year, "half": Half.FIRST if today.month < 10 else Half.SECOND,
+        "submission_opens_on": today - timedelta(days=2),
+        "submission_deadline": today + timedelta(days=10),
+    } | fields))

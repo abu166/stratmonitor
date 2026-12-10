@@ -1,0 +1,76 @@
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase
+from django.urls import reverse
+
+from apps.core.enums import Role
+from apps.core.tests.factories import make_assignee, make_department, make_event, make_message, make_observer, make_user
+from apps.notifications.models import Notification
+
+
+class EventChatTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        department = make_department()
+        cls.event = make_event()
+        cls.responsible = make_user(department=department)
+        cls.staff = make_user(department=department)
+        cls.head = make_user(role=Role.DEPT_HEAD, department=department)
+        cls.official = make_user(role=Role.OFFICIAL)
+        cls.admin = make_user(role=Role.ADMIN)
+        cls.leader = make_user(role=Role.LEADERSHIP)
+        cls.outsider = make_user(department=make_department())
+        cls.observer = make_user()
+        make_assignee(cls.event, department, responsible_user=cls.responsible)
+        make_assignee(cls.event, cls.official)
+        make_observer(cls.event, cls.observer)
+
+    def setUp(self):
+        cache.clear()
+        self.detail = reverse("plan:detail", args=[self.event.pk], query={"tab": "chat"})
+        self.updates = reverse("plan:chat:updates", args=[self.event.pk])
+        self.post = reverse("plan:chat:post", args=[self.event.pk])
+
+    def test_read_and_write_participation(self):
+        make_message(self.event, self.official)
+        for user, expected in ((self.staff, 403), (self.outsider, 404), (self.admin, 403)):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(self.detail).status_code, expected)
+            self.assertEqual(self.client.get(self.updates).status_code, expected)
+            self.assertEqual(self.client.post(self.post, {"body": "Сообщение"}).status_code, expected)
+        make_observer(self.event, self.admin)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(self.detail), "Согласовали отчёт")
+        self.assertEqual(self.client.get(self.updates).status_code, 200)
+        self.assertEqual(self.client.post(self.post, {"body": "Сообщение"}).status_code, 403)
+        for user in (self.responsible, self.head, self.official, self.observer, self.leader, self.event.created_by):
+            self.client.force_login(user)
+            self.assertEqual(self.client.get(self.updates).status_code, 200)
+            self.assertEqual(self.client.post(self.post, {"body": "Сообщение"}).status_code, 302)
+
+    def test_escape_chat_and_poll_after_cursor(self):
+        first = make_message(self.event, self.head)
+        self.client.force_login(self.responsible)
+        payload = "<script>alert(1)</script>\nНовая строка"
+        self.assertEqual(self.client.post(self.post, {"body": payload}).status_code, 302)
+        content = self.client.get(self.detail)
+        self.assertNotContains(content, "<script>alert(1)</script>")
+        self.assertContains(content, "&lt;script&gt;alert(1)&lt;/script&gt;<br>Новая строка")
+        data = self.client.get(self.updates, {"after": first.pk}).json()["messages"]
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]["body"], payload)
+        self.assertEqual(self.client.get(self.updates, {"after": "-1"}).status_code, 400)
+
+    def test_chat_notifications_are_database_only_and_deduplicated(self):
+        self.client.force_login(self.responsible)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.post, {"body": "Новая информация"})
+            self.client.post(self.post, {"body": "Дополнение"})
+        rows = Notification.objects.filter(event=self.event, kind="NewChatMessage").values_list("user_id", flat=True)
+        self.assertCountEqual(rows, [self.head.pk, self.official.pk, self.observer.pk, self.leader.pk, self.event.created_by_id])
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(self.client.get(self.post).status_code, 405)
+        self.assertContains(self.client.post(self.post, {"body": " "}), "Обязательное поле.")
+        for _ in range(17):
+            self.assertEqual(self.client.post(self.post, {"body": "Уточнение"}).status_code, 302)
+        self.assertContains(self.client.post(self.post, {"body": "Уточнение"}), "Слишком много запросов", status_code=429)

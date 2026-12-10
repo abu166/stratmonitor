@@ -142,5 +142,7 @@ class AdministrationTests(TestCase):
         self.assertContains(response, "Периоды")
         self.assertContains(response, "Проверка")
         self.assertNotContains(response, "Администрирование")
-        for name in ("calendar", "review", "exports", "imports"):
+        self.assertContains(self.client.get(reverse("calendar")), "Добавить личное событие")
+        self.assertContains(self.client.get(reverse("review")), "Нет отчётов на проверке.")
+        for name in ("exports", "imports"):
             self.assertContains(self.client.get(reverse(name)), "Раздел пока недоступен.")
