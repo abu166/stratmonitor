@@ -1,3 +1,6 @@
+from datetime import timedelta
+from unittest.mock import patch
+
 from django.core import mail
 from django.core.management import call_command
 from django.db import connection, transaction
@@ -5,6 +8,7 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.core.tests.form_client import FormClient
 from apps.core.enums import JobStatus, Role
 from apps.core.jobs import Job, run_job
 from apps.core.tests.factories import (
@@ -15,6 +19,8 @@ from apps.notifications.services import notify
 
 
 class NotificationTests(TestCase):
+    client_class = FormClient
+
     def test_bell_shows_ten_and_read_actions_are_owner_scoped(self):
         user = make_user(department=make_department())
         event = make_event()
@@ -36,8 +42,15 @@ class NotificationTests(TestCase):
         self.assertEqual(self.client.post(reverse("notifications:read", args=[foreign.pk])).status_code, 404)
         self.assertEqual(self.client.post(read, {"next": "https://elsewhere.invalid/"}).url, reverse("home"))
         current.refresh_from_db()
-        self.assertIsNotNone(current.read_at)
-        self.assertEqual(self.client.post(reverse("notifications:read_all")).status_code, 302)
+        original_read_at = current.read_at
+        self.assertIsNotNone(original_read_at)
+        with patch("apps.notifications.views.timezone.now", return_value=original_read_at + timedelta(minutes=1)):
+            self.assertEqual(self.client.post(read).status_code, 302)
+            self.assertEqual(self.client.post(reverse("notifications:read_all")).status_code, 302)
+        current.refresh_from_db()
+        hidden.refresh_from_db()
+        self.assertEqual(current.read_at, original_read_at)
+        self.assertIsNone(hidden.read_at)
         self.assertEqual(self.client.get(reverse("home")).context["notification_unread_count"], 0)
         foreign.refresh_from_db()
         self.assertIsNone(foreign.read_at)

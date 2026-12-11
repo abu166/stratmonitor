@@ -5,10 +5,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from django.test import Client, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.core.tests.form_client import FormClient
 from apps.audit.models import AuditLog
 from apps.core.enums import AuditAction, ExecutionStatus, Half, ReportState, Role, TargetType
 from apps.core.tests.factories import (
@@ -21,6 +22,8 @@ from apps.plan.visibility import assignment_types
 
 
 class EventViewsTests(TestCase):
+    client_class = FormClient
+
     @classmethod
     def setUpTestData(cls):
         cls.department, cls.other = make_department(), make_department()
@@ -127,7 +130,7 @@ class EventViewsTests(TestCase):
         delete_url = reverse("plan:delete", args=[event.pk])
         self.assertContains(self.client.get(delete_url), "Удалить мероприятие?")
         self.assertTrue(Event.objects.visible_to(self.dsk).filter(pk=event.pk).exists())
-        csrf = Client(enforce_csrf_checks=True)
+        csrf = FormClient(enforce_csrf_checks=True)
         csrf.force_login(self.dsk)
         self.assertEqual(csrf.post(delete_url).status_code, 403)
         response = csrf.get(delete_url)

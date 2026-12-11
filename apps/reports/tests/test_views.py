@@ -11,10 +11,11 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase, override_settings
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.core.tests.form_client import FormClient
 from apps.core.enums import ExecutionStatus, ReportState, Role, TargetType
 from apps.core.tests.factories import (
     make_assignee, make_attachment, make_department, make_event, make_observer, make_period, make_report, make_user,
@@ -30,6 +31,8 @@ def pdf(name="Отчёт.pdf"):
 
 
 class ReportViewsTests(TestCase):
+    client_class = FormClient
+
     @classmethod
     def setUpTestData(cls):
         cls.department = make_department()
@@ -128,7 +131,7 @@ class ReportViewsTests(TestCase):
         forged_period = make_period(year=2024)
         self.client.force_login(self.responsible)
         form = self.client.get(self.card()).context["draft_form"]
-        self.assertEqual(set(form.fields), {"actual_binary", "executor_comment", "attachments"})
+        self.assertEqual(set(form.fields), {"actual_binary", "executor_comment", "attachments", "revision"})
         for user in (self.responsible, self.head, self.official, unrelated_dsk):
             for state in (ReportState.DRAFT, ReportState.RETURNED):
                 with self.subTest(role=user.role, state=state):
@@ -246,7 +249,7 @@ class ReportViewsTests(TestCase):
         self.assertEqual(self.client.get(f"/storage/private/{path}").status_code, 404)
         self.assertEqual(b"".join(response.streaming_content), b"%PDF-1.4\n%%EOF\n")
         self.assertContains(self.client.get(self.card(tab="documents")), "Версия 2")
-        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client = FormClient(enforce_csrf_checks=True)
         csrf_client.force_login(self.responsible)
         self.assertEqual(csrf_client.post(delete).status_code, 403)
         self.assertEqual(self.client.get(delete).status_code, 405)
@@ -450,7 +453,7 @@ class ReportViewsTests(TestCase):
         confirm = reverse("plan:reports:confirm_attachment_delete", args=[self.event.pk, second.pk], query=query)
         delete = reverse("plan:reports:delete_attachment", args=[self.event.pk, second.pk], query=query)
         self.assertContains(response, f'href="{confirm}"')
-        csrf = Client(enforce_csrf_checks=True)
+        csrf = FormClient(enforce_csrf_checks=True)
         csrf.force_login(self.responsible)
         response = csrf.get(confirm)
         self.assertContains(response, f"Удалить файл «{escape(filename)}», версия 2?")

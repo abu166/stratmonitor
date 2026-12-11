@@ -11,7 +11,7 @@ from apps.core.enums import ReportState, Role
 from apps.core.tests.factories import (
     make_assignee, make_department, make_event, make_period, make_report, make_user,
 )
-from apps.notifications.models import Notification, NotificationLog
+from apps.notifications.models import Notification, NotificationLog, WeeklyDigestMarker
 from apps.notifications.permissions import visible_notifications
 
 
@@ -96,6 +96,20 @@ class ScheduledNotificationsTests(TestCase):
         link = reverse("plan:detail", args=[self.event.pk], query={"period": self.period.pk})
         self.assertContains(self.client.get(reverse("contacts")), f'<a href="{link}">')
         self.assertTrue(all(link in message.body for message in mail.outbox))
+
+    def test_digest_marker_rolls_back_with_notice_and_deduplicates_across_almaty_week(self):
+        monday = date(2026, 9, 21)
+        with patch("apps.notifications.scheduled.notify", side_effect=RuntimeError("notification unavailable")):
+            with self.assertRaises(RuntimeError):
+                self.run_command("weekly_digest", monday)
+        self.assertFalse(WeeklyDigestMarker.objects.exists())
+        self.run_command("weekly_digest", monday)
+        self.run_command("weekly_digest", monday + timedelta(days=6))
+        self.assertEqual(self.head.notifications.filter(kind="WeeklyDigest").count(), 1)
+        self.run_command("weekly_digest", monday + timedelta(days=7))
+        self.assertEqual(self.head.notifications.filter(kind="WeeklyDigest").count(), 2)
+        self.assertCountEqual(WeeklyDigestMarker.objects.filter(user=self.head).values_list("week_start", flat=True),
+                              [monday, monday + timedelta(days=7)])
 
     def test_bell_rechecks_each_digest_entry_when_assignments_are_removed(self):
         other = make_event(title="Другое доступное мероприятие")

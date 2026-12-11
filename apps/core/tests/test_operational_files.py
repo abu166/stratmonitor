@@ -10,6 +10,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from openpyxl import Workbook
 
+from apps.core.tests.form_client import FormClient
 from apps.core.enums import JobStatus, Role
 from apps.core.tests.factories import make_current_period, make_event, make_user
 from apps.exports.models import Export
@@ -22,6 +23,8 @@ def pdf(name="evidence.pdf", size=12):
 
 
 class UploadAndPrivateModeTests(TestCase):
+    client_class = FormClient
+
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory())) / "storage" / "private"
         self.enterContext(override_settings(STORAGE_PRIVATE_ROOT=self.root))

@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from apps.core.tests.form_client import FormClient
 from apps.accounts.credentials import SESSION_CREDENTIAL_VERSION, credential_token_generator
 from apps.accounts.models import User
 from apps.audit.models import AuditLog
@@ -19,6 +20,8 @@ from apps.core.tests.factories import make_user
 
 
 class AuthenticationTests(TestCase):
+    client_class = FormClient
+
     @classmethod
     def setUpTestData(cls):
         cls.user = make_user(email="ivan.petrov@university.test", password="Университет2026")

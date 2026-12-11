@@ -2,6 +2,7 @@ from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 
+from apps.core.tests.form_client import FormClient
 from apps.chat.models import EventMessage
 from apps.core.tests.state import persisted_state
 from apps.core.enums import Role
@@ -10,6 +11,8 @@ from apps.notifications.models import Notification
 
 
 class EventChatTests(TestCase):
+    client_class = FormClient
+
     @classmethod
     def setUpTestData(cls):
         department = make_department()

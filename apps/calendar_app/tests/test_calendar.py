@@ -4,10 +4,11 @@ from unittest.mock import patch
 
 from django.core import mail
 from django.core.management import call_command
-from django.test import Client, TestCase
+from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.core.tests.form_client import FormClient
 from apps.calendar_app.models import PersonalEvent
 from apps.core.enums import ExecutionStatus, Role
 from apps.core.tests.factories import (
@@ -18,6 +19,8 @@ from apps.notifications.models import Notification
 
 
 class CalendarTests(TestCase):
+    client_class = FormClient
+
     @patch("django.utils.timezone.now", return_value=datetime(2026, 9, 30, 19, tzinfo=UTC))
     def test_month_shows_visible_deadlines_and_only_own_personal_events(self, _now):
         today = timezone.localdate()
@@ -121,7 +124,7 @@ class CalendarTests(TestCase):
         # 20:00 UTC is the first day of the following month in Almaty.
         event = make_personal_event(owner, starts_at=datetime(2024, 7, 31, 20, tzinfo=UTC),
                                     title="Д" * 200, notes="З" * 250)
-        csrf = Client(enforce_csrf_checks=True)
+        csrf = FormClient(enforce_csrf_checks=True)
         csrf.force_login(owner)
         detail, delete = (reverse(f"personal:{action}", args=[event.pk]) for action in ("detail", "delete"))
         response = csrf.get(detail)

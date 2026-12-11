@@ -7,9 +7,9 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase, override_settings
+from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from docx import Document
@@ -20,8 +20,9 @@ from openpyxl import Workbook
 from apps.audit.models import AuditLog
 from apps.core.enums import ExecutionStatus, ImportAction, ImportStatus, ReportState, Role, TargetType
 from apps.core.tests.factories import (
-    make_assignee, make_department, make_direction, make_event, make_import_batch, make_period, make_report, make_user,
+    make_assignee, make_department, make_direction, make_event, make_import_batch, make_period, make_plan, make_report, make_user,
 )
+from apps.imports.commit import ImportCommitter
 from apps.imports.mapping import ImportMapper
 from apps.imports.models import ImportBatch
 from apps.imports.preview import ImportPreview
@@ -117,6 +118,57 @@ class ImportTests(TestCase):
         self.assertRedirects(response, target)
         batch.refresh_from_db()
         return target
+
+    def assert_conflicted_preview(self, batch, target):
+        before = self.import_state()
+        response = self.client.post(target, {"preview_key": batch.summary["preview_key"], "apply_statuses": "on"})
+        self.assertContains(response, "Данные изменились после предпросмотра. Сформируйте предпросмотр заново.")
+        self.assertEqual(self.import_state(), before)
+
+    def test_report_revision_change_rejects_entire_batch_without_state_change(self):
+        event = make_event(direction=self.direction, code=self.row[0])
+        report = make_report(event, self.period)
+        batch, url = self.upload(rows=[self.row, ["НОВОЕ", *self.row[1:]]])
+        target = self.preview(batch, url)
+        self.assertEqual(batch.rows.first().parsed["report_version"], {"pk": report.pk, "revision": report.revision})
+        report.executor_comment = "Новый черновик"
+        report.save(update_fields=["executor_comment"])
+        self.assert_conflicted_preview(batch, target)
+
+    def test_report_appearing_after_preview_is_a_conflict(self):
+        event = make_event(direction=self.direction, code=self.row[0])
+        batch, url = self.upload()
+        target = self.preview(batch, url)
+        self.assertEqual(batch.rows.get().parsed["report_version"], "absent")
+        make_report(event, self.period)
+        self.assert_conflicted_preview(batch, target)
+
+    def test_period_closed_after_preview_rejects_plan_only_batch(self):
+        batch, url = self.upload(rows=[self.row[:7]])
+        target = self.preview(batch, url)
+        self.period.closed_at = timezone.now()
+        self.period.save(update_fields=["closed_at"])
+        self.assert_conflicted_preview(batch, target)
+
+    def test_direction_moved_to_another_plan_after_preview_rejects_batch(self):
+        batch, url = self.upload()
+        target = self.preview(batch, url)
+        self.direction.strategic_plan = make_plan()
+        self.direction.save(update_fields=["strategic_plan"])
+        self.assert_conflicted_preview(batch, target)
+
+    def test_import_commit_rechecks_actor_loaded_before_role_change(self):
+        batch, url = self.upload()
+        target = self.preview(batch, url)
+        request = RequestFactory().post(target)
+        request.user = self.dsk
+        current = type(self.dsk).objects.get(pk=self.dsk.pk)
+        current.role = Role.ADMIN
+        current.save(update_fields=["role"])
+        before = self.import_state()
+        with self.assertRaises(PermissionDenied):
+            ImportCommitter(request).commit(batch, apply_statuses=True, preview_key=batch.summary["preview_key"])
+        self.assertEqual(self.import_state(), before)
 
     def test_xlsx_full_flow_applies_status_and_audits_workflow(self):
         batch, url = self.upload()
@@ -433,7 +485,7 @@ class ImportTests(TestCase):
         self.assertEqual(batch.status, ImportStatus.FAILED)
         self.assertIn("не более 1 строк данных", batch.summary["error"])
 
-    def test_closed_period_allows_status_review_with_no_executor_comment_edit(self):
+    def test_closed_period_rejects_imports_including_status_review(self):
         self.period.closed_at = timezone.now()
         self.period.save(update_fields=["closed_at"])
         for code in ("C1", "C2"):
@@ -444,19 +496,13 @@ class ImportTests(TestCase):
         status_with_comment = ["C2", *status_only[1:], "Попытка изменить комментарий"]
         batch, url = self.upload(rows=[status_only, status_with_comment])
         preview = self.preview(batch, url)
-        self.assertEqual(list(batch.rows.values_list("action", flat=True)), [ImportAction.UPDATE, ImportAction.SKIP])
-        self.assertEqual(self.client.post(preview, {"preview_key": batch.summary["preview_key"],
-                                                   "apply_statuses": "on"}).status_code, 302)
-        revised, preserved = EventReport.objects.order_by("event__code")
-        self.assertEqual(revised.execution_status, ExecutionStatus.IN_PROGRESS)
-        self.assertEqual(revised.status_history.get().reason, "Импорт")
-        self.assertEqual(preserved.execution_status, ExecutionStatus.DONE)
-        for report in (revised, preserved):
-            self.assertEqual(report.executor_comment, "Подтверждённый комментарий")
+        self.assertEqual(list(batch.rows.values_list("action", flat=True)), [ImportAction.SKIP, ImportAction.SKIP])
+        self.assertContains(self.client.get(preview), "Отчётный период закрыт.", count=2)
+        response = self.client.post(preview, {"preview_key": batch.summary["preview_key"], "apply_statuses": "on"})
+        self.assertContains(response, "Данные изменились после предпросмотра. Сформируйте предпросмотр заново.")
+        self.assertEqual(EventReport.objects.filter(execution_status=ExecutionStatus.DONE).count(), 2)
 
     def test_review_only_import_rejects_plan_changes_and_never_writes_identical_plan_values(self):
-        self.period.closed_at = timezone.now()
-        self.period.save(update_fields=["closed_at"])
         events = [make_event(direction=self.direction, code=code, target_type=TargetType.PERCENT,
                              title="Исходное название", target_value=Decimal("10"), unit="чел.")
                   for code in ("SAFE", "TITLE", "TARGET", "DEADLINE", "ASSIGNEES")]
@@ -579,7 +625,7 @@ class ImportTests(TestCase):
                     before = self.import_state(include_batch=stage == "commit")
                     if stage == "commit":
                         response = self.client.post(target, {"preview_key": batch.summary["preview_key"]})
-                        self.assertContains(response, "План или отчётный период больше недоступен.")
+                        self.assertContains(response, "Данные изменились после предпросмотра. Сформируйте предпросмотр заново.")
                     else:
                         self.assertEqual(self.generate(batch).status_code, 302)
                         batch.refresh_from_db()

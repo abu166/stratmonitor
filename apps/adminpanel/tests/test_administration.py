@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from apps.core.tests.form_client import FormClient
 from apps.accounts.credentials import credential_token_generator
 from apps.accounts.models import Department, User
 from apps.audit.models import AuditLog
@@ -24,6 +25,8 @@ from apps.reports.models import ReportingPeriod
 
 
 class AdministrationTests(TestCase):
+    client_class = FormClient
+
     @classmethod
     def setUpTestData(cls):
         cls.admin = make_user(role=Role.ADMIN)
@@ -202,7 +205,7 @@ class AdministrationTests(TestCase):
         url = reverse("adminpanel:end_sessions", args=[user.pk])
         self.client.force_login(self.dsk)
         self.assertEqual(self.client.post(url).status_code, 403)
-        csrf = Client(enforce_csrf_checks=True)
+        csrf = FormClient(enforce_csrf_checks=True)
         csrf.force_login(self.admin)
         self.assertEqual(csrf.get(url).status_code, 405)
         self.assertEqual(csrf.post(url).status_code, 403)
@@ -317,7 +320,7 @@ class AdministrationTests(TestCase):
         )
 
     def test_resource_deletions_show_confirmation_and_flash_after_csrf_post(self):
-        csrf = Client(enforce_csrf_checks=True)
+        csrf = FormClient(enforce_csrf_checks=True)
         csrf.force_login(self.admin)
         for resource, obj in (("departments", make_department()), ("users", make_user()), ("contacts", make_contact())):
             with self.subTest(resource=resource):
@@ -336,7 +339,7 @@ class AdministrationTests(TestCase):
                 self.assertFalse(type(obj).objects.filter(pk=obj.pk).exists())
 
     def test_period_state_confirmation_names_period_and_flashes_on_change(self):
-        csrf = Client(enforce_csrf_checks=True)
+        csrf = FormClient(enforce_csrf_checks=True)
         csrf.force_login(self.dsk)
         index = reverse("adminpanel:periods")
         for verb, label, flash, was_closed in (

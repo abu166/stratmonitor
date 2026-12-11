@@ -145,6 +145,7 @@ class RetentionTests(TestCase):
         attachment = make_attachment(report)
         audit = make_audit()
         closed_log = make_notification_log(self.user, report, sent_on=self.old.date())
+        legacy_log = make_notification_log(self.user, report, kind="legacy", sent_on=self.old.date())
         active_log = make_notification_log(self.user, make_report(period=make_period(year=2025)),
                                            sent_on=self.old.date())
         output = StringIO()
@@ -152,11 +153,11 @@ class RetentionTests(TestCase):
         self.assertIn("Выгрузки: 2", output.getvalue())
         self.assertTrue(self.exists(export))
         self.assertTrue((self.root / export.path).is_file())
-        with patch("apps.core.retention.BATCH_SIZE", 1):
+        with patch("apps.core.retention.BATCH_SIZE", 1), self.captureOnCommitCallbacks(execute=True):
             call_command("cleanup_data", stdout=StringIO())
-        for row in (export, legacy_export, batch, read, old_job, closed_log):
+        for row in (export, legacy_export, batch, read, old_job, legacy_log):
             self.assertFalse(self.exists(row))
-        for row in (running, draft, unread, linked, active_job, report, attachment, audit, active_log):
+        for row in (running, draft, unread, linked, active_job, report, attachment, audit, active_log, closed_log):
             self.assertTrue(self.exists(row))
         for row in (export, batch):
             self.assertFalse((self.root / row.path).exists())

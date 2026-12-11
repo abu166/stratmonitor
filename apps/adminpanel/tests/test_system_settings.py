@@ -6,6 +6,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
+from apps.core.tests.form_client import FormClient
 from apps.audit.models import AuditLog
 from apps.core.enums import ExecutionStatus, ReportState, Role
 from apps.core.models import SystemSettings
@@ -14,6 +15,8 @@ from apps.notifications.services import notify
 
 
 class SystemSettingsTests(TestCase):
+    client_class = FormClient
+
     @classmethod
     def setUpTestData(cls):
         cls.admin = make_user(role=Role.ADMIN)

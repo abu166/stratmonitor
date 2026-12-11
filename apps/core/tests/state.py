@@ -5,6 +5,8 @@ from apps.notifications.models import Notification, NotificationLog
 from apps.plan.models import Event, EventAssignee, EventObserver
 from apps.reports.models import Attachment, EventReport, ReportStatusHistory
 
+STALE_REVISION = "Запись изменилась, пока вы её редактировали. Обновите страницу и проверьте актуальные данные."
+
 EFFECTS = (AuditLog, EventMessage, Job, Notification, NotificationLog)
 REPORT_ROWS = (EventReport, ReportStatusHistory, Attachment)
 PLAN_ROWS = (Event, EventAssignee, EventObserver)

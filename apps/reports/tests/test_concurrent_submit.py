@@ -36,16 +36,17 @@ class ConcurrentSubmissionTests(TransactionTestCase):
         def submit(client):
             route = reverse("plan:reports:submit", args=[event.pk, period.pk])
             try:
-                return client.post(route, {"actual_binary": "yes"})
+                return client.post(route, {"actual_binary": "yes", "revision": report.revision}, HTTP_ACCEPT="application/json")
             finally:
                 close_old_connections()
 
         with patch("apps.reports.views.can_submit_report", side_effect=authorize_both):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 responses = list(pool.map(submit, clients))
-        self.assertEqual([response.status_code for response in responses], [302, 302])
-        messages = sorted(str(message) for response in responses for message in response.wsgi_request._messages)
-        self.assertCountEqual(messages, ["Отчёт отправлен на проверку.", "Этот отчёт сейчас недоступен для редактирования."])
+        self.assertCountEqual([response.status_code for response in responses], [302, 409])
+        conflict = next(response for response in responses if response.status_code == 409)
+        self.assertEqual(conflict.json()["error"],
+                         "Запись изменилась, пока вы её редактировали. Обновите страницу и проверьте актуальные данные.")
         report.refresh_from_db()
         self.assertEqual(report.state, ReportState.SUBMITTED)
         self.assertEqual(AuditLog.objects.get(action=AuditAction.REPORT_SUBMITTED, subject_id=str(report.pk)).user, user)

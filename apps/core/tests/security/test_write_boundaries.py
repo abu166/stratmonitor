@@ -29,10 +29,13 @@ class PostForms(HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "form" and attrs.get("method", "").lower() == "post":
-            self.current = {"action": attrs.get("action"), "token": None}
+            self.current = {"action": attrs.get("action"), "token": None, "hidden": {}}
             self.forms.append(self.current)
-        if tag == "input" and self.current is not None and attrs.get("name") == "csrfmiddlewaretoken":
-            self.current["token"] = attrs.get("value")
+        if tag == "input" and self.current is not None and attrs.get("type") == "hidden":
+            if attrs.get("name") == "csrfmiddlewaretoken":
+                self.current["token"] = attrs.get("value")
+            elif attrs.get("name") in {"revision", "token"}:
+                self.current["hidden"][attrs["name"]] = attrs.get("value")
 
     def handle_endtag(self, tag):
         if tag == "form":
@@ -78,7 +81,8 @@ class WriteBoundaryTests(TestCase):
                 form_page = client.get(form_url)
                 self.assertEqual(form_page.status_code, 200)
                 forms = PostForms(form_page).forms
-                self.assertTrue(any((form["action"] or form_url).split("?")[0] == write_url for form in forms))
+                selected = next(form for form in forms if (form["action"] or form_url).split("?")[0] == write_url)
+                payload |= selected["hidden"]
                 for form in forms:
                     self.assertTrue(form["token"], form["action"])
                 before = persisted_state(*models, root=root)
@@ -134,32 +138,35 @@ class WriteBoundaryTests(TestCase):
             (accounts.EmailLoginForm, "username password"),
             (accounts.PasswordSetupForm, "new_password1 new_password2"),
             (accounts.MailPreferenceForm, "mail_optional"),
-            (admin.UserForm, "email first_name last_name patronymic role department position phone_mobile phone_internal is_active"),
-            (admin.DepartmentForm, "name short_name landline room email head_user is_active"),
-            (admin.PeriodForm, "year half submission_opens_on submission_deadline"),
+            (admin.UserForm, "email first_name last_name patronymic role department position phone_mobile phone_internal is_active revision"),
+            (admin.DepartmentForm, "name short_name landline room email head_user is_active revision"),
+            (admin.PeriodForm, "year half submission_opens_on submission_deadline revision"),
             (admin.ImportantContactForm, "title phone note sort"),
-            (admin.SystemSettingsForm, "organization_name partial_weight mail_optional_default max_upload_mb"),
+            (admin.SystemSettingsForm, "organization_name partial_weight mail_optional_default max_upload_mb revision"),
             (calendar.PersonalEventForm, "title notes starts_at ends_at remind_at"),
-            (MessageForm, "body"),
-            (exports.ExportRequestForm, "direction department status format start end"),
+            (MessageForm, "body token"),
+            (exports.ExportRequestForm, "direction department status format start end token"),
             (imports.ImportUploadForm, "file"),
             (imports.BuildPreviewForm, "mapping_key"),
             (imports.ImportCommitForm, "apply_statuses preview_key"),
             (plan.PlanForm, "title year_from year_to approval_ref approved_at is_active"),
             (plan.DirectionForm, "strategic_plan number title description color"),
-            (plan.EventForm, "direction code title description target_type target_value unit target_year deadline observers"),
-            (plan.ResponsibleForm, "responsible_user"),
+            (plan.EventForm, "direction code title description target_type target_value unit target_year deadline observers revision"),
+            (plan.ResponsibleForm, "responsible_user revision"),
             (plan.AssignmentForm, "department official responsible_user is_lead"),
-            (reports.ReportDraftForm, "actual_value actual_binary executor_comment attachments"),
-            (reports.ReportSubmitForm, "actual_value actual_binary executor_comment attachments"),
-            (reports.StatusForm, "status comment reason"),
-            (reports.ReturnForm, "comment"),
-            (reports.DeadlineForm, "deadline"),
-            *[(form, "") for form in (
-                accounts.SignOutForm, accounts.PasswordLinkForm, admin.ClosePeriodForm, admin.ReopenPeriodForm,
-                admin.RevokeSessionsForm, calendar.PersonalEventDeleteForm, DeleteForm, exports.RegenerateExportForm,
-                notifications.MarkReadForm, notifications.MarkAllReadForm, reports.ReopenForm, reports.AttachmentDeleteForm,
+            (reports.ReportDraftForm, "actual_value actual_binary executor_comment attachments revision"),
+            (reports.ReportSubmitForm, "actual_value actual_binary executor_comment attachments revision"),
+            (reports.StatusForm, "status comment reason revision"),
+            (reports.ReturnForm, "comment revision"),
+            (reports.DeadlineForm, "deadline revision"),
+            (calendar.PersonalEventCreateForm, "title notes starts_at ends_at remind_at token"),
+            (calendar.PersonalEventEditForm, "title notes starts_at ends_at remind_at revision"),
+            (exports.RegenerateExportForm, "token"),
+            *[(form, "revision") for form in (
+                accounts.PasswordLinkForm, admin.ClosePeriodForm, admin.ReopenPeriodForm, admin.RevokeSessionsForm,
+                calendar.PersonalEventDeleteForm, reports.ReopenForm, reports.AttachmentDeleteForm,
             )],
+            *[(form, "") for form in (accounts.SignOutForm, DeleteForm, notifications.MarkReadForm, notifications.MarkAllReadForm)],
         ):
             with self.subTest(form=form.__name__):
                 self.assertEqual(set(form.base_fields), set(fields.split()))

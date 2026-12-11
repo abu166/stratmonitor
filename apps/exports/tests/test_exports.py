@@ -5,12 +5,13 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from django.conf import settings
-from django.test import Client, SimpleTestCase, TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from docx import Document
 from openpyxl import Workbook, load_workbook
 
+from apps.core.tests.form_client import FormClient
 from apps.audit.models import AuditLog
 from apps.core.enums import ExecutionStatus, Half, JobStatus, Role, TargetType
 from apps.core.jobs import Job
@@ -54,6 +55,8 @@ class SafeFormatTests(SimpleTestCase):
 
 
 class ExportTests(TestCase):
+    client_class = FormClient
+
     @classmethod
     def setUpTestData(cls):
         cls.dsk = make_user(role=Role.DSK)
@@ -149,7 +152,7 @@ class ExportTests(TestCase):
         self.client.force_login(self.leader)
         self.assertEqual(self.client.get(url).status_code, 404)
         self.assertNotContains(self.client.get(reverse("exports")), url)
-        secure = Client(enforce_csrf_checks=True)
+        secure = FormClient(enforce_csrf_checks=True)
         secure.force_login(self.leader)
         self.assertEqual(secure.post(reverse("exports"), {}).status_code, 403)
         self.client.force_login(self.dsk)
@@ -260,7 +263,7 @@ class ExportTests(TestCase):
         self.assertContains(response, regenerate)
         self.assertNotContains(response, original_url)
         self.assertEqual(self.client.get(regenerate).status_code, 405)
-        secure = Client(enforce_csrf_checks=True)
+        secure = FormClient(enforce_csrf_checks=True)
         secure.force_login(self.dsk)
         self.assertEqual(secure.post(regenerate).status_code, 403)
         for user, code in ((self.leader, 404), (self.staff, 403)):

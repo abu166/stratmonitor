@@ -11,6 +11,7 @@ from django.test import TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from apps.core.tests.form_client import FormClient
 from apps.core.enums import JobStatus, Role
 from apps.core.jobs import Job, MAX_ATTEMPTS, run_job
 from apps.core.tests.factories import make_export, make_job, make_user
@@ -21,6 +22,8 @@ from apps.notifications.services import notify
 
 @override_settings(JOBS_EAGER=False)
 class JobRecoveryTests(TransactionTestCase):
+    client_class = FormClient
+
     def run_worker(self):
         call_command("run_worker", once=True, stdout=StringIO())
         self.assertTrue(connection.get_autocommit())
@@ -106,7 +109,7 @@ class JobRecoveryTests(TransactionTestCase):
         orphan = root / export.path
         self.assertTrue(orphan.is_file())
         workspace = orphan.with_name(f"{orphan.name}.work")
-        workspace.mkdir()
+        self.assertTrue(workspace.is_dir())
         (workspace / "partial.xlsx").write_bytes(b"partial")
         Job.objects.filter(pk=job.pk).update(locked_until=timezone.now())
         self.run_worker()
@@ -145,6 +148,33 @@ class JobRecoveryTests(TransactionTestCase):
         self.assertFalse(stale.parent.exists())
         self.assertEqual((export.path, export.source_scope, export.finished_at,
                           (root / export.path).read_bytes(), job.finished_at), winning_states[0])
+
+    def test_export_and_job_are_terminal_before_failing_workspace_cleanup(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(override_settings(STORAGE_PRIVATE_ROOT=root))
+        for fail_build in (False, True):
+            with self.subTest(fail_build=fail_build):
+                export = make_export(filters={"start": "2026-01-01", "end": "2026-12-31"})
+                job = make_job(name="generate_export", payload={"export_id": export.pk})
+                expected = JobStatus.FAILED if fail_build else JobStatus.DONE
+
+                def failing_cleanup(_workspace):
+                    self.assertFalse(connection.in_atomic_block)
+                    export.refresh_from_db()
+                    job.refresh_from_db()
+                    self.assertEqual((export.status, job.status), (expected, expected))
+                    raise OSError("workspace is busy")
+
+                with patch("apps.exports.jobs.rmtree", side_effect=failing_cleanup) as cleanup:
+                    if fail_build:
+                        with patch.object(GenerateExportJob, "_generate", side_effect=OSError):
+                            run_job(job.pk)
+                    else:
+                        run_job(job.pk)
+                cleanup.assert_called_once()
+                self.assertEqual((export.status, job.status), (expected, expected))
+                if not fail_build:
+                    self.assertTrue((root / export.path).is_file())
 
     def test_mail_backend_exception_retries_with_backoff_then_delivers_or_exhausts(self):
         from datetime import UTC, datetime

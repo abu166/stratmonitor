@@ -26,7 +26,7 @@ class PlanWriteIntegrityTests(TestCase):
         return {
             "direction": event.direction_id, "code": event.code, "title": event.title,
             "target_type": event.target_type, "target_value": event.target_value,
-            "target_year": event.target_year, "deadline": event.deadline, **updates,
+            "target_year": event.target_year, "deadline": event.deadline, "revision": event.revision, **updates,
         }
 
     def test_target_type_is_frozen_even_if_the_recorded_actual_is_false(self):
@@ -41,13 +41,17 @@ class PlanWriteIntegrityTests(TestCase):
         self.assertEqual(event.target_type, TargetType.BINARY)
 
     def test_decimal_boundary_for_event_form_report_form_workflow_and_import(self):
-        exact, excessive = Decimal("9999999999999.99"), Decimal("10000000000000.01")
+        exact, excessive = Decimal("9999999999999.99"), Decimal("10000000000000000.01")
         event = make_event(target_type=TargetType.AMOUNT, target_value=exact)
         report = make_report(event, self.period)
         report = ReportWorkflow(self.dsk).save_draft(report, actual_value=exact)
         event.refresh_from_db()
         report.refresh_from_db()
         self.assertEqual((event.target_value, report.actual_value), (exact, exact))
+        largest = Decimal("9999999999999999.99")
+        self.assertTrue(EventForm(self.event_data(event, target_value=largest), instance=event).is_valid())
+        self.assertTrue(ReportDraftForm({"actual_value": largest, "revision": report.revision}, report=report).is_valid())
+        self.assertTrue(RowValues({"code": "A", "target": str(largest)}).is_valid())
         self.assertIn("target_value", EventForm(self.event_data(event, target_value=excessive), instance=event).errors)
         self.assertIn("actual_value", ReportDraftForm({"actual_value": excessive}, report=report).errors)
         self.assertIn("target", RowValues({"code": "A", "target": str(excessive)}).errors)
@@ -71,7 +75,7 @@ class PlanWriteIntegrityTests(TestCase):
         self.assertIn("official", AssignmentForm({"official": official.pk}).errors)
         self.assertTrue(AssignmentForm({"official": official.pk}, initial={"official": official.pk}).is_valid())
         self.assertIn("responsible_user", ResponsibleForm({"responsible_user": staff.pk}, instance=new_row).errors)
-        self.assertTrue(ResponsibleForm({"responsible_user": staff.pk}, instance=row).is_valid())
+        self.assertTrue(ResponsibleForm({"responsible_user": staff.pk, "revision": event.revision}, instance=row).is_valid())
         with self.assertRaisesMessage(ValidationError, "действующего сотрудника"):
             save_assignments(self.request, another, [staff_data])
         with self.assertRaisesMessage(ValidationError, "действующее должностное лицо"):
