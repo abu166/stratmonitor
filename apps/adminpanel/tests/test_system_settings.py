@@ -69,14 +69,14 @@ class SystemSettingsTests(TestCase):
         self.assertEqual(self.client.post(self.url, self.payload).status_code, 302)
         self.client.force_login(self.dsk)
         dashboard = self.client.get(reverse("home"), {"period": self.period.pk})
-        self.assertContains(dashboard, "75 %")
+        self.assertContains(dashboard, "75 %")
         self.assertContains(dashboard, self.payload["organization_name"])
         report.state = ReportState.DRAFT
         report.save(update_fields=["state"])
         draft = reverse("plan:reports:draft", args=[self.event.pk, self.period.pk])
         oversized = SimpleUploadedFile("Отчёт.pdf", b"%PDF-" + b" " * 1024**2)
         response = self.client.post(draft, {"attachments": oversized})
-        self.assertContains(response, "Загрузите непустой файл размером до 1 МБ.")
+        self.assertContains(response, "Загрузите непустой файл размером до 1 МБ.")
         self.assertFalse(report.attachments.exists())
 
         profile = reverse("accounts:profile")
@@ -87,7 +87,9 @@ class SystemSettingsTests(TestCase):
             notify([self.user], "Mandatory", self.event, "Обязательное письмо.", mail=True, mandatory=True)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("Обязательное письмо.", mail.outbox[0].body)
-        self.assertEqual(self.client.post(profile, {"mail_optional": "on"}).status_code, 302)
+        self.assertEqual(self.client.post(profile, {
+            "mail_optional": "on", "revision": self.client.get(profile).context["form"]["revision"].value(),
+        }).status_code, 302)
         with self.captureOnCommitCallbacks(execute=True):
             notify([self.user], "Optional", self.event, "Необязательное письмо.", mail=True)
         self.assertEqual(len(mail.outbox), 2)
@@ -103,4 +105,4 @@ class SystemSettingsTests(TestCase):
             upload = SimpleUploadedFile("Отчёт.pdf", b"%PDF-" + b" " * 1024**2)
             response = self.client.post(reverse("plan:reports:draft", args=[self.event.pk, self.period.pk]),
                                         {"attachments": upload})
-            self.assertContains(response, "Загрузите непустой файл размером до 1 МБ.")
+            self.assertContains(response, "Загрузите непустой файл размером до 1 МБ.")

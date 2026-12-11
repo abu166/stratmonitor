@@ -35,10 +35,10 @@ class NumberDisplayTests(TestCase):
 
         self.client.force_login(head)
         for route in ("plan:index", "plan:tasks"):
-            self.assertContains(self.client.get(reverse(route)), "2\u202f500\u202f000 тг")
+            self.assertContains(self.client.get(reverse(route)), "2\u202f500\u202f000 тг")
         card = self.client.get(reverse("plan:detail", args=[event.pk]), {"period": period.pk})
-        for value in ("2\u202f500\u202f000 тг", "1\u202f812\u202f500 тг", "72,5 %"):
+        for value in ("2\u202f500\u202f000 тг", "1\u202f812\u202f500 тг", "72,5 %"):
             self.assertContains(card, value)
 
         self.client.force_login(dsk)
-        self.assertContains(self.client.get(reverse("review")), "1\u202f812\u202f500 тг")
+        self.assertContains(self.client.get(reverse("review")), "1\u202f812\u202f500 тг")

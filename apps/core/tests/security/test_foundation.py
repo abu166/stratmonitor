@@ -13,7 +13,7 @@ class WebSecurityTests(TestCase):
         from apps.accounts.urls import urlpatterns
 
         self.assertCountEqual([route.name for route in urlpatterns],
-                              ["login", "logout", "profile", "set_password", "password_done"])
+                              ["login", "logout", "profile", "set_password", "password_done", "password_request", "password_requested"])
         def routes(patterns, prefix=""):
             for pattern in patterns:
                 path = prefix + str(pattern.pattern)

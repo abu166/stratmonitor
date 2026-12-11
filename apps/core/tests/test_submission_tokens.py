@@ -66,8 +66,10 @@ class SubmissionTokenTests(TestCase):
         url = reverse("exports")
         token = self.client.get(url).context["form"]["token"].value()
         payload = {"format": "xlsx", "start": "2026-01-01", "end": "2026-12-31", "token": token}
-        self.assertRedirects(self.client.post(url, payload), url)
-        self.assertRedirects(self.client.post(url, payload | {"format": "docx"}), url)
+        response = self.client.post(url, payload)
+        queued = reverse("exports", query={"queued": Export.objects.get().pk})
+        self.assertRedirects(response, queued)
+        self.assertRedirects(self.client.post(url, payload | {"format": "docx"}), queued)
         self.assertEqual(Export.objects.get().format, "xlsx")
         self.assertEqual(Job.objects.filter(name="generate_export").count(), 1)
         source = make_export(self.actor, status="done", filters={"start": "2026-01-01", "end": "2026-12-31"})
@@ -76,8 +78,10 @@ class SubmissionTokenTests(TestCase):
             if export.pk == source.pk:
                 data = {form["token"].html_name: form["token"].value()}
                 break
-        self.assertRedirects(self.client.post(regenerate, data), url)
-        self.assertRedirects(self.client.post(regenerate, data), url)
+        response = self.client.post(regenerate, data)
+        queued = reverse("exports", query={"queued": Export.objects.latest("pk").pk})
+        self.assertRedirects(response, queued)
+        self.assertRedirects(self.client.post(regenerate, data), queued)
         self.assertEqual(Export.objects.count(), 3)
         self.assertEqual(Job.objects.filter(name="generate_export").count(), 2)
 

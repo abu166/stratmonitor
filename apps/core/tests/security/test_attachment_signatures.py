@@ -76,9 +76,11 @@ class AttachmentSignatureTests(SimpleTestCase):
                     self.validate(extension, signature, "text/plain")
                 with self.assertRaises(ValidationError):
                     self.validate(extension, b"not an image or document")
-        with self.settings(STRATMONITOR={"max_upload_mb": 1, "allowed_extensions": ("pdf",)}):
-            with self.assertRaises(ValidationError):
-                self.validate("pdf", b"%PDF-" + bytes(1024**2))
+        with (
+            self.settings(STRATMONITOR={"max_upload_mb": 1, "allowed_extensions": ("pdf",)}),
+            self.assertRaises(ValidationError),
+        ):
+            self.validate("pdf", b"%PDF-" + bytes(1024**2))
 
     def test_ooxml_checks_required_parts_type_macros_and_malformed_xml(self):
         for extension, data in office_files():

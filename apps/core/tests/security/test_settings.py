@@ -1,6 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import os
 import runpy
+import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -107,7 +109,7 @@ class StartupSettingsTests(SimpleTestCase):
         self.assertEqual(listing.returncode, 0, listing.stderr)
         for name in listing.stdout.rstrip("\0").split("\0"):
             path = Path(name)
-            self.assertFalse(path.name == ".env" or path.name.startswith(".env.") and path.name != ".env.example", name)
+            self.assertFalse(path.name == ".env" or (path.name.startswith(".env.") and path.name != ".env.example"), name)
         self.assertEqual(git("check-ignore", "-q", ".env").returncode, 0)
         placeholders = dict(line.split("=", 1) for line in (settings.BASE_DIR / ".env.example").read_text().splitlines()
                             if line and not line.startswith("#"))
@@ -187,11 +189,10 @@ with patch("apps.core.ratelimit.time", return_value=1_800_000_000) as clock:
                 env.update(POSTGRES_DB=str(database["NAME"]), ALLOW_SQLITE_IN_PRODUCTION="False")
             else:
                 # The default runner's in-memory database cannot be shared across processes.
-                migration = subprocess.run(
-                    [sys.executable, "manage.py", "migrate", "--noinput", "--verbosity=0"],
-                    cwd=settings.BASE_DIR, env=env, capture_output=True, text=True, timeout=20,
-                )
-                self.assertEqual(migration.returncode, 0, migration.stderr)
+                # Copy its migrated schema to the workers' isolated database.
+                connection.ensure_connection()
+                with closing(sqlite3.connect(env["SQLITE_PATH"])) as quota_db:
+                    connection.connection.backup(quota_db)
 
             def run(worker):
                 result = subprocess.run(

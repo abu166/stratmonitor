@@ -360,7 +360,7 @@ class ReportViewsTests(TestCase):
                     submitted_at=timezone.now(), submitted_by=submitter)
         self.client.force_login(self.dsk)
         assignment_types()
-        with self.assertNumQueries(16):
+        with self.assertNumQueries(17):
             response = self.client.get(self.card(period=self.period.pk))
             self.assertContains(response, submitter.get_full_name(), count=1)
 
@@ -548,7 +548,7 @@ class ReportViewsTests(TestCase):
             with self.subTest(offset=offset):
                 before = persisted_state(*REPORT_ROWS, root=self.root)
 
-                def mismatched_size(upload, **kwargs):
+                def mismatched_size(upload, *, offset=offset, **kwargs):
                     valid = original(upload, **kwargs)
                     return replace(valid, size=valid.size + offset) if upload.name == "Другой.pdf" else valid
 

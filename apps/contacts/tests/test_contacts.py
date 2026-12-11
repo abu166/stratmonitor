@@ -73,10 +73,13 @@ class ContactDirectoryTests(TestCase):
         self.assertNotContains(self.client.get(url, {"tab": "staff", "q": "77011234567"}), employee.get_full_name())
         self.client.force_login(employee)
         profile = reverse("accounts:profile")
-        self.assertRedirects(self.client.post(profile, {"show_mobile_in_contacts": "on"}), profile)
+        self.assertRedirects(self.client.post(profile, {
+            "show_mobile_in_contacts": "on", "revision": employee.revision,
+        }), profile)
         self.client.force_login(viewer)
         self.assertContains(self.client.get(url, {"tab": "staff", "q": "77011234567"}), 'href="tel:+77011234567"')
         self.client.force_login(employee)
-        self.assertRedirects(self.client.post(profile, {}), profile)
+        employee.refresh_from_db()
+        self.assertRedirects(self.client.post(profile, {"revision": employee.revision}), profile)
         self.client.force_login(viewer)
         self.assertNotContains(self.client.get(url, {"tab": "staff", "q": "77011234567"}), 'href="tel:+77011234567"')

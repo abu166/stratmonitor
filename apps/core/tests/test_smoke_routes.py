@@ -3,13 +3,13 @@ from tempfile import TemporaryDirectory
 
 from django.test import TestCase, override_settings
 from django.urls import NoReverseMatch, URLResolver, get_resolver, reverse
-from openpyxl import Workbook
 
 from apps.core.enums import ImportStatus, JobStatus, Role
 from apps.core.tests.factories import (
     make_assignee, make_current_period, make_department, make_event, make_export, make_import_batch,
-    make_personal_event, make_report, make_user,
+    make_personal_event, make_report, make_user, record_export_sources,
 )
+from apps.core.tests.workbooks import workbook_rows, workbook_upload
 
 EXECUTORS = {Role.DEPT_HEAD, Role.STAFF, Role.OFFICIAL}
 REVIEWERS = {Role.ADMIN, Role.DSK}
@@ -40,10 +40,11 @@ class RouteSmokeTests(TestCase):
         cls.period = make_current_period()
         make_report(cls.event, cls.period)
         cls.personal = make_personal_event(dsk)
-        cls.export = make_export(dsk, status=JobStatus.DONE, sources_recorded=True)
-        cls.export.event_sources.create(event_id=cls.event.pk)
-        cls.export.path = f"exports/{dsk.pk}/smoke.xlsx"
-        cls.export.save(update_fields=["path"])
+        cls.export = make_export(
+            dsk, status=JobStatus.DONE, sources_recorded=True, path=f"exports/{dsk.pk}/smoke.xlsx",
+        )
+        record_export_sources(cls.export, events=[cls.event])
+        cls.workbook = workbook_upload(workbook_rows([["Код", "Название", "Цель"]])).read()
         cls.batch = make_import_batch(dsk, status=ImportStatus.PREVIEWED,
                                       summary={"table": 0, "preview_key": "29c06f8c-ca42-4a7f-a3a3-77816b8b1878"})
         cls.foreign_batch = make_import_batch(make_user(role=Role.DSK))
@@ -54,9 +55,7 @@ class RouteSmokeTests(TestCase):
         for name in (self.export.path, self.batch.path):
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            book = Workbook()
-            book.active.append(["Код", "Название", "Цель"])
-            book.save(path)
+            path.write_bytes(self.workbook)
 
     def get_status(self, role, url, status):
         with self.subTest(role=role, url=url):
@@ -75,9 +74,10 @@ class RouteSmokeTests(TestCase):
             "adminpanel:settings": {Role.ADMIN}, "adminpanel:users": {Role.ADMIN}, "adminpanel:users_create": {Role.ADMIN},
             "adminpanel:departments": {Role.ADMIN}, "adminpanel:departments_create": {Role.ADMIN},
         }
-        exceptions = {"accounts:login": 302, "accounts:logout": 405, "notifications:read_all": 405}
+        exceptions = {"accounts:login": 302, "accounts:logout": 405, "notifications:read_all": 405, "upload_too_large": 413}
         public = {"home", "accounts:profile", "accounts:password_done", "plan:index",
-                  "calendar", "contacts", "personal:create", "healthz", "readyz"}
+                  "calendar", "contacts", "personal:create", "healthz", "readyz",
+                  "accounts:password_request", "accounts:password_requested"}
         routes = {}
         for name in url_names(get_resolver().url_patterns):
             try:

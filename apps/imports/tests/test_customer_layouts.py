@@ -1,9 +1,7 @@
 from datetime import date
-from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 from openpyxl import Workbook
@@ -11,24 +9,22 @@ from openpyxl.utils.datetime import CALENDAR_MAC_1904, to_excel
 
 from apps.core.enums import ImportAction, Role, TargetType
 from apps.core.tests.factories import make_department, make_direction, make_period, make_user
+from apps.core.tests.workbooks import workbook_upload
 from apps.imports.models import ImportBatch
 from apps.plan.models import Event
-from apps.reports.files import MIME
-
-
-def upload(book, name="Реестр.xlsx"):
-    data = BytesIO()
-    book.save(data)
-    return SimpleUploadedFile(name, data.getvalue(), content_type=MIME["xlsx"])
 
 
 class CustomerLayoutTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.dsk = make_user(role=Role.DSK)
+        cls.direction = make_direction()
+        cls.period = make_period()
+        make_department(short_name="Наука")
+
     def setUp(self):
         self.enterContext(self.settings(STORAGE_PRIVATE_ROOT=Path(self.enterContext(TemporaryDirectory()))))
-        self.client.force_login(make_user(role=Role.DSK))
-        self.direction = make_direction()
-        self.period = make_period()
-        make_department(short_name="Наука")
+        self.client.force_login(self.dsk)
 
     def test_merged_headers_selected_row_1904_serial_formats_binary_scaled_amount_and_unit_conflict(self):
         book = Workbook()
@@ -48,13 +44,14 @@ class CustomerLayoutTests(TestCase):
         sheet.append(["1.2.6", "Ошибка единицы", "Наука", 0.45, 0.35, serial, None, None, "чел."])
         for coordinate in ("D4", "E4", "D7", "E7"):
             sheet[coordinate].number_format = "0%"
-        response = self.client.post(reverse("imports"), {"file": upload(book)})
+        response = self.client.post(reverse("imports"), {"file": workbook_upload(book)})
         self.assertEqual(response.status_code, 302)
         batch = ImportBatch.objects.get()
         url = f"{response.url}?table=0&header_row=2"
         mapping = self.client.get(url).context["form"].initial
         self.assertEqual(mapping, {"code": 0, "title": 1, "executors": 2, "target": 3, "actual": 4,
-                                   "deadline": 5, "status": 6, "comment": 7, "unit": 8})
+                                   "deadline": 5, "status": 6, "comment": 7, "unit": 8,
+                                   "mapping_key": batch.summary["mapping_key"]})
         self.assertEqual(self.client.post(url, mapping | {
             "plan": self.direction.strategic_plan_id, "period": self.period.pk,
         }).status_code, 302)
@@ -83,7 +80,7 @@ class CustomerLayoutTests(TestCase):
         book = Workbook()
         book.active.append(["№", "Наименование мероприятия", "Ответственный"])
         book.active.append([1, "Мероприятие", "Наука"])
-        response = self.client.post(reverse("imports"), {"file": upload(book)})
+        response = self.client.post(reverse("imports"), {"file": workbook_upload(book)})
         self.assertNotIn("code", self.client.get(f"{response.url}?table=0").context["form"].initial)
 
     def test_reference_application_form_is_rejected_before_mapping(self):
@@ -91,6 +88,6 @@ class CustomerLayoutTests(TestCase):
         book.active.title = "1. Общие сведения"
         book.create_sheet("3. Декомпозиция процесса")
         book.create_sheet("4. Требования к модулю")
-        response = self.client.post(reverse("imports"), {"file": upload(book)})
+        response = self.client.post(reverse("imports"), {"file": workbook_upload(book)})
         self.assertContains(response, "Этот файл — форма заявки, а не реестр мероприятий")
         self.assertFalse(ImportBatch.objects.exists())

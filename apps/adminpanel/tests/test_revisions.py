@@ -9,7 +9,7 @@ from apps.reports.models import ReportingPeriod
 from apps.core.tests.state import STALE_REVISION
 
 
-IMMUTABLE_PERIOD_MESSAGE = "Год и полугодие созданного периода изменить нельзя"
+IMMUTABLE_PERIOD_MESSAGE = "Год и номер созданного периода изменить нельзя"
 HEAD_INELIGIBLE = "Пользователь больше не может быть руководителем этого департамента"
 
 

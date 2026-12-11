@@ -32,9 +32,11 @@ class ScheduledNotificationsTests(TestCase):
         cls.report = make_report(cls.event, cls.period, deadline_override=cls.due)
 
     def run_command(self, name, on):
-        with patch("apps.reports.deadlines.DeadlineResolver.local_date", return_value=on):
-            with self.captureOnCommitCallbacks(execute=True):
-                call_command(name)
+        with (
+            patch("apps.reports.deadlines.DeadlineResolver.local_date", return_value=on),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            call_command(name)
 
     def test_ladder_sends_all_configured_steps_only_once_and_escalates_on_day_three(self):
         days = (30, 14, 7, 3, 1, 0, -1, -3)
@@ -87,9 +89,10 @@ class ScheduledNotificationsTests(TestCase):
                               [self.staff.pk, self.head.pk, self.official.pk])
         for user in (self.staff, self.head, self.official):
             notification = visible_notifications(user).get(kind="WeeklyDigest")
-            self.assertIn(self.event.title, notification.display_text)
-            self.assertIn("30.09.2026", notification.display_text)
-            self.assertNotIn(completed.title, notification.display_text)
+            digest_text = "\n".join([notification.text, *(item.text for item in notification.visible_digest_entries)])
+            self.assertIn(self.event.title, digest_text)
+            self.assertIn("30.09.2026", digest_text)
+            self.assertNotIn(completed.title, digest_text)
             self.assertEqual(notification.digest_entries.get().event_id, self.event.pk)
         self.assertCountEqual([message.to[0] for message in mail.outbox], [self.head.email, self.official.email])
         self.client.force_login(self.official)
@@ -99,9 +102,11 @@ class ScheduledNotificationsTests(TestCase):
 
     def test_digest_marker_rolls_back_with_notice_and_deduplicates_across_almaty_week(self):
         monday = date(2026, 9, 21)
-        with patch("apps.notifications.scheduled.notify", side_effect=RuntimeError("notification unavailable")):
-            with self.assertRaises(RuntimeError):
-                self.run_command("weekly_digest", monday)
+        with (
+            patch("apps.notifications.scheduled.notify", side_effect=RuntimeError("notification unavailable")),
+            self.assertRaises(RuntimeError),
+        ):
+            self.run_command("weekly_digest", monday)
         self.assertFalse(WeeklyDigestMarker.objects.exists())
         self.run_command("weekly_digest", monday)
         self.run_command("weekly_digest", monday + timedelta(days=6))
@@ -131,9 +136,11 @@ class ScheduledNotificationsTests(TestCase):
 
     def test_mandatory_mail_intent_survives_queue_failure_and_recovers_once(self):
         on = self.due - timedelta(days=1)
-        with patch("apps.notifications.services.enqueue", side_effect=RuntimeError("queue unavailable")):
-            with self.assertLogs("apps.notifications.services", level="ERROR"):
-                self.run_command("deadline_reminders", on)
+        with (
+            patch("apps.notifications.services.enqueue", side_effect=RuntimeError("queue unavailable")),
+            self.assertLogs("apps.notifications.services", level="ERROR"),
+        ):
+            self.run_command("deadline_reminders", on)
         log = NotificationLog.objects.get(user=self.staff, event_report=self.report, kind="d-1")
         self.assertEqual(log.sent_on, on)
         notice = self.staff.notifications.get(kind="DeadlineReminder")

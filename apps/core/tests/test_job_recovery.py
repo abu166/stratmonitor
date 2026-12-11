@@ -48,9 +48,8 @@ class JobRecoveryTests(TransactionTestCase):
         user = make_user()
         notify([user], "DeadlineReminder", None, "Срок завтра.", mail=True, mandatory=True)
         job = user.notifications.get().mail_job
-        with patch("apps.core.jobs.dispatch", side_effect=SystemExit):
-            with self.assertRaises(SystemExit):
-                run_job(job.pk)
+        with patch("apps.core.jobs.dispatch", side_effect=SystemExit), self.assertRaises(SystemExit):
+            run_job(job.pk)
         job.refresh_from_db()
         self.assertEqual((job.status, job.attempts), (JobStatus.RUNNING, 1))
         self.assertGreater(job.locked_until, timezone.now())
@@ -95,8 +94,8 @@ class JobRecoveryTests(TransactionTestCase):
         response = self.client.post(reverse("exports"), {
             "format": "xlsx", "start": "2026-09-30", "end": "2026-10-01",
         })
-        self.assertRedirects(response, reverse("exports"))
         export = Export.objects.get(user=user)
+        self.assertRedirects(response, reverse("exports", query={"queued": export.pk}))
         self.assertEqual(export.status, JobStatus.QUEUED)
         user.role = Role.ADMIN
         user.save(update_fields=["role"])
@@ -173,14 +172,14 @@ class JobRecoveryTests(TransactionTestCase):
                 job = make_job(name="generate_export", payload={"export_id": export.pk})
                 expected = JobStatus.FAILED if fail_build else JobStatus.DONE
 
-                def failing_cleanup(_workspace):
+                def failing_cleanup(_workspace, _directory, *, export=export, job=job, expected=expected):
                     self.assertFalse(connection.in_atomic_block)
                     export.refresh_from_db()
                     job.refresh_from_db()
                     self.assertEqual((export.status, job.status), (expected, expected))
                     raise OSError("workspace is busy")
 
-                with patch("apps.exports.jobs.rmtree", side_effect=failing_cleanup) as cleanup:
+                with patch("apps.exports.jobs.remove_workspace", side_effect=failing_cleanup) as cleanup:
                     if fail_build:
                         with patch.object(GenerateExportJob, "_generate", side_effect=OSError):
                             run_job(job.pk)
@@ -208,7 +207,7 @@ class JobRecoveryTests(TransactionTestCase):
                 delivered_before = len(mail.outbox)
                 attempts = []
 
-                def send_or_raise(backend, messages):
+                def send_or_raise(backend, messages, *, attempts=attempts, failing_attempts=failing_attempts):
                     attempts.append(timezone.now())
                     if len(attempts) <= failing_attempts:
                         raise OSError("temporary SMTP failure")

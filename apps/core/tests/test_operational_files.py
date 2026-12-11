@@ -37,8 +37,8 @@ class UploadAndPrivateModeTests(TestCase):
     @override_settings(DATA_UPLOAD_MAX_NUMBER_FILES=2)
     def test_count_is_global_and_hint_is_visible(self):
         card = reverse("plan:detail", args=[self.event.pk], query={"period": self.period.pk})
-        self.assertContains(self.client.get(card), "до 2 файлов")
-        self.assertContains(self.client.get(reverse("imports")), "до 2 файлов")
+        self.assertContains(self.client.get(card), "до 2 файлов")
+        self.assertContains(self.client.get(reverse("imports")), "до 2 файлов")
         response = self.client.post(self.draft, {"attachments": [pdf(), pdf()], "unused": pdf()})
         self.assertContains(response, "Превышен размер загрузки", status_code=413)
         self.assertFalse(Attachment.objects.exists())
@@ -47,7 +47,7 @@ class UploadAndPrivateModeTests(TestCase):
         config = settings.STRATMONITOR | {"upload_total_mb": 1}
         with self.settings(STRATMONITOR=config):
             response = self.client.post(self.draft, {"attachments": [pdf(size=600_000), pdf(size=600_000)]})
-            self.assertContains(response, "общим размером до 1 МБ", status_code=413)
+            self.assertContains(response, "общим размером до 1 МБ", status_code=413)
             self.assertFalse(Attachment.objects.exists())
             self.assertEqual(self.client.post(self.draft, {"attachments": pdf(size=1024**2)}).status_code, 302)
             response = self.client.post(self.draft, {"attachments": pdf(size=2 * 1024**2)})

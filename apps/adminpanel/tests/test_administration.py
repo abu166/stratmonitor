@@ -18,7 +18,7 @@ from apps.contacts.models import ImportantContact
 from apps.core.enums import AuditAction, ExecutionStatus, Half, ReportState, Role
 from apps.core.jobs import Job
 from apps.core.tests.factories import (
-    make_assignee, make_audit, make_contact, make_department, make_event, make_export, make_notification, make_period,
+    make_assignee, make_audit, make_contact, make_department, make_event, make_export, make_notification, make_observer, make_period,
     make_personal_event, make_report, make_user,
 )
 from apps.notifications.models import Notification
@@ -233,11 +233,11 @@ class AdministrationTests(TestCase):
             self.assertContains(older, "Новее")
             second = older.context["page"]
             self.assertEqual(len(second["entries"]), 2)
-            self.assertFalse({row.pk for row in first["entries"]} & {row.pk for row in second["entries"]})
+            self.assertFalse({row["pk"] for row in first["entries"]} & {row["pk"] for row in second["entries"]})
             self.assertEqual(self.client.get(url + second["newer_url"]).context["page"]["entries"], first["entries"])
             response = self.client.get(url, {"user": self.admin.pk, "action": AuditAction.UPDATE,
                                             "date_from": timezone.localdate().isoformat()})
-            self.assertEqual(response.context["page"]["entries"], [entry])
+            self.assertEqual([row["pk"] for row in response.context["page"]["entries"]], [entry.pk])
             self.assertEqual(self.client.post(url, {"action": "delete"}).status_code, 405)
 
     def test_audit_range_uses_inclusive_almaty_civil_day(self):
@@ -250,7 +250,64 @@ class AdministrationTests(TestCase):
                 entries.append(make_audit(self.dsk))
         self.client.force_login(self.dsk)
         page = self.client.get(reverse("adminpanel:audit"), {"date_from": day, "date_to": day}).context["page"]
-        self.assertEqual(page["entries"], [entries[2], entries[1]])
+        self.assertEqual([row["pk"] for row in page["entries"]], [entries[2].pk, entries[1].pk])
+
+    def test_user_crud_audits_mobile_change_without_storing_numbers(self):
+        self.client.force_login(self.admin)
+        first, second = "+7 701 234 56 78", "+7 702 345 67 89"
+        data = {"email": "new-user@university.test", "first_name": "Имя", "last_name": "Фамилия",
+                "role": Role.STAFF, "phone_mobile": first}
+        self.assertEqual(self.client.post(reverse("adminpanel:users_create"), data).status_code, 302)
+        user = User.objects.get(email=data["email"])
+        self.assertEqual(self.client.post(reverse("adminpanel:users_edit", args=[user.pk]), data | {
+            "phone_mobile": second,
+        }).status_code, 302)
+        self.assertEqual(self.client.post(reverse("adminpanel:users_delete", args=[user.pk])).status_code, 302)
+        entries = AuditLog.objects.filter(subject_type="user", subject_id=str(user.pk))
+        self.assertCountEqual(entries.values_list("action", flat=True),
+                              [AuditAction.CREATE, AuditAction.UPDATE, AuditAction.DELETE])
+        for entry in entries:
+            self.assertTrue(entry.changes["phone_mobile_changed"])
+            self.assertNotIn("phone_mobile", entry.changes)
+            self.assertNotIn(second, str(entry.changes))
+            self.assertNotIn(first, str(entry.changes))
+
+    def test_legacy_mobile_values_are_redacted_for_dsk_and_audit_is_preserved(self):
+        mobile = "+7 701 234 56 78"
+        entry = make_audit(self.admin, subject_type="user", changes={
+            "phone_mobile": {"before": "", "after": mobile},
+        })
+        url = reverse("adminpanel:audit")
+        self.client.force_login(self.dsk)
+        response = self.client.get(url)
+        self.assertNotContains(response, mobile)
+        self.assertContains(response, "Мобильный телефон изменён")
+        self.assertEqual(response.context["page"]["entries"][0]["changes"], {"phone_mobile_changed": True})
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(url), mobile)
+        entry.refresh_from_db()
+        self.assertEqual(entry.changes["phone_mobile"]["after"], mobile)
+
+    def test_event_journal_omits_request_metadata_even_for_an_observer(self):
+        from django.test import RequestFactory
+
+        event = make_event()
+        observer = make_user()
+        make_observer(event, observer)
+        request = RequestFactory().post("/", REMOTE_ADDR="192.0.2.19", HTTP_USER_AGENT="PrivateUserAgent")
+        request.user = self.dsk
+        AuditLogger.record(AuditAction.UPDATE, event, request=request, changes={"title": "Изменение журнала"})
+        self.client.force_login(observer)
+        response = self.client.get(reverse("plan:detail", args=[event.pk]), {"tab": "journal"})
+        self.assertContains(response, "Изменение журнала")
+        entry = response.context["journal"]["entries"][0]
+        for field, value in (("ip", "192.0.2.19"), ("user_agent", "PrivateUserAgent")):
+            self.assertNotIn(field, entry)
+            self.assertNotContains(response, value)
+        self.client.force_login(self.dsk)
+        response = self.client.get(reverse("adminpanel:audit"))
+        self.assertContains(response, "192.0.2.19")
+        self.assertContains(response, "PrivateUserAgent")
 
     def test_role_navigation_and_notification_count(self):
         make_notification(self.admin)
@@ -436,7 +493,42 @@ class AdministrationTests(TestCase):
                 response = self.edit_user(user, **{"department": department.pk if user.department_id else "",
                                                    field: Role.STAFF if field == "role" else foreign.pk})
                 self.assertIn(message, response.context["form"].errors[field][0])
+                if scenario == "responsible":
+                    self.assertContains(response, "руководитель департамента или ДСК")
+                    self.assertContains(response, reverse("plan:index", query={"executor": user.pk}))
                 self.assertEqual(persisted_state(User, Department, *PLAN_ROWS), before)
+
+    def test_user_security_actions_have_named_read_only_confirmation(self):
+        target = make_user(first_name="Анна", last_name="Соколова")
+        self.client.force_login(self.admin)
+        listing = self.client.get(reverse("adminpanel:users"))
+        self.assertContains(listing, 'href="/administration/users/" aria-current="page"')
+        editor = self.client.get(reverse("adminpanel:users_edit", args=[target.pk]))
+        for route, description in (
+            ("confirm_end_sessions", "Ему потребуется войти снова."),
+            ("confirm_password_link", "ранее отправленные ссылки перестанут действовать"),
+        ):
+            url = reverse(f"adminpanel:{route}", args=[target.pk])
+            self.assertContains(editor, url)
+            confirmation = self.client.get(url)
+            self.assertContains(confirmation, target.get_full_name())
+            self.assertContains(confirmation, description)
+            target.refresh_from_db()
+            self.assertEqual(target.credential_version, 0)
+        self.client.force_login(self.dsk)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_period_list_displays_reporting_dates_and_intake_status(self):
+        self.client.force_login(self.admin)
+        today = timezone.localdate()
+        closed = make_period(year=today.year - 1, closed_at=timezone.now())
+        opened = make_period(year=today.year, submission_opens_on=today - timedelta(days=1),
+                             submission_deadline=today + timedelta(days=1))
+        future = make_period(year=today.year + 1, half=Half.SECOND)
+        page = self.client.get(reverse("adminpanel:periods"))
+        for period, status in ((closed, "Приём закрыт"), (opened, "Приём открыт"), (future, "Приём начнётся")):
+            self.assertContains(page, str(period))
+            self.assertContains(page, f"{period.date_range} · {status}")
 
     @patch("django.utils.timezone.now", return_value=datetime(2026, 9, 30, 19, tzinfo=UTC))
     def test_user_creation_and_edit_record_exact_audit_context(self, now):
@@ -451,7 +543,8 @@ class AdministrationTests(TestCase):
             field: {"before": None, "after": value} for field, value in data.items()
         } | {
             "is_active": {"before": None, "after": False},
-            **{field: {"before": None, "after": ""} for field in ("patronymic", "phone_mobile", "phone_internal")},
+            "phone_mobile_changed": False,
+            **{field: {"before": None, "after": ""} for field in ("patronymic", "phone_internal")},
         }, now())
         self.assertEqual(self.client.post(reverse("adminpanel:users_edit", args=[user.pk]),
                                           data | {"position": "Специалист"}, **AUDIT_REQUEST).status_code, 302)

@@ -1,4 +1,5 @@
 from django.test import RequestFactory, TestCase
+from django.urls import reverse
 
 from apps.core.context import navigation
 from apps.core.enums import Role
@@ -7,6 +8,20 @@ from apps.notifications.models import WEEKLY_DIGEST
 
 
 class NotificationBellTests(TestCase):
+    def test_mark_read_returns_to_the_bell_on_the_same_page(self):
+        user = make_user()
+        item = make_notification(user)
+        self.client.force_login(user)
+        origin = reverse("contacts")
+        target = f"{origin}#notification-bell"
+        page = self.client.get(origin)
+        self.assertContains(page, "Не прочитано")
+        self.assertContains(page, f'name="next" value="{target}"')
+        response = self.client.post(reverse("notifications:read", args=[item.pk]), {"next": target}, follow=True)
+        self.assertRedirects(response, target)
+        self.assertContains(response, 'id="notification-bell"')
+        self.assertNotContains(response, "Не прочитано")
+
     def test_only_weekly_digests_in_the_latest_slice_fetch_entries(self):
         user = make_user(role=Role.DSK)
         old = make_notification(user, kind=WEEKLY_DIGEST)
@@ -18,12 +33,12 @@ class NotificationBellTests(TestCase):
         with self.assertNumQueries(2):
             context = navigation(request)
             self.assertEqual(context["notification_unread_count"], 11)
-            self.assertEqual(len([item.display_text for item in context["latest_notifications"]]), 10)
+            self.assertEqual(len(context["latest_notifications"]), 10)
         latest = make_notification(user, kind=WEEKLY_DIGEST)
         entry = make_digest_entry(latest)
         with self.assertNumQueries(3):
             context = navigation(request)
-            self.assertIn(entry.text, context["latest_notifications"][0].display_text)
+            self.assertIn(entry.text, [item.text for item in context["latest_notifications"][0].visible_digest_entries])
 
     def test_bell_caps_digest_and_full_page_checks_owner_and_visibility(self):
         from django.urls import reverse

@@ -101,21 +101,23 @@ class DashboardTests(TestCase):
             local_date.side_effect = lambda timestamp=None: self.today if timestamp is None else timezone.localdate(timestamp)
             response = self.client.get(reverse("home"))
         self.assertContains(response, "Горящие сроки")
-        self.assertContains(response, "75 %")
+        self.assertContains(response, "75 %")
         self.assertContains(response, "<td>75</td>", html=True)
         summary = response.context["summary"]
         self.assertEqual((summary.assigned, summary.execution.index, summary.execution.done_percent), (5, 75, 50))
         self.assertEqual((summary.reviewing, summary.timing.overdue), (1, 1))
-        self.assertEqual(summary.execution.counts[UNASSESSED], 3)
+        self.assertEqual(summary.execution.counts[UNASSESSED], 2)
+        self.assertEqual((summary.saved_reports, summary.missing_reports), (4, 1))
         departments = response.context["departments"]
         self.assertEqual([(dept.pk, row.assigned, row.execution.done) for dept, row in departments],
                          [(self.dept2.pk, 3, 1), (self.dept1.pk, 3, 1)])
-        self.assertContains(response, '<th scope="col">Отчётов (мероприятие × период)</th>', html=True)
-        self.assertContains(response, '<th scope="col">Частично исполнено</th>', html=True)
+        self.assertContains(response, '<th scope="col">Сохранённых отчётов</th>', html=True)
+        self.assertContains(response, '<th scope="col">Отчёты не созданы</th>', html=True)
+        self.assertContains(response, '<th scope="col">ЧАСТИЧНО ИСПОЛНЕНО</th>', html=True)
         for _, department in departments:
-            events, obligations, *statuses = department.execution_values()[:-1]
-            self.assertEqual((events, obligations), (3, 3))
-            self.assertEqual(obligations, sum(statuses))
+            events, saved, missing, *statuses = department.execution_values()[:-1]
+            self.assertEqual((events, saved + missing), (3, 3))
+            self.assertEqual(saved, sum(statuses))
         self.assertEqual([event.pk for event, _, _ in response.context["urgent"]], [self.overdue.pk, self.missing.pk])
         self.assertEqual([value for _, value in response.context["periods"]], [75, 0])
         self.assertIn("status=done", response.context["charts"]["statuses"][0]["url"])
@@ -130,6 +132,34 @@ class DashboardTests(TestCase):
         self.assertEqual(response.context["active_period"], second)
         self.assertIn((self.missing, date(2026, 10, 10), self.period), response.context["urgent"])
         self.assertContains(response, f'{reverse("plan:detail", args=[self.missing.pk])}?period={self.period.pk}')
+
+    def test_default_overdue_kpi_counts_the_same_open_windows_as_urgent_deadlines(self):
+        self.period.submission_deadline = date(2026, 10, 2)
+        self.period.save(update_fields=["submission_deadline"])
+        self.period2.submission_deadline = date(2026, 12, 31)
+        self.period2.save(update_fields=["submission_deadline"])
+        self.client.force_login(self.dsk)
+        with patch("apps.reports.deadlines.DeadlineResolver.local_date", return_value=date(2026, 10, 10)):
+            dashboard = self.client.get(reverse("home"))
+            explicit = self.client.get(reverse("home"), {"period": self.period2.pk})
+        overdue = [item for item in dashboard.context["urgent"] if item[1] < date(2026, 10, 10)]
+        self.assertGreater(len(overdue), 0)
+        self.assertEqual(dashboard.context["summary"].timing.overdue, len(overdue))
+        self.assertEqual(explicit.context["summary"].timing.overdue, 0)
+
+    def test_direction_drilldown_includes_events_without_reports(self):
+        for user in (make_user(role=Role.LEADERSHIP), self.staff):
+            self.client.force_login(user)
+            response = self.client.get(reverse("home"), {"period": self.period.pk})
+            for (direction, summary), chart in zip(response.context["directions"], response.context["charts"]["directions"], strict=True):
+                with self.subTest(role=user.role, direction=direction):
+                    page = self.client.get(chart["url"])
+                    self.assertEqual(page.context["period"], self.period)
+                    self.assertEqual(page.context["page"].paginator.count, summary.assigned)
+            if user.role == Role.STAFF:
+                self.assertContains(response, 'data-responsive-filters')
+                self.assertContains(response, 'href="/events/tasks/"')
+                self.assertIsNotNone(response.context["my_tasks"])
         self.assertContains(response, "Как рассчитаны показатели")
 
     def test_staff_dashboard_and_event_drilldown_are_scoped(self):
@@ -196,7 +226,7 @@ class DashboardTests(TestCase):
     def test_dashboard_renders_keyed_status_and_keyboard_links_for_all_charts(self):
         self.client.force_login(self.dsk)
         response = self.client.get(reverse("home"), {"period": self.period.pk, "plan_year": 2026})
-        query = {"plan_year": 2026, "period": self.period.pk}
+        query = {"plan_year": 2026, "period": self.period.pk, "dashboard_scope": "on"}
         for chart, extra in (
             ("status", {"status": ExecutionStatus.DONE}),
             ("direction", {"direction": self.direction.pk, "status": ExecutionStatus.PARTIAL}),

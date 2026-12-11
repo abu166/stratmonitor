@@ -9,7 +9,7 @@ from django.urls import reverse
 
 from apps.core.enums import Role
 from apps.core.locking import for_update
-from apps.core.tests.factories import make_assignee, make_current_period, make_event, make_report, make_user
+from apps.core.tests.factories import make_assignee, make_current_period, make_department, make_event, make_report, make_user
 from apps.notifications.models import Notification
 from apps.reports.models import ReportingPeriod
 
@@ -17,6 +17,42 @@ from apps.reports.models import ReportingPeriod
 @skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL row locking")
 @override_settings(JOBS_EAGER=False)
 class PeriodAndReportLockTests(TransactionTestCase):
+    def test_report_save_waits_for_revocation_then_checks_current_department(self):
+        department, other = make_department(), make_department()
+        editor = make_user(role=Role.STAFF, department=department)
+        event, period = make_event(), make_current_period()
+        make_assignee(event, department, responsible_user=editor)
+        report = make_report(event, period)
+        client = Client()
+        client.force_login(editor)
+        actor_lock_attempted = Signal()
+
+        def save_report():
+            def before_query(execute, sql, params, many, context):
+                if 'FROM "users"' in sql and "FOR NO KEY UPDATE" in sql:
+                    actor_lock_attempted.set()
+                return execute(sql, params, many, context)
+
+            try:
+                with connection.execute_wrapper(before_query):
+                    return client.post(reverse("plan:reports:draft", args=[event.pk, period.pk]), {
+                        "revision": report.revision, "executor_comment": "Не должно быть сохранено",
+                    }).status_code
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with transaction.atomic():
+                current = for_update(type(editor).objects.all()).get(pk=editor.pk)
+                current.department = other
+                current.save(update_fields=["department"])
+                response = pool.submit(save_report)
+                self.assertTrue(actor_lock_attempted.wait(timeout=10))
+                self.assertFalse(response.done())
+            self.assertEqual(response.result(timeout=10), 404)
+        report.refresh_from_db()
+        self.assertEqual(report.executor_comment, "")
+
     def test_period_deadline_notification_does_not_deadlock_with_report_save(self):
         period = make_current_period()
         event = make_event()

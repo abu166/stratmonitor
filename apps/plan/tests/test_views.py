@@ -165,7 +165,7 @@ class EventViewsTests(TestCase):
         another_staff = make_user(department=self.department)
         self.client.force_login(self.head)
         url = reverse("plan:responsible", args=[self.event.pk, self.assignment.pk])
-        self.assertContains(self.client.get(url), "Назначить ответственного")
+        self.assertContains(self.client.get(url), "Изменить ответственного")
         self.assertContains(self.client.post(url, {"responsible_user": self.stranger.pk}), "Выберите корректный вариант")
         self.assertRedirects(self.client.post(url, {"responsible_user": another_staff.pk}), reverse("plan:detail", args=[self.event.pk]))
         self.assignment.refresh_from_db()
@@ -234,6 +234,29 @@ class EventViewsTests(TestCase):
         deadlines = [event.deadline for event in response.context["page"]]
         self.assertEqual(deadlines, sorted(deadlines, reverse=True))
 
+    @patch("django.utils.timezone.now", return_value=datetime(2026, 10, 15, 8, tzinfo=UTC))
+    def test_event_overdue_uses_reporting_obligations_when_a_period_applies(self, _now):
+        current = make_period(half=Half.SECOND, submission_opens_on=date(2026, 10, 1),
+                              submission_deadline=date(2026, 10, 10))
+        closed = make_period(closed_at=timezone.now())
+        future = make_period(year=2027)
+        missing, returned, submitted, unassigned = [make_event() for _ in range(4)]
+        for event in (missing, returned, submitted):
+            make_assignee(event, self.department)
+        make_report(returned, current, state=ReportState.RETURNED, deadline_override=date(2026, 10, 13))
+        make_report(submitted, current, state=ReportState.SUBMITTED)
+        self.client.force_login(self.dsk)
+        url = reverse("plan:index")
+        for selected in ({}, {"period": current.pk}):
+            page = self.client.get(url, selected | {"overdue": "on"}).context["page"]
+            self.assertIn(missing, page.object_list)
+            self.assertIn(returned, page.object_list)
+            self.assertNotIn(submitted, page.object_list)
+            self.assertNotIn(unassigned, page.object_list)
+        for period in (closed, future):
+            page = self.client.get(url, {"period": period.pk, "overdue": "on"}).context["page"]
+            self.assertFalse(page.object_list)
+
     def test_tasks_group_current_period_report_states_and_show_only_eligible_events(self):
         today = timezone.localdate()
         period = make_period(year=today.year, half=Half.FIRST if today.month <= 9 else Half.SECOND)
@@ -241,7 +264,7 @@ class EventViewsTests(TestCase):
         for event in events[:4]:
             make_assignee(event, self.department, responsible_user=self.staff)
         make_observer(events[4], self.staff)
-        for event, state in zip(events[:3], [ReportState.RETURNED, ReportState.SUBMITTED, ReportState.ACCEPTED]):
+        for event, state in zip(events[:3], (ReportState.RETURNED, ReportState.SUBMITTED, ReportState.ACCEPTED), strict=True):
             make_report(event, period, state=state)
         self.client.force_login(self.staff)
         response = self.client.get(reverse("plan:tasks"))
@@ -327,7 +350,7 @@ class EventViewsTests(TestCase):
     def test_event_deadlines_explain_urgency_and_long_text_can_wrap(self, _now):
         self.client.force_login(self.dsk)
         today = timezone.localdate()
-        for days, label in ((-1, "Просрочено"), (0, "Сегодня"), (4, "через 4 дн.")):
+        for days, label in ((-1, "Просрочено"), (0, "Сегодня"), (4, "через 4 дня")):
             self.event.deadline = today + timedelta(days=days)
             self.event.title = "М" * 200
             self.event.description = "О" * 300

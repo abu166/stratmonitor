@@ -3,15 +3,16 @@ from datetime import date
 from django.test import TestCase
 
 from apps.calendar_app.permissions import can_delete_personal_event, can_edit_personal_event, can_view_personal_event
-from apps.chat.permissions import can_post_message, can_view_message
+from apps.chat.permissions import can_post_message, can_read_chat
 from apps.core.enums import ReportState, Role
 from apps.core.tests.factories import (
     make_assignee, make_attachment, make_department, make_event, make_export, make_message, make_observer,
     make_period, make_personal_event, make_report, make_user,
 )
 from apps.exports.permissions import can_export
+from apps.reports.workflow import ReportWorkflow
 from apps.reports.permissions import (
-    can_delete_attachment, can_edit_report, can_return_report, can_set_status, can_submit_report,
+    can_delete_attachment, can_edit_report, can_set_status, can_submit_report,
     can_view_attachment, can_view_report,
 )
 
@@ -61,16 +62,17 @@ class DomainPermissionsTests(TestCase):
         self.assertFalse(can_delete_attachment(self.responsible, attachment))
         self.assertFalse(can_set_status(self.admin, report))
         self.assertTrue(can_set_status(self.dsk, report))
-        self.assertTrue(can_return_report(self.dsk, report))
+        returned = ReportWorkflow(self.dsk).return_for_rework(report, "Уточните результат")
+        self.assertEqual(returned.state, ReportState.RETURNED)
 
     def test_chat_requires_participation_and_admin_cannot_post(self):
         for user in (self.staff, self.outsider, self.admin):
-            self.assertFalse(can_view_message(user, self.message))
+            self.assertFalse(can_read_chat(user, self.message.event))
         for user in (self.head, self.official, self.leader, self.responsible, self.observer, self.dsk):
-            self.assertTrue(can_view_message(user, self.message))
+            self.assertTrue(can_read_chat(user, self.message.event))
             self.assertTrue(can_post_message(user, self.event))
         make_observer(self.event, self.admin)
-        self.assertTrue(can_view_message(self.admin, self.message))
+        self.assertTrue(can_read_chat(self.admin, self.message.event))
         self.assertFalse(can_post_message(self.admin, self.event))
 
     def test_personal_events_are_owner_only_and_exports_require_owner_and_role(self):

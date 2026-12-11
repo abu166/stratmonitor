@@ -40,12 +40,11 @@ class ExportSnapshotTests(TransactionTestCase):
         filters = {"start": period.starts_on.isoformat(), "end": period.ends_on.isoformat()}
         with ThreadPoolExecutor(max_workers=1) as pool:
             updated = pool.submit(add_evidence)
-            with connection.execute_wrapper(before_query):
-                with ExportData.snapshot(user.pk, filters) as data:
-                    reports = list(data.report_rows().iterator(chunk_size=500))
-                    self.assertEqual(list(data.evidence()), [])
-                    self.assertEqual(len(list(data.event_rows())), 1)
-                    self.assertEqual(reports[0].executor_comment, "Черновик")
+            with connection.execute_wrapper(before_query), ExportData.snapshot(user.pk, filters) as data:
+                reports = list(data.report_rows().iterator(chunk_size=500))
+                self.assertEqual(list(data.evidence()), [])
+                self.assertEqual(len(list(data.event_rows())), 1)
+                self.assertEqual(reports[0].executor_comment, "Черновик")
             updated.result(timeout=15)
         self.assertFalse(connection.in_atomic_block)
         with ExportData.snapshot(user.pk, filters) as data:

@@ -107,10 +107,11 @@ class WriteBoundaryTests(TestCase):
         other = make_user(department=foreign)
         self.client.force_login(actor)
         profile = reverse("accounts:profile")
-        self.assertEqual(set(self.client.get(profile).context["form"].fields), {"mail_optional", "show_mobile_in_contacts"})
+        form = self.client.get(profile).context["form"]
+        self.assertEqual(set(form.fields), {"mail_optional", "show_mobile_in_contacts", "revision"})
         self.assertEqual(self.client.post(profile, {
             "mail_optional": "on", "department": foreign.pk, "is_active": "", "role": Role.ADMIN,
-            "email": "forged@university.test", "user": other.pk,
+            "email": "forged@university.test", "user": other.pk, "revision": form["revision"].value(),
         }).status_code, 302)
         actor.refresh_from_db()
         self.assertEqual((actor.mail_optional, actor.department_id, actor.is_active, actor.role),
@@ -137,7 +138,7 @@ class WriteBoundaryTests(TestCase):
         for form, fields in (
             (accounts.EmailLoginForm, "username password"),
             (accounts.PasswordSetupForm, "new_password1 new_password2"),
-            (accounts.MailPreferenceForm, "mail_optional show_mobile_in_contacts"),
+            (accounts.MailPreferenceForm, "mail_optional show_mobile_in_contacts revision"),
             (admin.UserForm, "email first_name last_name patronymic role department position phone_mobile phone_internal is_active revision"),
             (admin.DepartmentForm, "name short_name landline room email head_user is_active revision"),
             (admin.PeriodForm, "year half submission_opens_on submission_deadline revision"),
@@ -147,7 +148,8 @@ class WriteBoundaryTests(TestCase):
             (MessageForm, "body token"),
             (exports.ExportRequestForm, "direction department status format start end plan_year year token"),
             (imports.ImportUploadForm, "file"),
-            (imports.BuildPreviewForm, "mapping_key"),
+            (imports.BuildPreviewForm, "mapping_key preview_key"),
+            (imports.ExchangePlanForm, "plan mapping_key"),
             (imports.ImportCommitForm, "apply_statuses preview_key"),
             (plan.PlanForm, "title year_from year_to approval_ref approved_at is_active"),
             (plan.DirectionForm, "strategic_plan number title description color"),
@@ -171,6 +173,7 @@ class WriteBoundaryTests(TestCase):
             with self.subTest(form=form.__name__):
                 self.assertEqual(set(form.base_fields), set(fields.split()))
         mapping = imports.ImportMappingForm(headers=["Код", "Название", "Направление"])
-        self.assertEqual(set(mapping.fields), set(
-            "plan period code title direction executors target unit deadline actual status comment".split(),
-        ))
+        self.assertEqual(set(mapping.fields), {
+            "mapping_key", "plan", "period", "code", "title", "direction", "executors", "target", "unit",
+            "deadline", "actual", "status", "comment",
+        })

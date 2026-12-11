@@ -38,7 +38,13 @@ class CalendarTests(TestCase):
         response = self.client.get(reverse("calendar"), {"month": self.month})
         self.assertContains(response, "Видимое мероприятие", count=1)
         self.assertContains(response, f"Отчёт · {report.event.code}")
-        self.assertContains(response, "Приём отчётов")
+        self.assertContains(response, period.option_label)
+        from apps.plan.navigation import card_url
+
+        origin = reverse("calendar", query={"month": self.month})
+        card = self.client.get(card_url(event.pk, period.pk, origin=origin))
+        self.assertContains(card, "← Календарь")
+        self.assertEqual(card.context["back_url"], origin)
         self.assertContains(response, "bg-amber-100")
         self.assertContains(response, "ЧАСТИЧНО ИСПОЛНЕНО")
         self.assertContains(response, mine.title)

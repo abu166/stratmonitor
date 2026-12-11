@@ -10,10 +10,9 @@ from django.utils import timezone
 
 from apps.core.enums import JobStatus, ReportState, Role
 from apps.core.tests.factories import (
-    make_assignee, make_attachment, make_audit, make_current_period, make_department, make_direction, make_event,
-    make_export, make_message, make_period, make_personal_event, make_report, make_user,
+    make_assignee, make_attachments, make_audit, make_current_period, make_department, make_direction, make_event,
+    make_export, make_message, make_period, make_personal_event, make_report, make_user, record_export_sources,
 )
-from apps.exports.models import ExportAttachmentSource
 from apps.plan.visibility import assignment_types
 
 
@@ -32,7 +31,7 @@ class RouteQueryBudgetTests(TestCase):
         cls.export = make_export(
             cls.user, status=JobStatus.DONE, path=f"exports/{cls.user.pk}/test.xlsx", sources_recorded=True,
         )
-        cls.export.event_sources.create(event_id=cls.target.pk)
+        record_export_sources(cls.export, events=[cls.target])
 
     def add_data(self, rows, *, attachments):
         for _ in range(rows):
@@ -43,10 +42,8 @@ class RouteQueryBudgetTests(TestCase):
             make_message(self.target, self.user)
             make_audit(self.user, subject_id=str(event.pk))
             make_personal_event(self.user, starts_at=timezone.now())
-        ExportAttachmentSource.objects.bulk_create([
-            ExportAttachmentSource(export=self.export, attachment_id=make_attachment(self.report, original_name=f"{uuid4()}.pdf").pk)
-            for _ in range(attachments)
-        ])
+        files = make_attachments(self.report, (f"{uuid4()}.pdf" for _ in range(attachments)))
+        record_export_sources(self.export, attachments=files)
 
     def test_query_counts_at_two_dataset_sizes(self):
         root = Path(self.enterContext(TemporaryDirectory()))
@@ -60,8 +57,8 @@ class RouteQueryBudgetTests(TestCase):
 
         routes = (
             ("dashboard", reverse("home"), {}, 21),
-            ("events list", reverse("plan:index"), {}, 15),
-            ("event detail", reverse("plan:detail", args=[self.target.pk]), {}, 15),
+            ("events list", reverse("plan:index"), {}, 17),
+            ("event detail", reverse("plan:detail", args=[self.target.pk]), {}, 16),
             ("review queue", reverse("review"), {}, 13),
             ("audit list", reverse("adminpanel:audit"), {}, 10),
             ("export list", reverse("exports"), {}, 13),

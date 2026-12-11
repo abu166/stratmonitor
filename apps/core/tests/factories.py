@@ -12,7 +12,7 @@ from apps.chat.models import EventMessage
 from apps.contacts.models import ImportantContact
 from apps.core.enums import ExecutionStatus, ExportFormat, Half, ImportSource, Role, TargetType
 from apps.core.jobs import Job
-from apps.exports.models import Export
+from apps.exports.models import Export, ExportAttachmentSource, ExportEventSource
 from apps.imports.models import ImportBatch, ImportRow
 from apps.notifications.models import DigestEntry, Notification, NotificationLog, WEEKLY_DIGEST
 from apps.plan.models import Direction, Event, EventAssignee, EventObserver, StrategicPlan
@@ -59,10 +59,23 @@ def make_event(**fields):
         fields["direction"] = make_direction()
     if "created_by" not in fields and "created_by_id" not in fields:
         fields["created_by"] = make_user(role=Role.DSK)
-    return _make(Event, {
+    return Event.objects.create(**(event_defaults() | fields))
+
+
+def event_defaults():
+    return {
         "code": f"1.2.{next(_sequence)}", "title": "Обновить образовательные программы",
         "target_type": TargetType.BINARY, "target_year": 2026, "deadline": date(2026, 9, 20),
-    }, fields)
+    }
+
+
+def make_event_reports(count, *, direction, created_by, period):
+    # Seed read-heavy tests in batches. Set the plan FK normally derived by Event.save().
+    events = Event.objects.bulk_create([
+        Event(**event_defaults(), direction=direction, strategic_plan_id=direction.strategic_plan_id, created_by=created_by)
+        for _ in range(count)
+    ])
+    return EventReport.objects.bulk_create([EventReport(event=event, reporting_period=period) for event in events])
 
 
 def make_assignee(event=None, target=None, **fields):
@@ -105,11 +118,21 @@ def make_status_history(report=None, **fields):
 
 def make_attachment(report=None, **fields):
     report = report or make_report()
-    return _make(Attachment, {
+    return Attachment.objects.create(**(attachment_defaults(report) | fields))
+
+
+def attachment_defaults(report):
+    return {
         "event_report": report, "uploaded_by": report.event.created_by,
         "original_name": "Приказ.pdf", "path": f"attachments/{report.pk}/{uuid4()}.pdf",
         "mime": "application/pdf", "sha256": sha256(b"%PDF-1.4").hexdigest(), "size": 8,
-    }, fields)
+    }
+
+
+def make_attachments(report, original_names):
+    return Attachment.objects.bulk_create([
+        Attachment(**(attachment_defaults(report) | {"original_name": name})) for name in original_names
+    ])
 
 
 def make_message(event=None, user=None, **fields):
@@ -157,6 +180,17 @@ def make_notification_log(user=None, report=None, **fields):
 
 def make_export(user=None, **fields):
     return _make(Export, {"user": user or make_user(role=Role.DSK), "format": ExportFormat.XLSX}, fields)
+
+
+def record_export_sources(export, *, events=(), attachments=()):
+    if events:
+        ExportEventSource.objects.bulk_create([
+            ExportEventSource(export=export, event_id=event.pk) for event in events
+        ])
+    if attachments:
+        ExportAttachmentSource.objects.bulk_create([
+            ExportAttachmentSource(export=export, attachment_id=attachment.pk) for attachment in attachments
+        ])
 
 
 def make_import_batch(user=None, **fields):

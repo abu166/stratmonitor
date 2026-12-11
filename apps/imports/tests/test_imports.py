@@ -18,15 +18,18 @@ from docx.oxml.ns import qn
 from openpyxl import Workbook
 
 from apps.audit.models import AuditLog
-from apps.core.enums import ExecutionStatus, ImportAction, ImportStatus, ReportState, Role, TargetType
+from apps.core.enums import ExecutionStatus, Half, ImportAction, ImportStatus, ReportState, Role, TargetType
+from apps.core.jobs import run_job
 from apps.core.tests.factories import (
     make_assignee, make_department, make_direction, make_event, make_import_batch, make_period, make_plan, make_report, make_user,
 )
+from apps.core.tests.workbooks import workbook_rows, workbook_upload
 from apps.imports.commit import ImportCommitter
+from apps.imports.jobs import import_job
 from apps.imports.mapping import ImportMapper
 from apps.imports.models import ImportBatch
 from apps.imports.preview import ImportPreview
-from apps.imports.readers import SPREADSHEET_NS, WordTableReader, open_reader, read_table
+from apps.imports.readers import SPREADSHEET_NS, WordTableReader, open_reader
 from apps.plan.models import Event
 from apps.reports.models import EventReport
 from apps.reports.files import MIME
@@ -48,8 +51,12 @@ def change_xlsx_sheet(source, change):
     return output
 
 
+def read_workbook_rows(rows):
+    with open_reader(workbook_upload(workbook_rows(rows)), "xlsx") as (reader, source):
+        return reader.table(source, 0)
+
+
 def fixture(kind, rows, prepare=None):
-    output = BytesIO()
     if kind == "xlsx":
         book = Workbook()
         book.active.title = "Титул"
@@ -60,15 +67,15 @@ def fixture(kind, rows, prepare=None):
             selected.append(values)
         if prepare:
             prepare(selected)
-        book.save(output)
-    else:
-        document = Document()
-        document.add_table(rows=1, cols=1).cell(0, 0).text = "Титул"
-        table = document.add_table(rows=0, cols=len(HEADERS))
-        for values in [HEADERS, *rows]:
-            for cell, value in zip(table.add_row().cells, values):
-                cell.text = str(value) if value is not None else ""
-        document.save(output)
+        return workbook_upload(book, "План.xlsx")
+    output = BytesIO()
+    document = Document()
+    document.add_table(rows=1, cols=1).cell(0, 0).text = "Титул"
+    table = document.add_table(rows=0, cols=len(HEADERS))
+    for values in [HEADERS, *rows]:
+        for cell, value in zip(table.add_row().cells, values, strict=True):
+            cell.text = str(value) if value is not None else ""
+    document.save(output)
     return SimpleUploadedFile(f"План.{kind}", output.getvalue(), content_type=MIME[kind])
 
 
@@ -82,6 +89,7 @@ class ImportTests(TestCase):
         cls.official = make_user(role=Role.OFFICIAL, first_name="Елена", last_name="Иванова")
         cls.row = ["1.9.9", "Проверить результаты", 1, " Наука; Иванова Елена ",
                    "10,00", "чел.", "30.09.2026", "7,50", " Частично исполнено ", "Есть подтверждение"]
+        cls.default_workbook = fixture("xlsx", [cls.row]).read()
 
     def setUp(self):
         temporary = TemporaryDirectory()
@@ -90,7 +98,11 @@ class ImportTests(TestCase):
         self.client.force_login(self.dsk)
 
     def upload(self, kind="xlsx", rows=None, prepare=None):
-        response = self.client.post(reverse("imports"), {"file": fixture(kind, [self.row] if rows is None else rows, prepare)})
+        if kind == "xlsx" and rows is None and prepare is None:
+            upload = SimpleUploadedFile("План.xlsx", self.default_workbook, content_type=MIME[kind])
+        else:
+            upload = fixture(kind, [self.row] if rows is None else rows, prepare)
+        response = self.client.post(reverse("imports"), {"file": upload})
         self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
         batch = ImportBatch.objects.latest("pk")
         url = reverse("import_mapping", args=[batch.pk])
@@ -134,6 +146,40 @@ class ImportTests(TestCase):
         report.executor_comment = "Новый черновик"
         report.save(update_fields=["executor_comment"])
         self.assert_conflicted_preview(batch, target)
+
+    def test_errors_only_and_counts_are_reported_after_background_apply(self):
+        bad_row = ["ERR-10", "Строка с ошибкой", 1, "Неизвестный департамент", *self.row[4:]]
+        batch, mapping = self.upload(rows=[self.row, bad_row])
+        target = self.preview(batch, mapping)
+        self.assertContains(self.client.get(target), "Будет применено 1, пропущено 1.")
+        errors = self.client.get(target, {"errors": "1"})
+        self.assertEqual([row.row_number for row in errors.context["page"]], [4])
+        self.assertContains(errors, "Только ошибки")
+        with self.settings(JOBS_EAGER=False, STRATMONITOR=settings.STRATMONITOR | {"import_queue_threshold": 1}):
+            waiting = self.client.post(target, {"preview_key": batch.summary["preview_key"]})
+        self.assertRedirects(waiting, reverse("import_wait", args=[batch.pk]))
+        live = reverse("import_work_status", args=[batch.pk])
+        self.assertContains(self.client.get(waiting.url), f'data-import-wait="{live}" role="status"')
+        self.assertIsNone(self.client.get(live).json()["destination"])
+        batch.refresh_from_db()
+        run_job(import_job(batch).pk)
+        self.assertEqual(self.client.get(live).json(), {"status": "Импорт применён.", "destination": target})
+        result = self.client.get(target)
+        self.assertContains(result, "Результат импорта")
+        self.assertContains(result, "Применено 1, пропущено 1.")
+        self.client.force_login(make_user(role=Role.DSK))
+        self.assertEqual(self.client.get(live).status_code, 404)
+
+    def test_import_throttle_has_retry_window_and_returns_to_current_step(self):
+        batch, mapping = self.upload()
+        target = self.preview(batch, mapping)
+        for _ in range(2):
+            self.client.post(target, {})
+        response = self.client.post(target, {})
+        self.assertContains(response, "Повторите попытку через", status_code=429)
+        self.assertContains(response, "выберите его повторно", status_code=429)
+        self.assertContains(response, f'href="{target}"', status_code=429)
+        self.assertGreater(int(response["Retry-After"]), 0)
 
     def test_report_appearing_after_preview_is_a_conflict(self):
         event = make_event(direction=self.direction, code=self.row[0])
@@ -251,9 +297,11 @@ class ImportTests(TestCase):
         with override_settings(STRATMONITOR=settings.STRATMONITOR | {"import_max_mb": 0}):
             self.assertContains(self.client.post(reverse("imports"), {"file": fixture("xlsx", [self.row])}),
                                 "размером до")
-        with override_settings(STRATMONITOR=settings.STRATMONITOR | {"import_max_rows": 2}):
-            with self.assertRaises(ValidationError):
-                read_table([HEADERS, self.row, self.row, self.row])
+        with (
+            override_settings(STRATMONITOR=settings.STRATMONITOR | {"import_max_rows": 2}),
+            self.assertRaises(ValidationError),
+        ):
+            read_workbook_rows([HEADERS, self.row, self.row, self.row])
         self.assertEqual(self.import_state(), before)
 
     def test_stale_preview_and_rate_limit_have_no_side_effects(self):
@@ -298,22 +346,50 @@ class ImportTests(TestCase):
 
     def test_saved_preview_suppresses_event_values_after_deletion(self):
         event = make_event(direction=self.direction, code=self.row[0], title="Скрытое название мероприятия")
-        batch, url = self.upload(rows=[[event.code, None, None, None, None, None, None] + self.row[7:]])
+        batch, url = self.upload(rows=[[event.code, None, None, None, None, None, None, *self.row[7:]]])
         preview = self.preview(batch, url)
         self.assertContains(self.client.get(preview), event.title)
         event.deleted_at = timezone.now()
         event.save(update_fields=["deleted_at"])
         response = self.client.get(preview)
         self.assertNotContains(response, event.title)
-        self.assertContains(response, "Код недоступен")
+        self.assertNotContains(response, "Код недоступен")
+        row = response.context["page"].object_list[0]
+        self.assertIsNone(row.parsed.get("event"))
 
-    def test_reserved_unavailable_codes_have_generic_error(self):
-        for deleted in (None, timezone.now()):
-            event = make_event(direction=self.direction, deleted_at=deleted)
-            preview = ImportPreview(make_user(), self.direction.strategic_plan)
-            row, = preview.rows([(2, {"code": event.code})])
-            self.assertEqual(row.action, ImportAction.SKIP)
-            self.assertEqual(row.errors, ["Код недоступен"])
+    def test_hidden_deleted_and_unused_codes_have_the_same_preview_outcome(self):
+        hidden = make_event(direction=self.direction, title="Скрытое название")
+        deleted = make_event(direction=self.direction, code=self.row[0], deleted_at=timezone.now())
+        self.assertEqual(deleted.archived_code, self.row[0])
+        self.assertNotEqual(deleted.code, self.row[0])
+        raw = dict(code=hidden.code, title="Строка файла", direction="1",
+                   executors=self.dept.short_name, deadline="30.09.2026")
+        rows = ImportPreview(make_user(), self.direction.strategic_plan).rows(
+            (index, raw | {"code": code}) for index, code in enumerate((hidden.code, self.row[0], "1.0.11"), 2)
+        )
+        self.assertEqual([(row.action, row.errors, row.parsed.get("event")) for row in rows],
+                         [(ImportAction.CREATE, [], None)] * 3)
+        batch, url = self.upload()
+        preview = self.preview(batch, url)
+        self.assertRedirects(self.client.post(preview, {"preview_key": batch.summary["preview_key"]}), preview)
+        self.assertTrue(Event.objects.visible_to(self.dsk).filter(code=self.row[0], direction=self.direction).exists())
+        deleted.refresh_from_db()
+        self.assertEqual(deleted.archived_code, self.row[0])
+
+    def test_stale_mapping_form_cannot_overwrite_newer_mapping(self):
+        batch, url = self.upload()
+        initial = self.client.get(url).context["form"].initial | {
+            "plan": self.direction.strategic_plan_id, "period": self.period.pk,
+        }
+        self.assertEqual(self.client.post(url, initial).status_code, 302)
+        batch.refresh_from_db()
+        saved = batch.summary.copy(), batch.mapping.copy()
+        stale = initial | {"period": make_period(half=Half.SECOND).pk}
+        response = self.client.post(url, stale, HTTP_ACCEPT="application/json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {"error": "Сопоставление изменилось. Откройте его заново."})
+        batch.refresh_from_db()
+        self.assertEqual((batch.summary, batch.mapping), saved)
 
     def test_mapping_get_and_head_do_not_consume_commit_budget(self):
         batch, url = self.upload()
@@ -404,23 +480,29 @@ class ImportTests(TestCase):
         self.assertEqual(parsed.rows, [(3, ["", "Название мероприятия", "2", ""])])
 
     def test_data_limit_counts_only_nonempty_rows_with_separate_header_scan(self):
-        rows = [HEADERS, *([self.row] * 4999), [], [" "], self.row]
-        data = read_table(rows).rows
+        # One populated cell makes a data row and keeps the real 5,000-row workbook small.
+        data_row = [self.row[0]]
+        rows = [HEADERS, *([data_row] * 4999), [], [" "], data_row]
+        data = read_workbook_rows(rows).rows
         self.assertEqual(len(data), 5000)
         self.assertEqual(data[-1][0], 5003)
         with self.assertRaisesMessage(ValidationError, "не более 5000 строк"):
-            read_table([*rows, self.row])
+            read_workbook_rows([*rows, data_row])
         with override_settings(STRATMONITOR=settings.STRATMONITOR | {"import_max_rows": 1}):
-            self.assertEqual(read_table([[], [], HEADERS, self.row]).rows[0][0], 4)
+            self.assertEqual(read_workbook_rows([[], [], HEADERS, self.row]).rows[0][0], 4)
         with self.assertRaisesMessage(ValidationError, "не найден заголовок"):
-            read_table([*([[]] * 5000), HEADERS])
+            read_workbook_rows([*([[]] * 5000), HEADERS])
 
     def test_unknown_status_is_visible_with_checkbox_and_preserved_as_text(self):
         row = [*self.row[:8], "требуется согласование", self.row[9]]
         batch, url = self.upload(rows=[row])
         preview = self.preview(batch, url)
         response = self.client.get(preview)
-        self.assertContains(response, "Применить статусы из файла")
+        self.assertNotContains(response, 'name="apply_statuses"')
+        self.assertContains(response, "К подтверждению импорта")
+        confirmation = self.client.get(preview, {"confirm": "1"})
+        self.assertContains(confirmation, "Применить статусы из файла")
+        self.assertNotContains(confirmation, 'aria-label="Строки импорта"')
         self.assertContains(response, "Нераспознанные статусы")
         self.assertContains(response, "Статус не распознан.")
         self.assertEqual(self.client.post(preview, {"preview_key": batch.summary["preview_key"],
@@ -458,7 +540,7 @@ class ImportTests(TestCase):
             with self.subTest(setting=setting), override_settings(STRATMONITOR=settings.STRATMONITOR | {setting: limit}):
                 document = Document()
                 table = document.add_table(rows=4, cols=4)
-                for cell, title in zip(table.rows[0].cells, HEADERS):
+                for cell, title in zip(table.rows[0].cells, HEADERS[:4], strict=True):
                     cell.text = title
                 if setting == "import_max_cell_span":
                     table.cell(1, 0).merge(table.cell(3, 0))
@@ -469,7 +551,7 @@ class ImportTests(TestCase):
         with override_settings(STRATMONITOR=settings.STRATMONITOR | {"import_max_cell_span": 2}):
             document = Document()
             table = document.add_table(rows=2, cols=5)
-            for cell, title in zip(table.rows[0].cells, HEADERS):
+            for cell, title in zip(table.rows[0].cells, HEADERS[:5], strict=True):
                 cell.text = title
             table.cell(1, 0).merge(table.cell(1, 2))
             with self.assertRaisesMessage(ValidationError, "Таблица Word"):
@@ -552,12 +634,14 @@ class ImportTests(TestCase):
         ):
             with self.subTest(label=label):
                 source = change_xlsx_sheet(fixture("xlsx", [self.row], prepare), edit)
-                with open_reader(source, "xlsx") as (reader, book):
-                    with patch.object(book.worksheets[1], "iter_rows") as iteration:
-                        for headers_only in (True, False):
-                            with self.assertRaisesMessage(ValidationError, "Лист Excel превышает допустимые размеры"):
-                                reader.table(book, 1, headers_only=headers_only)
-                        iteration.assert_not_called()
+                with (
+                    open_reader(source, "xlsx") as (reader, book),
+                    patch.object(book.worksheets[1], "iter_rows") as iteration,
+                ):
+                    for headers_only in (True, False):
+                        with self.assertRaisesMessage(ValidationError, "Лист Excel превышает допустимые размеры"):
+                            reader.table(book, 1, headers_only=headers_only)
+                    iteration.assert_not_called()
 
     def test_mapping_and_preview_use_same_xlsx_layout_limit(self):
         batch, url = self.upload()
@@ -635,8 +719,6 @@ class ImportTests(TestCase):
                     self.assertEqual(self.import_state(include_batch=stage == "commit"), before)
 
     def test_second_row_failure_rolls_back_first_row_and_commit_callbacks(self):
-        from apps.imports.commit import ImportCommitter
-
         batch, url = self.upload(rows=[self.row, ["ROLLBACK", *self.row[1:]]])
         target = self.preview(batch, url)
         before = self.import_state()
@@ -736,7 +818,8 @@ class ImportTests(TestCase):
         self.assertRedirects(self.generate(batch), waiting, fetch_redirect_response=False)
         obsolete = Job.objects.get(name="build_import_preview")
         save_mapping(self.dsk, batch, batch.headers, batch.summary["table"],
-                     {"plan": self.direction.strategic_plan, "period": self.period}, batch.mapping, queue_preview=True)
+                     {"plan": self.direction.strategic_plan, "period": self.period,
+                      "mapping_key": batch.summary["mapping_key"]}, batch.mapping, queue_preview=True)
         run_job(obsolete.pk)
         batch.refresh_from_db()
         self.assertEqual(batch.status, ImportStatus.MAPPED)

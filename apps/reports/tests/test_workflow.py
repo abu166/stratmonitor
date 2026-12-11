@@ -147,11 +147,13 @@ class ReportWorkflowTests(TestCase):
         self.assertIsNone(DeadlineResolver.current_period(date(2026, 10, 1)))
         self.assertEqual(DeadlineResolver.effective_deadline(self.period, self.report), date(2026, 9, 30))
         after_midnight = datetime(2026, 9, 30, 19, tzinfo=UTC)
-        self.assertTrue(DeadlineResolver.is_late(self.report, after_midnight))
+        self.report.submitted_at = after_midnight
+        self.assertTrue(DeadlineResolver.submission_timing(self.report).late)
         with self.captureOnCommitCallbacks(execute=True):
             extended = self.reviewer.change_deadline(self.report, date(2026, 10, 1))
         self.assertEqual(DeadlineResolver.effective_deadline(self.period, extended), date(2026, 10, 1))
-        self.assertFalse(DeadlineResolver.is_late(extended, after_midnight))
+        extended.submitted_at = after_midnight
+        self.assertFalse(DeadlineResolver.submission_timing(extended).late)
         self.assertEqual(Notification.objects.filter(kind="DeadlineChanged").count(), 2)
         self.reviewer.change_deadline(extended, None)
         late = ReportWorkflow(self.staff, now=lambda: after_midnight).submit(extended)
@@ -220,9 +222,11 @@ class ReportWorkflowTests(TestCase):
             self.assertEqual(report.status_history.get().to_status, ExecutionStatus.DONE)
             raise RuntimeError("audit unavailable")
 
-        with patch("apps.reports.workflow.AuditLogger.record", side_effect=fail_audit):
-            with self.captureOnCommitCallbacks(execute=True) as callbacks:
-                with self.assertRaisesMessage(RuntimeError, "audit unavailable"):
-                    self.reviewer.assign_status(submitted, ExecutionStatus.DONE)
+        with (
+            patch("apps.reports.workflow.AuditLogger.record", side_effect=fail_audit),
+            self.captureOnCommitCallbacks(execute=True) as callbacks,
+            self.assertRaisesMessage(RuntimeError, "audit unavailable"),
+        ):
+            self.reviewer.assign_status(submitted, ExecutionStatus.DONE)
         self.assertEqual(callbacks, [])
         self.assertEqual(persisted_state(*REPORT_ROWS), before)

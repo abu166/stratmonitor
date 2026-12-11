@@ -25,9 +25,12 @@ class DatabaseIntegrityTests(TestCase):
             (lambda **values: make_status_history(report, **values), "to_status", "history_valid_to_status"),
         )
         for factory, field, constraint in cases:
-            with self.subTest(field=field, constraint=constraint):
-                with self.assertRaisesRegex(IntegrityError, rf"\b{constraint}\b"), transaction.atomic():
-                    factory(**{field: "zz"})
+            with (
+                self.subTest(field=field, constraint=constraint),
+                self.assertRaisesRegex(IntegrityError, rf"\b{constraint}\b"),
+                transaction.atomic(),
+            ):
+                factory(**{field: "zz"})
         self.assertIsNone(report.execution_status)
 
     def test_deadline_and_queue_indexes_are_installed(self):

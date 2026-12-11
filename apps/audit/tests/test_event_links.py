@@ -40,4 +40,4 @@ class EventAuditLinkTests(TestCase):
         self.assertEqual(len(first["entries"]), 25)
         second = self.client.get(journal + first["older_url"]).context["journal"]
         self.assertEqual(len(second["entries"]), 2)
-        self.assertEqual(second["entries"][-1], old)
+        self.assertEqual(second["entries"][-1]["pk"], old.pk)

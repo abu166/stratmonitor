@@ -13,10 +13,12 @@ from django.utils import timezone
 from apps.accounts.models import Department, User
 from apps.calendar_app.models import PersonalEvent
 from apps.chat.models import EventMessage
+from apps.core.demo import DIRECTIONS
 from apps.core.enums import ExecutionStatus, Half, ReportState, Role
 from apps.core.tests.factories import make_event
 from apps.notifications.models import Notification
 from apps.plan.models import Direction, Event
+from apps.plan.recipients import executor_users
 from apps.reports.models import Attachment, EventReport, ReportingPeriod
 
 
@@ -26,6 +28,7 @@ class SeedDemoTests(TestCase):
         self.enterContext(override_settings(STORAGE_PRIVATE_ROOT=self.storage))
 
     @override_settings(DEBUG=False)
+    @patch("apps.core.demo.DIRECTIONS", DIRECTIONS[:1])
     def test_requires_debug_or_force(self):
         with self.assertRaises(CommandError):
             call_command("seed_demo", stdout=StringIO())
@@ -39,14 +42,17 @@ class SeedDemoTests(TestCase):
         user = make_event().created_by
         marker = self.storage / "existing.pdf"
         marker.write_bytes(b"%PDF-1.4")
-        with patch.object(connection, "vendor", "postgresql"):
-            with self.assertRaisesMessage(CommandError, "вне SQLite требует DEBUG=True"):
-                call_command("seed_demo", reset=True, force=True, stdout=StringIO())
+        with (
+            patch.object(connection, "vendor", "postgresql"),
+            self.assertRaisesMessage(CommandError, "вне SQLite требует DEBUG=True"),
+        ):
+            call_command("seed_demo", reset=True, force=True, stdout=StringIO())
         self.assertEqual(list(User.objects.values_list("pk", flat=True)), [user.pk])
         self.assertEqual(list(self.storage.iterdir()), [marker])
         self.assertEqual(marker.read_bytes(), b"%PDF-1.4")
 
     @override_settings(DEBUG=True)
+    @patch("apps.core.demo.DIRECTIONS", DIRECTIONS[:1])
     def test_postgres_reset_allowed_in_debug(self):
         with patch.object(connection, "vendor", "postgresql"):
             call_command("seed_demo", reset=True, stdout=StringIO())
@@ -85,7 +91,11 @@ class SeedDemoTests(TestCase):
         )
         self.assertTrue(started.filter(reporting_period__half=Half.SECOND, submitted_at=timezone.now()).exists())
         self.assertEqual(future.count(), 20)
-        self.assertCountEqual(future.values_list("state", flat=True).distinct(), ReportState.values)
+        self.assertEqual(set(future.values_list("state", flat=True)), {ReportState.DRAFT})
+        self.assertFalse(future.filter(submitted_at__isnull=False).exists())
+        for report in started.filter(submitted_at__isnull=False).select_related("event", "submitted_by"):
+            self.assertIn(report.submitted_by, executor_users(report.event))
+            self.assertNotEqual(report.submitted_by.role, Role.DSK)
         restored = EventReport.objects.get(event_id=legacy.event_id, reporting_period_id=legacy.reporting_period_id)
         self.assertEqual((restored.state, restored.execution_status, restored.submitted_at, restored.status_set_at),
                          seeded)
@@ -99,22 +109,20 @@ class SeedDemoTests(TestCase):
 
     @override_settings(DEBUG=True)
     @patch("django.utils.timezone.now", return_value=datetime(2025, 12, 10, 8, tzinfo=UTC))
-    def test_seed_before_first_period_still_has_every_workflow_example(self, _now):
+    def test_seed_before_first_period_creates_only_drafts(self, _now):
         call_command("seed_demo", stdout=StringIO())
         reports = EventReport.objects.all()
         self.assertEqual(reports.count(), 40)
-        self.assertCountEqual(reports.values_list("state", flat=True).distinct(), ReportState.values)
-        self.assertCountEqual(
-            reports.exclude(execution_status__isnull=True).values_list("execution_status", flat=True).distinct(),
-            ExecutionStatus.values,
-        )
+        self.assertEqual(set(reports.values_list("state", flat=True)), {ReportState.DRAFT})
+        self.assertFalse(reports.filter(submitted_at__isnull=False).exists())
+        self.assertFalse(reports.filter(execution_status__isnull=False).exists())
         self.assertFalse(reports.filter(actual_value=None, actual_binary=None).exists())
         for field in ("created_at", "updated_at", "submitted_at", "returned_at", "status_set_at"):
             self.assertFalse(reports.filter(**{f"{field}__gt": timezone.now()}).exists(), field)
         for field in ("starts_at", "ends_at", "remind_at"):
             self.assertFalse(PersonalEvent.objects.filter(**{f"{field}__gt": timezone.now()}).exists(), field)
         self.assertTrue(EventMessage.objects.filter(user__isnull=False).exists())
-        self.assertTrue(EventMessage.objects.filter(user__isnull=True).exists())
+        self.assertFalse(EventMessage.objects.filter(user__isnull=True).exists())
         self.assertEqual(Attachment.objects.count(), 5)
         expected_caption = (b"\xfe\xff" + "ДЕМО ОТЧЁТ".encode("utf-16-be")).hex().upper().encode("ascii")
         for attachment in Attachment.objects.all():

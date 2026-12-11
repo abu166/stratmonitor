@@ -125,6 +125,24 @@ class AuthenticationTests(TestCase):
         self.assertRedirects(self.client.get(reverse("accounts:profile")),
                              f"{self.login_url}?next={reverse('accounts:profile')}")
 
+    def test_stale_profile_cannot_revert_either_preference(self):
+        from apps.core.tests.state import STALE_REVISION
+
+        self.client.force_login(self.user)
+        url = reverse("accounts:profile")
+        revision = self.client.get(url).context["form"]["revision"].value()
+        self.assertRedirects(self.client.post(url, {
+            "revision": revision, "mail_optional": "on", "show_mobile_in_contacts": "on",
+        }), url)
+        current = User.objects.get(pk=self.user.pk)
+        response = self.client.post(url, {"revision": revision}, HTTP_ACCEPT="application/json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json(), {"error": STALE_REVISION})
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.mail_optional)
+        self.assertTrue(self.user.show_mobile_in_contacts)
+        self.assertEqual(self.user.revision, current.revision)
+
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_admin_provisions_first_password_with_one_use_link(self):
         self.client.force_login(self.admin)
@@ -168,7 +186,10 @@ class AuthenticationTests(TestCase):
         self.assertEqual(response.status_code, 302)
         job = Job.objects.get()
         self.user.refresh_from_db()
-        self.assertEqual(job.payload, {"user_id": self.user.pk, "credential_version": self.user.credential_version})
+        self.assertEqual(job.payload, {
+            "user_id": self.user.pk, "credential_version": self.user.credential_version,
+            "origin": "web", "actor_id": self.admin.pk,
+        })
         self.user.email = "updated-address@university.test"
         self.user.save(update_fields=["email"])
         run_job(job.pk)
@@ -232,9 +253,12 @@ class AuthenticationTests(TestCase):
     def test_failed_password_link_audit_rolls_back_job_and_credential_version(self):
         self.client.force_login(self.admin)
         url = reverse("adminpanel:password_link", args=[self.user.pk])
-        with patch("apps.adminpanel.services.AuditLogger.record", side_effect=RuntimeError("audit failure")):
-            with self.captureOnCommitCallbacks(execute=True) as callbacks, self.assertRaisesMessage(RuntimeError, "audit failure"):
-                self.client.post(url)
+        with (
+            patch("apps.adminpanel.services.AuditLogger.record", side_effect=RuntimeError("audit failure")),
+            self.captureOnCommitCallbacks(execute=True) as callbacks,
+            self.assertRaisesMessage(RuntimeError, "audit failure"),
+        ):
+            self.client.post(url)
         self.assertEqual(callbacks, [])
         self.assertFalse(Job.objects.exists())
         self.assertFalse(mail.outbox)
@@ -253,6 +277,19 @@ class AuthenticationTests(TestCase):
         job.refresh_from_db()
         self.assertEqual((job.status, job.attempts, job.payload), (JobStatus.DONE, 1, {}))
         self.assertFalse(mail.outbox)
+
+    @override_settings(JOBS_EAGER=False)
+    def test_password_delivery_rechecks_web_issuer(self):
+        for changes in ({"role": Role.DSK}, {"is_active": False}):
+            with self.subTest(changes=changes):
+                issuer = make_user(role=Role.ADMIN)
+                self.client.force_login(issuer)
+                self.assertEqual(self.client.post(reverse("adminpanel:password_link", args=[self.user.pk])).status_code, 302)
+                job = Job.objects.latest("pk")
+                self.assertEqual((job.payload["origin"], job.payload["actor_id"]), ("web", issuer.pk))
+                User.objects.filter(pk=issuer.pk).update(**changes)
+                run_job(job.pk)
+                self.assertFalse(mail.outbox)
 
     @override_settings(PUBLIC_BASE_URL="")
     def test_missing_public_base_url_rolls_back_password_link_request(self):

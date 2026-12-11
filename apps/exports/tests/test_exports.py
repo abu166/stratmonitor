@@ -6,7 +6,6 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from django.conf import settings
 from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -22,7 +21,8 @@ from apps.audit.models import AuditLog
 from apps.core.enums import ExecutionStatus, Half, JobStatus, Role, TargetType
 from apps.core.jobs import Job, run_job
 from apps.core.tests.factories import (
-    make_assignee, make_attachment, make_department, make_event, make_export, make_job, make_period, make_report, make_user,
+    make_assignee, make_attachment, make_attachments, make_department, make_event, make_event_reports,
+    make_export, make_job, make_period, make_report, make_user,
 )
 from apps.core.tests.state import persisted_state
 from apps.exports.archive import zip_component
@@ -100,8 +100,9 @@ class ExportTests(TestCase):
             response = self.client.post(reverse("exports"), {
                 "format": form, "start": "2026-09-30", "end": "2026-10-01", **filters,
             })
-        self.assertRedirects(response, reverse("exports"))
-        return Export.objects.filter(user=user).latest("pk")
+        export = Export.objects.filter(user=user).latest("pk")
+        self.assertRedirects(response, reverse("exports", query={"queued": export.pk}))
+        return export
 
     def download(self, export):
         response = self.client.get(reverse("export_download", args=[export.pk]))
@@ -144,10 +145,8 @@ class ExportTests(TestCase):
 
         formats = ("xlsx", "zip")
         small = {kind: count_worker_queries(kind, 1) for kind in formats}
-        for _ in range(500):
-            make_report(make_event(direction=self.event.direction), self.period1)
-        for index in range(449):
-            attachment = make_attachment(self.report, original_name=f"Документ {index}.pdf")
+        make_event_reports(500, direction=self.event.direction, created_by=self.dsk, period=self.period1)
+        for attachment in make_attachments(self.report, (f"Документ {index}.pdf" for index in range(449))):
             (self.root / attachment.path).write_bytes(b"%PDF-1.4")
         for kind in formats:
             with self.subTest(format=kind):
@@ -176,7 +175,8 @@ class ExportTests(TestCase):
         section_end, = document._element.xpath("./w:body/w:p[w:pPr/w:sectPr]")
         self.assertTrue(section_end.xpath("./w:r/w:t")[0].text.startswith("Сформировано "))
         self.assertIn(self.department.name, paragraphs)
-        self.assertIn("I полугодие 2026, II полугодие 2026", paragraphs)
+        self.assertIn(self.period1.option_label, paragraphs)
+        self.assertIn(self.period2.option_label, paragraphs)
         self.assertIn("1. Сводка", paragraphs)
         self.assertIn("Руководитель ДСК ____________________ ФИО", paragraphs)
         self.assertIn("Дата ____________________", paragraphs)
@@ -203,7 +203,7 @@ class ExportTests(TestCase):
         self.assertTrue(any(f"ID {self.upload.pk}" in line for line in paragraphs))
         self.assertTrue(any(self.event.strategic_plan.title in paragraph.text for paragraph in document.paragraphs))
         self.assertTrue(any("Приказ.pdf" in paragraph.text for paragraph in document.paragraphs))
-        self.assertTrue(any("ИСПОЛНЕНО" == cell.text for table in document.tables
+        self.assertTrue(any(cell.text == "ИСПОЛНЕНО" for table in document.tables
                             for row in table.rows for cell in row.cells))
         result = self.request_export("zip")
         self.assertEqual(result.status, JobStatus.DONE, result.error)
@@ -218,24 +218,30 @@ class ExportTests(TestCase):
     def test_multi_period_tables_distinguish_events_from_report_obligations(self):
         missing = make_event(direction=self.event.direction, created_by=self.dsk)
         make_assignee(missing, self.department)
+        make_report(missing, self.period1)
         headers = (
-            "Мероприятий", "Отчётов (мероприятие × период)", "Исполнено", "Частично исполнено",
-            "В работе", "Не исполнено", "Не оценено",
+            "Мероприятий", "Сохранённых отчётов", "Отчёты не созданы", "ИСПОЛНЕНО", "ЧАСТИЧНО ИСПОЛНЕНО",
+            "В РАБОТЕ", "НЕ ИСПОЛНЕНО", "Не оценено",
         )
-        book = load_workbook(self.download(self.request_export()))
+        with patch("apps.reports.deadlines.DeadlineResolver.local_date", return_value=date(2026, 12, 1)):
+            book = load_workbook(self.download(self.request_export()))
+            document = Document(self.download(self.request_export("docx")))
         for name in ("Сводка", "Департаменты"):
             with self.subTest(sheet=name):
                 header, row = list(book[name].values)[-2:]
-                self.assertEqual(header[1:8], headers)
-                self.assertEqual(row[1:8], (2, 4, 1, 1, 0, 0, 2))
-                self.assertEqual(row[2], sum(row[3:8]))
+                self.assertEqual(header[1:9], headers)
+                self.assertEqual(row[1:9], (2, 3, 1, 1, 1, 0, 0, 1))
+                self.assertEqual(row[2], sum(row[4:9]))
 
-        document = Document(self.download(self.request_export("docx")))
         table = document.tables[1]
         header, row = (tuple(cell.text for cell in entry.cells) for entry in table.rows)
-        self.assertEqual(header[1:8], headers)
-        self.assertEqual(row[1:8], ("2", "4", "1", "1", "0", "0", "2"))
-        self.assertEqual(int(row[2]), sum(map(int, row[3:8])))
+        self.assertEqual(header[1:9], headers)
+        self.assertEqual(row[1:9], ("2", "3", "1", "1", "1", "0", "0", "1"))
+        self.assertEqual(int(row[2]), sum(map(int, row[4:9])))
+        kpis = {row[0]: row[1] for row in list(book["Сводка"].values)[:9]}
+        self.assertEqual((kpis["Сохранённые отчёты"], kpis["Отчёты не созданы"]), (3, 1))
+        kpis = {entry.cells[0].text: entry.cells[1].text for entry in document.tables[0].rows}
+        self.assertEqual((kpis["Сохранённые отчёты"], kpis["Отчёты не созданы"]), ("3", "1"))
 
     def test_dashboard_and_excel_share_kpis_for_filtered_period_with_missing_report(self):
         missing = make_event(direction=self.event.direction, created_by=self.dsk)
@@ -336,13 +342,13 @@ class ExportTests(TestCase):
         self.assertEqual(Timeliness.delay(report), 2)
         self.client.force_login(self.dsk)
         self.assertContains(self.client.get(reverse("plan:detail", args=[self.event.pk],
-                                                   query={"period": self.period1.pk})), "С опозданием")
+                                                   query={"period": self.period1.pk})), "Сдан с опозданием")
         export = self.request_export()
         sheet = load_workbook(self.download(export))["Мероприятия"]
         self.assertEqual((sheet["H2"].value, sheet["J2"].value), ("30.09.2026", "Нет"))
         word = self.request_export("docx")
         document = Document(self.download(word))
-        self.assertTrue(any("Нет · 2 дн." == cell.text for table in document.tables
+        self.assertTrue(any(cell.text == "Нет · 2 дня" for table in document.tables
                             for row in table.rows for cell in row.cells))
 
 
@@ -407,8 +413,8 @@ class ExportTests(TestCase):
         self.client.force_login(self.dsk)
         with self.captureOnCommitCallbacks(execute=True):
             response = self.client.post(regenerate, {"format": "zip", "start": "2000-01-01", "user": self.leader.pk})
-        self.assertRedirects(response, reverse("exports"))
         replacement = Export.objects.latest("pk")
+        self.assertRedirects(response, reverse("exports", query={"queued": replacement.pk}))
         self.assertEqual((replacement.user, replacement.format, replacement.filters),
                          (self.dsk, export.format, export.filters))
         self.assertEqual(replacement.status, JobStatus.DONE)
@@ -419,6 +425,22 @@ class ExportTests(TestCase):
         for _ in range(3):
             self.assertEqual(self.client.post(reverse("exports"), {}).status_code, 200)
         self.assertContains(self.client.post(regenerate), "Слишком много запросов", status_code=429)
+
+    def test_failed_export_can_be_retried_from_its_row(self):
+        failed = make_export(self.dsk, format="xlsx", status=JobStatus.FAILED,
+                             filters={"start": "2026-09-30", "end": "2026-10-01"}, error="Ошибка выгрузки")
+        self.client.force_login(self.dsk)
+        listing = self.client.get(reverse("exports"))
+        self.assertContains(listing, "Повторить выгрузку")
+        self.assertContains(listing, 'scope="row"')
+        self.assertContains(listing, 'aria-label="Мои выгрузки" tabindex="0"')
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse("export_regenerate", args=[failed.pk]), follow=True)
+        replacement = Export.objects.latest("pk")
+        self.assertNotEqual(replacement.pk, failed.pk)
+        self.assertEqual(replacement.filters, failed.filters)
+        self.assertContains(response, "Выгрузка поставлена в очередь.")
+        self.assertContains(response, f'href="#export-{replacement.pk}"')
 
     @override_settings(JOBS_EAGER=False)
     def test_job_excludes_event_and_evidence_deleted_after_enqueue(self):

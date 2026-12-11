@@ -23,6 +23,10 @@ class AccessibleLayoutTests(TestCase):
         self.client.force_login(user)
         html = self.client.get(reverse("contacts")).content.decode()
         tags = Elements(html).tags
+        first_link = next(attrs for name, attrs in tags if name == "a")
+        self.assertEqual(first_link.get("href"), "#content")
+        content = next(attrs for name, attrs in tags if name == "main" and attrs.get("id") == "content")
+        self.assertEqual(content["tabindex"], "-1")
         shell = next(attrs for _, attrs in tags if attrs.get("x-data") == "siteNavigation")
         self.assertEqual(shell["@keydown.escape.window"], "dismiss")
         self.assertEqual(shell["@keydown.tab.window"], "trapFocus")

@@ -1,6 +1,6 @@
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from django.test import TestCase
@@ -11,6 +11,7 @@ from django.db.models import Prefetch
 from apps.accounts.models import Department
 from apps.analytics.metrics import UNASSESSED, ExecutionIndex, Summary, Timeliness
 from apps.analytics.queries import DashboardQuery, filtered_events, filtered_reports
+from apps.analytics.reporting import reporting_summaries
 from apps.core.enums import ExecutionStatus, Half, ReportState, Role
 from apps.core.tests.factories import (
     make_assignee, make_department, make_direction, make_event, make_period, make_report, make_user,
@@ -37,9 +38,11 @@ def summarize(results, today, *, use_obligations=False, weight=None):
         result.obligation_deadline is not None and result.obligation_deadline < today for result in results
     ) if use_obligations else None
     return Summary(
-        len({result.event.pk for result in results}), ExecutionIndex((result.report for result in results), weight=weight),
+        len({result.event.pk for result in results}), ExecutionIndex(reports, weight=weight),
         Timeliness(reports, today, overdue=overdue),
         sum(report.state == ReportState.SUBMITTED for report in reports),
+        len(reports),
+        sum(result.report is None and result.obligation_deadline is not None for result in results),
     )
 
 
@@ -189,3 +192,36 @@ class DashboardAggregateParityTests(TestCase):
                 legacy = LegacyDashboardQuery(self.user, filters, today=self.today).run(weight=weight)
                 actual = DashboardQuery(self.user, filters, today=self.today).run(weight=weight)
                 self.assertEqual(comparable(actual), comparable(legacy))
+
+    def test_inclusive_deadline_and_legacy_submission_timing(self):
+        deadline = self.current.submission_deadline
+        last_minute = datetime(2026, 9, 30, 18, 59, tzinfo=UTC)
+        next_day = datetime(2026, 9, 30, 19, tzinfo=UTC)
+        cases = (
+            (last_minute, deadline, True, deadline - timedelta(days=2), (0, False)),
+            (next_day, deadline, False, deadline + timedelta(days=2), (1, True)),
+            (next_day, None, False, None, (None, False)),
+            (last_minute, None, True, None, (None, True)),
+            (next_day, None, None, deadline + timedelta(days=1), (0, False)),
+            (next_day, None, None, deadline - timedelta(days=1), (2, True)),
+        )
+        direction = make_direction()
+        reports = []
+        for submitted, snapshot, legacy_late, override, expected in cases:
+            report = make_report(
+                make_event(direction=direction, created_by=self.user), self.current, state=ReportState.SUBMITTED,
+                submitted_at=submitted, submitted_deadline=snapshot, submitted_late=legacy_late,
+                deadline_override=override,
+            )
+            timing = DeadlineResolver.submission_timing(report)
+            self.assertEqual((timing.delay, timing.late), expected)
+            reports.append(report)
+        summary, _, _ = reporting_summaries(
+            Event.objects.visible_to(self.user).filter(direction=direction), [self.current],
+            filters={}, today=deadline, weight=Decimal("0.5"),
+        )
+        python_timing = Timeliness(reports, deadline)
+        self.assertEqual((python_timing.on_time, python_timing.average_delay), (Decimal("50.0"), 1.5))
+        self.assertEqual(
+            (summary.timing.on_time, summary.timing.average_delay), (python_timing.on_time, python_timing.average_delay),
+        )

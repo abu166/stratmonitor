@@ -40,9 +40,11 @@ class ConcurrentSubmissionTests(TransactionTestCase):
             finally:
                 close_old_connections()
 
-        with patch("apps.reports.views.can_submit_report", side_effect=authorize_both):
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                responses = list(pool.map(submit, clients))
+        with (
+            patch("apps.reports.views.can_submit_report", side_effect=authorize_both),
+            ThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            responses = list(pool.map(submit, clients))
         self.assertCountEqual([response.status_code for response in responses], [302, 409])
         conflict = next(response for response in responses if response.status_code == 409)
         self.assertEqual(conflict.json()["error"],
