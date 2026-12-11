@@ -1,5 +1,5 @@
 [Unit]
-Description=StratMonitor queue worker
+Description=StratMonitor mail queue worker
 After=network-online.target
 Wants=network-online.target
 
@@ -11,7 +11,7 @@ WorkingDirectory=/srv/stratmonitor
 EnvironmentFile=/etc/stratmonitor/stratmonitor.env
 UMask=0077
 ExecStartPre=/srv/stratmonitor/.venv/bin/python manage.py preflight
-ExecStart=/srv/stratmonitor/.venv/bin/python manage.py run_worker
+ExecStart=/srv/stratmonitor/.venv/bin/python manage.py run_worker --queue mail
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=300s

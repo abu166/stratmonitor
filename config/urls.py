@@ -16,6 +16,7 @@ urlpatterns = [
     path("events/", include("apps.plan.urls")),
     path("administration/", include("apps.adminpanel.urls")),
     path("calendar/", calendar_views.index, name="calendar"),
+    path("calendar/agenda/<str:day>/", calendar_views.agenda, name="calendar_agenda"),
     path("calendar/personal/", include("apps.calendar_app.urls")),
     path("notifications/", include("apps.notifications.urls")),
     path("contacts/", contacts_views.index, name="contacts"),
@@ -26,5 +27,6 @@ urlpatterns = [
     path("imports/", import_views.index, name="imports"),
     path("imports/<int:pk>/mapping/", import_views.mapping, name="import_mapping"),
     path("imports/<int:pk>/generate-preview/", import_views.generate_preview, name="import_generate_preview"),
+    path("imports/<int:pk>/wait/", import_views.waiting, name="import_wait"),
     path("imports/<int:pk>/preview/", import_views.preview, name="import_preview"),
 ]

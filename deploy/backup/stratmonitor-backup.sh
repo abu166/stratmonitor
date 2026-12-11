@@ -36,10 +36,11 @@ finish() {
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-for unit in stratmonitor-web.service stratmonitor-worker.service; do
+units=(stratmonitor-web.service stratmonitor-worker.service stratmonitor-exports.service stratmonitor-imports.service)
+for unit in "${units[@]}"; do
     if systemctl is-active --quiet "$unit"; then active+=("$unit"); fi
 done
-systemctl stop stratmonitor-web.service stratmonitor-worker.service
+if (( ${#active[@]} )); then systemctl stop "${active[@]}"; fi
 
 pg_dump -Fc -f "$staging/database.dump"
 tar -C "$app_dir/storage" -czf "$staging/private.tar.gz" private

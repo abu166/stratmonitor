@@ -151,6 +151,8 @@ X_FRAME_OPTIONS = "DENY"
 if flag("TRUST_PROXY_HTTPS"):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
+EXPORT_ZIP_MAX_BYTES = int(os.getenv("EXPORT_ZIP_MAX_BYTES", str(2 * 1024**3)))
+
 STRATMONITOR = {
     "organization_name": os.getenv("ORGANIZATION_NAME", "").strip() or "СтратМонитор",
     "partial_weight": 0.5,
@@ -176,7 +178,7 @@ STRATMONITOR = {
     "import_max_columns": 256,
     "import_max_cell_span": 100,
     "import_max_logical_cells": 200_000,
-    "zip_max_bytes": 2 * 1024**3,
+    "zip_max_bytes": EXPORT_ZIP_MAX_BYTES,
 }
 
 TRUST_PROXY_CLIENT_IP = flag("TRUST_PROXY_CLIENT_IP")
