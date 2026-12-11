@@ -1,0 +1,1605 @@
+Reading additional input from stdin...
+OpenAI Codex v0.173.0
+--------
+workdir: /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+model: gpt-6.2-sol
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: high
+reasoning summaries: none
+session id: 01a26008-1f53-73e1-88ac-329707ad540f
+--------
+user
+TASK — Phase 0: write the project documents (NO application code yet).
+
+The source brief is docs/reference/STRATMONITOR_SUPER_PROMPT.md. It was written for Laravel/PHP. The owner
+changed the stack: we build it in **Python + Django** instead. Your job is to port the brief to Django,
+keeping every functional and security requirement, and to write:
+
+1. `docs/SPEC.md` — §A of the brief, adapted to Django. Keep all domain rules, roles, visibility rule,
+   edit rule, status rule, data model (as Django models/fields; same tables & constraints), calculations,
+   screens, notifications, ALL 13 security requirements, demo data. Replace Laravel terms with the Django
+   equivalents below. Keep it the single source of truth; be precise and complete (do not shorten rules).
+2. `AGENTS.md` — §B of the brief, adapted: Django project layout, rules, commands, "do not" list.
+3. `docs/tasks/phase1.md`, `phase2.md`, `phase3.md`, `phase4.md` — §C phase tasks adapted to Django,
+   same scope and same test lists, each starting with the standard prefix:
+   "Read AGENTS.md and docs/SPEC.md first and follow them strictly. Do not git commit/push. Do not launch a
+   browser. At the end reply in <=40 lines: status, files changed, test summary, npm run build result,
+   anything not done."
+
+Stack decisions (already made, installed, fixed — write them into SPEC/AGENTS):
+- Python 3.14 in `.venv/` (use `.venv/bin/python`), Django 5.2 LTS, openpyxl, python-docx, psycopg 3
+  (prod PostgreSQL). See requirements.txt. NO other Python packages may be added (sandbox has no network).
+- Frontend: Django templates + Alpine.js + Tailwind CSS v4 (`@tailwindcss/cli`) + Chart.js, JS bundled with
+  esbuild. Sources in `frontend/` (`frontend/app.css`, `frontend/app.js`, `frontend/charts/dashboard.js`,
+  `frontend/modules/*.js`), output to `static/dist/` via `npm run build` (add the scripts to package.json).
+  No CDN, no inline <script> with logic; pass data to JS with Django's `json_script` filter.
+- Project package `config/` (settings, urls, wsgi, asgi). Apps under `apps/`:
+  `core` (enums, middleware, rate limiting, template tags/components, base layout, utils),
+  `accounts` (custom User model `AUTH_USER_MODEL = "accounts.User"`, Department, roles, login/logout,
+  set-password, profile), `plan` (StrategicPlan, Direction, Event, EventAssignee, EventObserver, visibility),
+  `reports` (ReportingPeriod, EventReport, ReportStatusHistory, Attachment, workflow, deadline resolver,
+  attachment storage, review queue), `chat` (EventMessage), `calendar_app` (PersonalEvent, calendar),
+  `contacts` (ImportantContact, contacts page), `notifications` (Notification model = "database channel",
+  NotificationLog, notify service, reminders, digest), `analytics` (calculators, DashboardQuery, dashboard),
+  `exports` (Export, builders, SafeCell), `imports` (ImportBatch, ImportRow, readers, mapper, preview,
+  committer), `audit` (AuditLog append-only, AuditLogger), `adminpanel` (admin area screens: users,
+  departments, periods, important contacts, audit viewer). Do NOT use django.contrib.admin for end users
+  (it may be left disabled entirely).
+- Laravel → Django mapping to use in the docs:
+  - Enums → `models.TextChoices`/`IntegerChoices` in `apps/core/enums.py` with Russian labels and a
+    `color` helper (Tailwind classes); templates never compare raw strings (use helper properties).
+  - `Event::scopeVisibleTo` → `EventQuerySet.visible_to(user)` (custom manager) implemented once in
+    `apps/plan/visibility.py`; every list/search/dashboard/calendar/chat/file/export/JSON view uses it.
+  - Policies → one `permissions.py` per app with plain functions/classes (`can_view_event(user, event)`,
+    `can_edit_report`, `can_set_status`, …) and a single helper `authorize(user, perm, obj)` in
+    `apps/core/authz.py` that raises `PermissionDenied` (403) — or `Http404` when the object is outside
+    the user's visibility (do not leak existence). Objects from request ids are always fetched through
+    `visible_to(user)` (`get_object_or_404(Event.objects.visible_to(user), pk=...)`). No superuser bypass:
+    `is_superuser` grants nothing in app permissions.
+  - Role middleware → decorator `@role_required("dsk", "admin")` / mixin `RoleRequiredMixin` in
+    `apps/core/authz.py`.
+  - FormRequest → Django `Form`/`ModelForm` per write action (validation in Russian).
+  - Blade components → template partials under `templates/components/` + inclusion tags in
+    `apps/core/templatetags/ui.py`: `status_badge`, `direction_badge`, `deadline_badge`, `kpi_tile`,
+    `filter_bar`, `empty_state`, `card`.
+  - `__()` → `gettext`/`{% translate %}`; `LANGUAGE_CODE = "ru"`, `TIME_ZONE = "Asia/Almaty"`, `USE_TZ = True`,
+    dates displayed `d.m.Y`. Django's built-in Russian translations cover validation messages.
+  - Laravel notifications → `apps/notifications/services.py::notify(users, kind, event, text, mail=bool,
+    mandatory=bool)` writing `Notification` rows and sending mail (Django email) through the job queue.
+  - Queue → own lightweight DB-backed queue: `apps/core/jobs.py` with a `Job` model (name, payload json,
+    status queued|running|done|failed, attempts, error, run_after) + `manage.py run_worker`; setting
+    `JOBS_EAGER` (True in tests) runs jobs immediately. Exports and mail go through it.
+  - Scheduler → management commands `deadline_reminders` (daily 09:00 Asia/Almaty), `personal_reminders`
+    (every 5 min), `weekly_digest` (Mon 08:30); README gives crontab lines; optional `run_scheduler`
+    command that loops and fires them at the right times (for environments without cron).
+  - Login throttling → cache-based, 5 attempts/min per email+IP; rate limits (uploads 30/min, chat 20/min,
+    exports 5/min, imports 5/min, password reset 5/min) → decorator `@rate_limit("uploads", 30, 60)` in
+    `apps/core/ratelimit.py` returning 429 with a Russian message.
+  - Password rules → `AUTH_PASSWORD_VALIDATORS`: min length 10 + custom validator requiring letters and
+    digits. Users get a "set password" link via Django's `PasswordResetTokenGenerator` flow.
+  - Session: `cycle_key` on login (Django default), `last_login_at`, `EnsureUserIsActive` middleware logs
+    out deactivated users on next request.
+  - Files: private storage root `STORAGE_PRIVATE_ROOT = BASE_DIR / "storage" / "private"` (outside
+    STATIC/MEDIA, never served by URL); path `attachments/{report_id}/{uuid}.{ext}`. MIME by content via
+    our own signature sniffing in `apps/reports/files.py` (no python-magic): PDF `%PDF-`, PNG, JPEG,
+    OLE2 CFB for .doc/.xls, ZIP + `[Content_Types].xml` with `word/` resp. `xl/` parts for .docx/.xlsx;
+    reject macro-enabled (`vbaProject.bin`) and anything mismatched. Downloads via `FileResponse(as_attachment=True)`
+    + `X-Content-Type-Options: nosniff`, sanitised filename.
+  - Security headers middleware `apps/core/middleware.py::SecurityHeadersMiddleware` (CSP per brief §7.7;
+    `'unsafe-eval'` for standard Alpine build; no Vite origin needed), plus Django settings
+    (`SECURE_*`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS only when `DEBUG=False` and HTTPS).
+    "SESSION_ENCRYPT" → use `signed_cookies`? NO — use DB sessions, `SESSION_COOKIE_HTTPONLY`, `SameSite=Lax`.
+  - Config: settings read env vars (tiny `.env` loader in `config/env.py`, no python-dotenv), `.env.example`.
+    `config/settings.py` holds `STRATMONITOR = {partial_weight 0.5, max_upload_mb 20, allowed_extensions,
+    ladder_days [30,14,7,3,1,0], import_max_mb 10, import_max_rows 5000, zip_max_bytes 2 GiB, ...}`.
+  - Migrations: Django migrations, portable (SQLite locally/tests, PostgreSQL prod), no raw SQL.
+  - Demo data: `manage.py seed_demo` (refuses unless `DEBUG=True` or `--force`), users with password
+    `Password123` printed by the command; demo emails `dsk@stratmonitor.test`, `admin@…`, `rector@…`,
+    `leader@…`, `head.science@…`, `staff.science@…` etc. Fresh demo DB command:
+    `.venv/bin/python manage.py migrate && .venv/bin/python manage.py seed_demo --reset`.
+  - Tests: Django test runner `.venv/bin/python manage.py test` (no pytest); layout `apps/<app>/tests/`
+    with `test_*.py`, security tests in `apps/core/tests/security/` (or `tests/security/` package)
+    covering IDOR, roles, files, personal events, headers. Factories: simple helper functions in
+    `apps/core/tests/factories.py` (no factory_boy).
+  - Commands block for AGENTS.md: tests `.venv/bin/python manage.py test`, build `npm run build`,
+    checks `.venv/bin/python manage.py check --deploy` (with prod env) and `makemigrations --check`.
+- Production notes (README in phase 3): gunicorn is NOT installed — document `pip install gunicorn` on the
+  server, nginx serving `static/` only (never `storage/`), `DEBUG=False`, secure cookies, HTTPS, worker
+  (`manage.py run_worker` under systemd), cron for the commands, daily DB + storage backups, hosting in
+  Kazakhstan (Закон РК «О персональных данных и их защите»).
+
+Rules for this phase: only write the four docs files listed above (plus docs/tasks/*.md). Do not create
+application code, do not run pip/npm installs. Keep documents in English except Russian UI strings/labels.
+Reply in <=25 lines: files written and any requirement you could not map.
+2026-12-10T12:57:57.513498Z ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer realm=\"mcp\", resource_metadata=\"https://qdesign.kz/.well-known/oauth-protected-resource/mcp/qdesign\"" })
+hook: SessionStart
+hook: SessionStart Completed
+hook: UserPromptSubmit
+hook: UserPromptSubmit Completed
+codex
+I’ll read the source brief and repository instructions, then write the Django spec and phase tasks. I’ll check that the documents preserve every requirement and test case.
+hook: PreToolUse
+hook: PreToolUse
+hook: PreToolUse
+hook: PreToolUse Completed
+hook: PreToolUse Completed
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc 'ls -la && ls -la docs' in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+total 128
+drwxr-xr-x@ 11 abukhassymkhydyrbayev  staff    352 Dec 10 17:57 .
+drwxr-xr-x@ 39 abukhassymkhydyrbayev  staff   1248 Dec 10 17:56 ..
+drwxr-xr-x@  4 abukhassymkhydyrbayev  staff    128 Dec 10 17:57 .codex-out
+drwxr-xr-x@ 10 abukhassymkhydyrbayev  staff    320 Dec 10 17:56 .git
+-rw-r--r--@  1 abukhassymkhydyrbayev  staff    100 Dec 10 17:57 .gitignore
+drwxr-xr-x@  7 abukhassymkhydyrbayev  staff    224 Dec 10 17:56 .venv
+drwxr-xr-x@  4 abukhassymkhydyrbayev  staff    128 Dec 10 17:57 docs
+drwxr-xr-x@ 29 abukhassymkhydyrbayev  staff    928 Dec 10 17:56 node_modules
+-rw-r--r--@  1 abukhassymkhydyrbayev  staff  52123 Dec 10 17:56 package-lock.json
+-rw-r--r--@  1 abukhassymkhydyrbayev  staff    441 Dec 10 17:56 package.json
+-rw-r--r--@  1 abukhassymkhydyrbayev  staff    177 Dec 10 17:56 requirements.txt
+total 0
+drwxr-xr-x@  4 abukhassymkhydyrbayev  staff  128 Dec 10 17:57 .
+drwxr-xr-x@ 11 abukhassymkhydyrbayev  staff  352 Dec 10 17:57 ..
+drwxr-xr-x@  5 abukhassymkhydyrbayev  staff  160 Dec 10 17:56 reference
+drwxr-xr-x@  3 abukhassymkhydyrbayev  staff   96 Dec 10 17:57 tasks
+
+hook: PostToolUse
+exec
+/bin/zsh -lc "wc -l docs/reference/STRATMONITOR_SUPER_PROMPT.md && rg -n '"'^#{1,6} '"' docs/reference/STRATMONITOR_SUPER_PROMPT.md" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+     396 docs/reference/STRATMONITOR_SUPER_PROMPT.md
+1:# SUPER PROMPT — build «СтратМонитор» (university Strategic Plan monitoring CRM)
+7:## How to work
+26:## Context
+41:## Environment
+53:# §A — SPEC (put into docs/SPEC.md)
+55:# СтратМонитор — specification (single source of truth)
+67:## 1. Domain glossary
+83:## 2. Roles (`App\Enums\Role`, column `users.role`)
+96:### 2.1 Visibility rule (THE central rule — implement once, reuse everywhere)
+109:### 2.2 Edit rule for reports (`EventReportPolicy::update` / `submit`)
+118:### 2.3 Execution status rule
+124:## 3. Data model (migrations)
+164:## 4. Calculations (`App\Services\Analytics\*`, unit-tested)
+176:## 5. Screens (Russian UI, sidebar layout)
+217:## 6. Notifications (`App\Notifications\*`, channels `database` + `mail`, queued)
+231:## 7. Security requirements (all mandatory)
+267:## 8. Demo data
+278:# §B — ARCHITECTURE RULES (put into AGENTS.md)
+280:## Architecture (do not put everything in one file)
+320:## Commands
+325:## Do not
+331:# §C — PHASE TASKS (one Codex run each, in order)
+335:## Phase 1
+353:## Phase 2
+368:## Phase 3
+385:## Phase 4 — security review and acceptance
+
+exec
+/bin/zsh -lc "git status --short && rg --files --hidden -g '"'!node_modules'"' -g '"'!.venv'"' -g '"'!.git'"' -g 'AGENTS.md' -g 'SPEC.md' -g 'phase*.md' -g 'STRATMONITOR_SUPER_PROMPT.md' -g 'requirements.txt' -g 'package.json'" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+?? .gitignore
+?? docs/
+?? package-lock.json
+?? package.json
+?? requirements.txt
+package.json
+docs/reference/STRATMONITOR_SUPER_PROMPT.md
+docs/tasks/phase0.md
+requirements.txt
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse
+hook: PreToolUse
+hook: PreToolUse
+hook: PreToolUse Completed
+hook: PreToolUse Completed
+hook: PreToolUse Completed
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "sed -n '176,277p' docs/reference/STRATMONITOR_SUPER_PROMPT.md" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+exec
+/bin/zsh -lc "sed -n '1,175p' docs/reference/STRATMONITOR_SUPER_PROMPT.md" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+exec
+/bin/zsh -lc "sed -n '278,430p' docs/reference/STRATMONITOR_SUPER_PROMPT.md" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+## 5. Screens (Russian UI, sidebar layout)
+
+Sidebar: Главная (dashboard) · Мои задачи · Мероприятия · Проверка (dsk) · Календарь · Контакты ·
+Отчёты и выгрузка (dsk, leadership) · Импорт (dsk) · Администрирование (admin; dsk sees «Периоды»).
+Top bar: notification bell (unread count, dropdown, mark read), user menu.
+
+1. **Dashboard** — KPI tiles (всего мероприятий, исполнено %, индекс исполнения, просрочено, на проверке);
+   doughnut by status; stacked bar by direction; horizontal bar department rating; line by period;
+   «Горящие сроки» list (next 14 days). Filters: plan year, period, direction, department, status.
+   Clicking a chart segment opens the events list with that filter. Data endpoint returns JSON computed
+   strictly from `visibleTo`. Non-ДСК users see the same dashboard limited to their events.
+2. **Мероприятия** — table with filters (direction, department, executor, status, period, year, overdue,
+   «срок на этой неделе», search by code/title), pagination, sort. ДСК: create/edit/delete.
+3. **Event card** — header (code, direction badge, title, target, deadline, executors with lead mark,
+   observers), tabs: Отчёт (current period) · История периодов · Документы · Чат · Журнал.
+   Report form for editors: actual value (or yes/no for binary), comment, file upload (multiple),
+   buttons «Сохранить черновик», «Отправить на проверку». ДСК sees review panel: status select + comment,
+   «Вернуть на доработку».
+4. **Мои задачи** — events where the user is executor/responsible, grouped: Требует действия
+   (draft/returned with open period), На проверке, Завершено; with deadline badges.
+5. **Проверка (ДСК)** — queue of submitted reports, oldest first, filters; open → review.
+6. **Календарь** — month grid: deadlines of visible events/periods + own personal events (create/edit/delete
+   own only). List view on mobile.
+7. **Контакты** — users (ФИО, должность, департамент, mobile, email, internal), departments
+   (landline, room, email, head), important numbers block; search. Admin/ДСК manage important numbers.
+8. **Отчёты и выгрузка** — form: date range (any, e.g. 01.01–30.09), direction, department, status;
+   formats: Excel, Word, ZIP of evidence (folders `<direction>/<event code>/<file>`). Generated by a queued
+   job; list of the user's exports with status and download link.
+9. **Импорт** — upload .xlsx/.docx → pick table/sheet and map columns to fields (code, title, direction,
+   executors, target, actual, status, comment) → preview with per-row errors (unknown department, duplicate
+   code, bad number) → commit. Imported statuses are written as ДСК-assigned only after ДСК confirms on the
+   preview (checkbox), and are recorded in history with comment «Импорт».
+10. **Администрирование** — users (create, edit role/department/active, send set-password link),
+    departments, periods (ДСК too), important contacts, audit log viewer (dsk + admin, filters, read-only).
+
+Visual style: clean, calm, institutional. White cards on `slate-50`, primary `#1F3864` (navy),
+accent `#2E75B6`. Status colours: done `emerald`, partial `amber`, in_progress `sky`, not_done `rose`,
+none `slate`. Direction colours from DB. Reusable Blade components: `<x-status-badge>`,
+`<x-direction-badge>`, `<x-deadline-badge>`, `<x-kpi-tile>`, `<x-filter-bar>`, `<x-empty-state>`,
+`<x-card>`. Responsive down to 375 px. Every form shows validation errors inline in Russian.
+
+## 6. Notifications (`App\Notifications\*`, channels `database` + `mail`, queued)
+
+- Workflow: report submitted → ДСК; report returned → executors; status set → executors + observers;
+  new chat message → event participants except author (database only, throttled: max 1 per event per
+  user per 10 min); assigned to event → assignees; deadline changed → assignees.
+- **Deadline ladder** — command `stratmonitor:deadline-reminders`, scheduled daily 09:00 (Asia/Almaty):
+  for every report not yet submitted in an open period, days to effective deadline ∈ {30,14,7,3,1,0} →
+  remind responsible editors; overdue day 1 → editors + department head; overdue day 3 → also ДСК
+  (escalation). Deduplicated with `notification_logs` (kind e.g. `d-7`, `overdue-1`).
+- **Weekly digest** — Monday 08:30: each user's open tasks and deadlines in the next 14 days.
+- Personal events: `stratmonitor:personal-reminders` every 5 minutes sends reminders at `remind_at`.
+- Users can turn off optional mail notifications in their profile; ladder items 1/0/overdue are mandatory.
+- Telegram channel is **not** in v1 (leave a `NotificationChannels` note in README).
+
+## 7. Security requirements (all mandatory)
+
+1. Authorization: a Policy for every model; controllers call `authorize`/`Gate`; route-level
+   `role:` middleware for dsk/admin areas. Never trust ids from the request — resolve through the
+   visibility scope. Feature tests must prove that user A cannot read/modify department B's event,
+   report, file, chat, export, and nobody can read someone else's personal event (including admin/dsk).
+2. Authentication: Breeze login with throttling (5 attempts/min per email+IP), no registration,
+   inactive users are logged out by middleware, password rules `Password::min(10)->letters()->numbers()`,
+   session regenerate on login, `last_login_at` updated.
+3. Files: stored on the `local` (private) disk under `attachments/{report_id}/{uuid}.{ext}`; extension
+   whitelist pdf, doc, docx, xls, xlsx, jpg, jpeg, png; MIME checked by content (finfo) and must match
+   the extension; max 20 MB per file (config); sha256 stored. Downloads only via an authorized controller
+   with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`; filename sanitised.
+   No public URLs. Deleting a file = soft delete, allowed only while the report is draft/returned.
+4. XSS: only `{{ }}` for user data; chat bodies rendered as escaped text with `nl2br(e())`. No `{!! !!}`
+   with user input. JSON to JS via `@json` / `Js::from`.
+5. Mass assignment: explicit `$fillable` on every model; role/department/is_active only via admin requests.
+6. CSRF on all forms (default). All state-changing routes are POST/PUT/PATCH/DELETE.
+7. Security headers middleware: CSP (`default-src 'self'; script-src 'self' 'unsafe-eval'` (Alpine)
+   plus the Vite dev server origin only when `app()->isLocal()`; `style-src 'self' 'unsafe-inline'`;
+   `img-src 'self' data:`; `object-src 'none'`; `base-uri 'self'`; `frame-ancestors 'none'`;
+   `form-action 'self'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+   `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera/mic/geo off),
+   HSTS only in production over HTTPS. No CDN scripts — everything via Vite.
+8. Rate limits: uploads 30/min, chat 20/min, exports 5/min, imports 5/min, password reset default.
+9. Excel/CSV injection: any exported cell value starting with `= + - @` or tab/CR is written as an
+   explicit string with a leading apostrophe-safe escape. Imports: max 10 MB, max 5 000 rows, only
+   xlsx/docx, reading done with PhpSpreadsheet/PhpWord readers (no macro execution), values trimmed.
+10. ZIP export: entry names sanitised (no `..`, no absolute paths), built in a temp dir, size capped.
+11. Audit log for: login, user/role changes, event CRUD, assignee/observer/deadline changes, report submit,
+    return, status set/change, file upload/delete, export, import commit, period close/reopen.
+12. Production config documented in README: `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`,
+    `SESSION_ENCRYPT=true`, HTTPS, queue worker, scheduler cron, daily DB + storage backups, hosting
+    inside Kazakhstan (Закон РК «О персональных данных и их защите»).
+13. No secrets in the repo; `.env.example` documented.
+
+## 8. Demo data
+
+`DemoSeeder` (only when `app()->isLocal()` or explicitly called): 1 plan (2025–2029), 5 directions,
+12 departments, users for every role (`dsk@stratmonitor.test`, `admin@…`, `rector@…`, `leader@…`,
+`head.science@…`, `staff.science@…` … password `Password123` — local only, printed by the seeder),
+~40 events with mixed target types and executors, periods for 2026 and 2027, reports in every state
+and status, a few attachments (generated tiny PDFs), chat messages, personal events.
+`DatabaseSeeder` must NOT create demo users in production.
+
+---
+
+
+ succeeded in 0ms:
+# SUPER PROMPT — build «СтратМонитор» (university Strategic Plan monitoring CRM)
+
+You are the lead engineer and orchestrator for a NEW, standalone project. Build a complete, working,
+secure web application end to end. Work in a NEW folder (e.g. `~/Documents/GitHub/stratmonitor`) with its
+own git repo — never inside any other existing project.
+
+## How to work
+- Use **Codex CLI** for the bulk of code writing (my Claude weekly limit is almost used up). Claude role:
+  orchestration, writing specs for each phase, reviewing diffs for logic and security, running tests,
+  and the final check in the in-app browser. Typical call:
+  `codex exec -C <project> -s workspace-write -m gpt-6.2-sol -c model_reasoning_effort="high" -o <out.md> "<task>" </dev/null`
+  (run it in the background; Codex sandbox has no network, so install all composer/npm packages yourself first).
+- Before writing code, put §A (SPEC) into `docs/SPEC.md` and §B (architecture rules) into `AGENTS.md`
+  of the new repo — Codex reads AGENTS.md automatically.
+- Build in the three phases of §C, one Codex run each, sequentially (they touch the same files).
+  After each phase: read the report, review key files yourself (policies, visibility scope, file
+  download, status setting), run `php artisan test` and `npm run build`, fix or send Codex back with
+  concrete findings. Do not move on with red tests.
+- Then phase 4: a read-only Codex security review (`-s read-only`) against SPEC §7 → fixes → re-test.
+- Finally: start the app (`php artisan serve` via a launch config), log in with each demo role in the
+  in-app browser and click through every screen; screenshot the dashboard, the event card, the review
+  panel. Check that department A cannot open department B's event by URL.
+- Do not commit with any co-author lines; do not push or deploy unless I explicitly say so.
+- Answer me in Russian; code and commits in English.
+
+## Context
+The Департамент стратегии и качества корпоративного управления (ДСК) monitors the university's
+Strategic Development Plan: 5 directions, each with мероприятия; executors are departments (one or
+several) or officials (ректор, проректор); targets are a sum, a % or done/not done by a given year;
+two reports per year (January–September and October–December); 4 statuses ИСПОЛНЕНО / ЧАСТИЧНО
+ИСПОЛНЕНО / В РАБОТЕ / НЕ ИСПОЛНЕНО set ONLY by ДСК based on evidence files (PDF/Excel/Word) uploaded by
+executors; ДСК sets deadlines; dashboards with % done, deadline analytics, department performance,
+filters by direction and department; private personal events; observers on tasks; everyone sees only
+their own tasks; ДСК exports Excel/Word reports with evidence for any period; contacts tab (staff phones
+and emails, department landlines); chat per task; frequent deadline notifications; parser that imports
+existing Excel/Word reports.
+(If they still exist, `/private/tmp/crm-plan/CRM_Stratplan_plan.pdf` — the concept with screen mockups —
+and `/private/tmp/crm-plan/Форма_заявки_СтратМонитор.xlsx` — the filled digitalisation request with 33
+process steps and 28 requirements — are useful references; they are in a tmp folder, copy them if found.)
+
+## Environment
+macOS; Homebrew PHP 8.3 (has pdo_sqlite, pdo_pgsql, zip, gd, intl, sodium), Node, Composer, Codex CLI.
+Bootstrap (run yourself, needs network):
+```
+composer create-project laravel/laravel stratmonitor "^12.0"
+cd stratmonitor && composer require laravel/breeze --dev && php artisan breeze:install blade
+composer require phpoffice/phpspreadsheet phpoffice/phpword
+npm install chart.js && npm run build && git init
+```
+
+---
+
+# §A — SPEC (put into docs/SPEC.md)
+
+# СтратМонитор — specification (single source of truth)
+
+University CRM for monitoring the Strategic Development Plan («Стратплан»).
+Owner of the process: **ДСК** (Департамент стратегии и качества корпоративного управления).
+UI language: **Russian** (all user-facing strings in Russian, wrapped in `__()` so kk/en can be added later).
+
+Stack: Laravel 12, PHP 8.3, Blade + Alpine.js + Tailwind (Breeze already installed), Vite, Chart.js,
+phpoffice/phpspreadsheet, phpoffice/phpword. DB: SQLite locally/tests, PostgreSQL or MySQL in production
+(write portable migrations — no DB-specific SQL).
+
+---
+
+## 1. Domain glossary
+
+| Term (RU) | Code name | Meaning |
+|---|---|---|
+| Направление | `Direction` | One of 5 strategic directions (number 1–5, title, colour). |
+| Мероприятие | `Event` | A plan item with a target, deadline, executors. |
+| Исполнитель | `EventAssignee` | Polymorphic: a `Department` **or** a `User` (ректор, проректор = role `official`). One assignee is `is_lead`. A department assignee may have a `responsible_user_id` (staff member of that department). |
+| Наблюдатель | `event_observers` | User who can view the event, its report, files, chat; receives notifications; cannot edit. |
+| Отчётный период | `ReportingPeriod` | Two per year: `half=1` = 1 January – 30 September, `half=2` = 1 October – 31 December. Has `submission_deadline` (set by ДСК) and `closed_at`. |
+| Отчёт | `EventReport` | One per (event, period). Jointly prepared by the event's executors. |
+| Подтверждающий документ | `Attachment` | Evidence file attached to a report, versioned. |
+| Статус исполнения | `ExecutionStatus` | `done` ИСПОЛНЕНО, `partial` ЧАСТИЧНО ИСПОЛНЕНО, `in_progress` В РАБОТЕ, `not_done` НЕ ИСПОЛНЕНО. **Set only by ДСК.** |
+| Состояние отчёта | `ReportState` | Executor-side workflow: `draft` Черновик, `submitted` Отправлен (на проверке), `returned` Возвращён на доработку, `accepted` Принят (status assigned). Separate from ExecutionStatus. |
+| Тип цели | `TargetType` | `amount` (sum in тенге, decimal), `percent` (0–100+ or count with unit), `binary` (done/not done, «+/−»). |
+| Личное событие | `PersonalEvent` | Private calendar item visible **only to its owner** (not to ДСК, not to admin). |
+
+## 2. Roles (`App\Enums\Role`, column `users.role`)
+
+| Role | RU label | Can |
+|---|---|---|
+| `admin` | ИТ-администратор | Manage users, departments, important contacts, system settings. Read-only on plan data. Never sees personal events. Cannot set execution statuses. |
+| `dsk` | ДСК | Everything on plan data: CRUD directions/events/assignees/observers/periods/deadlines, review reports, return them, set execution statuses, export, import, manage contacts. Sees all events. |
+| `leadership` | Руководство | Read-only on all events, reports, files, dashboards; can export; can post in chats. |
+| `dept_head` | Руководитель департамента | Sees events assigned to their department (+ events where they are observer/personal assignee). Assigns the responsible staff member. Edits & submits reports of their department's events. |
+| `staff` | Сотрудник департамента | Sees events assigned to their department (+ observer/personal). Edits & submits the report only where they are the `responsible_user_id` of their department's assignment. |
+| `official` | Должностное лицо (ректор, проректор) | Sees events where they are a personal (User) assignee (+ observer). Edits & submits those reports. |
+
+Observer is not a role — any user can be an observer of a specific event.
+
+### 2.1 Visibility rule (THE central rule — implement once, reuse everywhere)
+
+`Event::scopeVisibleTo(Builder $q, User $user)`:
+- `dsk`, `leadership`, `admin` → all events.
+- otherwise → events where **any** of:
+  - an assignee is the user's department (`assignable_type = Department`, `assignable_id = user.department_id`);
+  - an assignee is the user (`assignable_type = User`, `assignable_id = user.id`);
+  - the user is an observer.
+
+Every list, search, dashboard aggregate, calendar, chat, file download, export and JSON endpoint MUST go
+through this scope or through the policies built on it. Direct `Event::find()` from a request id without the
+policy check is a bug. Child records (reports, attachments, messages) inherit visibility from their event.
+
+### 2.2 Edit rule for reports (`EventReportPolicy::update` / `submit`)
+Allowed when the report state is `draft` or `returned`, the period is not closed, and:
+- `dsk` → always (ДСК may fill in on behalf of executors);
+- `official` → user is a User assignee of the event;
+- `dept_head` → user's department is an assignee;
+- `staff` → user is `responsible_user_id` of their department's assignment.
+Observers and leadership never edit. After the deadline passed, executors can still submit (it is
+recorded as late) unless the period is closed; ДСК can reopen.
+
+### 2.3 Execution status rule
+Only `dsk` can set/change `execution_status` (policy + FormRequest + dedicated route under `role:dsk`
+middleware). `partial` and `not_done` require a comment. Every change writes `ReportStatusHistory`
+and the audit log. Setting a status moves the report to `accepted`. Changing an existing status requires
+a reason.
+
+## 3. Data model (migrations)
+
+- `departments`: id, name, short_name, landline (nullable), room (nullable), email (nullable),
+  head_user_id (nullable FK users, nullOnDelete), is_active, timestamps.
+- `users` (extend Breeze): role (string, default `staff`), department_id (nullable FK), position,
+  phone_mobile, phone_internal, is_active (default true), last_login_at.
+  **No public registration** — remove the register routes/views/links; users are created by admin
+  and receive a password-reset (set password) email.
+- `strategic_plans`: id, title, year_from, year_to, approval_ref (приказ №), approved_at, is_active.
+- `directions`: id, strategic_plan_id, number (1–5), title, description, color (hex), unique(plan, number).
+- `events`: id, direction_id, code (e.g. «2.4.1», unique per plan via direction), title, description,
+  target_type, target_value (decimal 18,2 nullable — null for binary), unit (nullable, e.g. «тг», «%», «чел.»),
+  target_year, deadline (date), created_by, timestamps, softDeletes.
+- `event_assignees`: id, event_id, assignable_type, assignable_id, is_lead (bool), responsible_user_id
+  (nullable), unique(event_id, assignable_type, assignable_id).
+- `event_observers`: event_id, user_id, added_by, timestamps, primary(event_id, user_id).
+- `reporting_periods`: id, year, half (1|2), starts_on, ends_on, submission_opens_on, submission_deadline,
+  closed_at (nullable), unique(year, half).
+- `event_reports`: id, event_id, reporting_period_id, state, actual_value (decimal nullable),
+  actual_binary (bool nullable), executor_comment (text), deadline_override (date nullable),
+  submitted_at, submitted_by, returned_at, return_comment, execution_status (nullable),
+  status_comment, status_set_by, status_set_at, timestamps, unique(event_id, reporting_period_id).
+- `report_status_histories`: id, event_report_id, from_status, to_status, comment, user_id, created_at.
+- `attachments`: id, event_report_id, original_name, disk, path, mime, size, sha256, version (int),
+  previous_id (nullable self-FK), uploaded_by, timestamps, softDeletes.
+- `event_messages`: id, event_id, user_id (nullable = system message), body (text), timestamps.
+- `personal_events`: id, user_id, title, notes, starts_at, ends_at (nullable), remind_at (nullable),
+  reminded_at (nullable), timestamps.
+- `important_contacts`: id, title, phone, note, sort, timestamps (emergency / important numbers).
+- `audit_logs`: id, user_id (nullable), action, subject_type, subject_id, changes (json), ip, user_agent,
+  created_at. **Append-only**: no update/delete code paths, model guards against update/delete.
+- `notification_logs`: id, user_id, event_report_id, kind, sent_on (date), unique(user_id, event_report_id, kind).
+- `exports`: id, user_id, format (xlsx|docx|zip), filters (json), status (queued|running|done|failed),
+  path, error, finished_at, timestamps.
+- `import_batches`: id, user_id, original_name, path, source_type (xlsx|docx), status
+  (uploaded|mapped|previewed|committed|failed), headers (json), mapping (json), summary (json), timestamps.
+- `import_rows`: id, import_batch_id, row_number, raw (json), parsed (json), errors (json), action
+  (create|update|skip), timestamps.
+- Laravel `notifications` table (database channel) + `jobs` (exists).
+
+## 4. Calculations (`App\Services\Analytics\*`, unit-tested)
+
+- **Progress of a report** (`ProgressCalculator`): amount/percent → `min(actual / target, 1)`;
+  binary → 1 if `actual_binary` true else 0; null target → null.
+- **Execution index** for a set of assessed reports: `(done + w × partial) / assessed`, `w =
+  config('stratmonitor.partial_weight', 0.5)`. Also report «fully done %» = done / assessed.
+  Reports without a status are counted separately as «не оценено».
+- **Timeliness**: on-time = submitted_at ≤ effective deadline (`deadline_override ?? period.submission_deadline`).
+  Per department: on-time %, average delay in days of late submissions, overdue count (not submitted & past deadline).
+- Department rating: sort by execution index, tie-break by on-time %.
+- An event with several department assignees counts for **each** of them in per-department analytics.
+
+
+ succeeded in 0ms:
+# §B — ARCHITECTURE RULES (put into AGENTS.md)
+
+## Architecture (do not put everything in one file)
+
+```
+app/Enums/                 Role, TargetType, ExecutionStatus, ReportState (with label()/color() in Russian)
+app/Models/                Eloquent models: $fillable explicit, casts, relations, scopes (visibleTo lives on Event)
+app/Policies/              one policy per model; all authorization decisions live here
+app/Http/Middleware/       EnsureRole, EnsureUserIsActive, SecurityHeaders
+app/Http/Requests/         one FormRequest per write action (validation + authorize())
+app/Http/Controllers/      thin controllers grouped by area: Plan/, Reports/, Review/, Dashboard/,
+                           Calendar/, Contacts/, Chat/, Exports/, Imports/, Admin/
+app/Services/              business logic, framework-light, unit-testable:
+  Visibility/              EventVisibility (query helpers used by scope + policies)
+  Reports/                 ReportWorkflow (state machine: save, submit, return, setStatus), DeadlineResolver
+  Files/                   AttachmentStorage (validate, store, version, stream)
+  Analytics/               ProgressCalculator, ExecutionIndex, Timeliness, DashboardQuery
+  Exports/                 ExcelReportBuilder, WordReportBuilder, EvidenceZipBuilder, SafeCell
+  Imports/                 SpreadsheetTableReader, WordTableReader, ImportMapper, ImportPreview, ImportCommitter
+  Notifications/           DeadlineLadder, DigestBuilder
+  Audit/                   AuditLogger
+app/Notifications/         Laravel notification classes (queued, database + mail)
+app/Jobs/                  GenerateExportJob
+app/Console/Commands/      deadline reminders, personal reminders, weekly digest
+resources/views/           layouts/, components/, dashboard/, events/, reports/, review/, calendar/,
+                           contacts/, exports/, imports/, admin/, notifications/
+resources/js/              app.js + modules (charts/dashboard.js, etc.); no inline <script> with logic
+tests/Unit/                services (calculations, workflow, safe cell, mapper)
+tests/Feature/             per area + tests/Feature/Security/* (IDOR, roles, files, personal events, headers)
+```
+
+Rules:
+- Controllers ≤ ~120 lines; no business logic in controllers or Blade.
+- Reuse `Event::visibleTo()` and policies; never write a second visibility rule.
+- All user-facing text in Russian via `__()`.
+- Enums are PHP backed enums; never compare raw strings in Blade.
+- Every new route has a test; every security rule in SPEC §7 has a test.
+- Use DB transactions for multi-row writes (workflow, import commit).
+- Dates: timezone `Asia/Almaty`, display `d.m.Y`.
+- No CDN assets; no new composer/npm packages (network is unavailable) — only what is installed:
+  laravel/framework 12, laravel/breeze (blade), phpoffice/phpspreadsheet, phpoffice/phpword, chart.js, alpinejs, tailwind.
+
+## Commands
+- Tests: `php artisan test` (must be green at the end of every task).
+- Build: `npm run build` (must succeed).
+- Fresh demo DB: `php artisan migrate:fresh --seed --seeder=DemoSeeder`.
+
+## Do not
+- Do not commit, push, or run a browser. Do not edit `.env` secrets. Do not weaken tests to make them pass.
+
+
+---
+
+# §C — PHASE TASKS (one Codex run each, in order)
+
+Prefix every Codex task with: "Read AGENTS.md and docs/SPEC.md first and follow them strictly. Do not git commit/push. Do not launch a browser. At the end reply in <=40 lines: status, files changed, php artisan test summary, npm run build result, anything not done."
+
+## Phase 1
+
+TASK — Phase 1 of 3: foundation. Implement fully (production quality, not stubs):
+
+1. Config: config/stratmonitor.php (partial_weight 0.5, max_upload_mb 20, allowed extensions, ladder days [30,14,7,3,1,0], timezone Asia/Almaty). App timezone Asia/Almaty, locale ru, faker ru_RU. Copy Laravel's Russian validation messages into lang/ru/validation.php (write them yourself) + lang/ru/auth.php, passwords.php, pagination.php so all validation errors are Russian.
+2. Enums (SPEC §1–2) with Russian label() and Tailwind color classes.
+3. All migrations of SPEC §3 (all tables, even those used in later phases), models with $fillable/casts/relations, factories for every model.
+4. Event::scopeVisibleTo per SPEC §2.1 via app/Services/Visibility/EventVisibility. Policies: Event, EventReport (view/update/submit/setStatus/return), Attachment, EventMessage, PersonalEvent (owner only — admin/dsk denied), User, Department, ReportingPeriod, StrategicPlan/Direction, AuditLog, ImportantContact. Gate::before must NOT grant blanket access to anyone.
+5. Middleware: EnsureRole (`role:dsk,admin`), EnsureUserIsActive (logs out inactive users), SecurityHeaders (SPEC §7.7) registered globally for web. Remove registration (routes, views, links, tests that expect it). Strong password rules. Login throttling, last_login_at update, audit 'login'.
+6. AuditLogger service + AuditLog model append-only (throw on update/delete).
+7. Layout: replace Breeze layout with the sidebar app layout of SPEC §5 (navy #1F3864 sidebar, Russian labels, role-aware items, top bar with notification bell placeholder showing database unread count, user menu, mobile off-canvas sidebar via Alpine). Reusable Blade components listed in SPEC §5. Login page restyled in the same style with product name «СтратМонитор».
+8. Admin area (role admin; ДСК also for periods): users CRUD (create sends Password::sendResetLink as «установить пароль»; edit role, department, position, phones, active), departments CRUD, reporting periods CRUD (+ close/reopen), important contacts CRUD, audit log viewer (dsk+admin, filters by user/action/date, paginated, read-only).
+9. Plan management (dsk): strategic plan + 5 directions edit; events CRUD with assignees (departments and/or officials, lead flag, responsible user per department assignment — responsible must belong to that department), observers. Events list with filters (direction, department, status of current period, year, overdue, due this week, search) + pagination, using visibleTo. Event card page skeleton with tabs (Отчёт / История / Документы / Чат / Журнал) — tabs content for report/chat/files will be built in phase 2; show the event header, target, executors, observers, journal (audit entries of that event) now.
+10. «Мои задачи» page: events where the user is an executor (department head / responsible staff / official), grouped per SPEC §5.4 (use report state if report exists, else «Нужно заполнить»).
+11. DemoSeeder per SPEC §8 (rich, realistic Russian university data: directions like «Качество образования», «Научная деятельность и инновации», «Интернационализация», «Цифровая трансформация», «Кадровый потенциал и устойчивое развитие»). DatabaseSeeder must not create demo users unless local.
+12. Tests: feature tests for roles/visibility (department A vs B, official, observer, leadership, admin), no registration route, inactive user logout, security headers present, admin-only routes forbidden to others, audit log immutability, event CRUD only for dsk, responsible-user validation. Unit tests for EventVisibility.
+Finish with `php artisan test` green and `npm run build` OK. Run `php artisan migrate:fresh --seed --seeder=DemoSeeder` once to be sure seeding works (sqlite database/database.sqlite).
+
+## Phase 2
+
+TASK — Phase 2 of 3: report workflow, files, review, chat, calendar, contacts. Phase 1 (foundation) is already implemented in this repo — read the existing code first and build on it (reuse Event::visibleTo, policies, components, AuditLogger, layout). Implement fully:
+
+1. app/Services/Reports/ReportWorkflow — the only place that changes EventReport state: getOrCreate(event, period), saveDraft, submit (sets submitted_at/by, late flag computed via DeadlineResolver), returnForRework (dsk, comment required), setStatus (dsk only; partial/not_done require comment; change of existing status requires reason; writes ReportStatusHistory; state → accepted), reopen (dsk). Wrap in DB transactions, audit every transition, dispatch notifications (step 6). Invalid transitions throw a domain exception shown as a Russian flash error.
+2. app/Services/Reports/DeadlineResolver — effective deadline = report.deadline_override ?? period.submission_deadline; current period resolution for a date; whether the period is open for submission.
+3. app/Services/Files/AttachmentStorage per SPEC §7.3: validate extension whitelist + finfo MIME match + size; store on private local disk under attachments/{report_id}/{uuid}.{ext}; sha256; versioning (uploading a file with the same original name creates version n+1 with previous_id); stream download with safe headers; soft delete only while draft/returned. Controller routes with throttle (uploads 30/min).
+4. Event card tabs (replace phase-1 placeholders): «Отчёт» — period selector (current period default), report form for editors (actual value per target type with progress bar; binary as Да/Нет), comment, multi-file upload, «Сохранить черновик», «Отправить на проверку»; read-only view for others; ДСК review panel (status select of 4 statuses with colour, comment, «Присвоить статус», «Вернуть на доработку» with comment, «Открыть повторно», deadline override for this event+period). «История» — all periods with state/status/status history. «Документы» — all attachments grouped by period with versions, download, delete when allowed. «Чат» — messages (escaped text, nl2br), post form (throttle 20/min), system messages for submit/return/status; participants = assignees' users (dept heads, responsible staff, officials), observers, ДСК; poll for new messages every 15 s via a small JS module fetching a JSON endpoint authorized by policy (no websockets). «Журнал» keep.
+5. «Проверка» page (dsk): queue of submitted reports (oldest first), filters direction/department/period, counts, link to the event card review panel.
+6. Notifications (queued, database + mail, Russian texts, mail templates with app branding): ReportSubmitted → all dsk users; ReportReturned → editors; StatusAssigned → editors + observers; NewChatMessage → participants except author (database only, throttle 1 per event per user per 10 min via cache); AssignedToEvent → new assignees' users (on event create/update in plan management); DeadlineChanged → editors. Bell dropdown in the top bar: last 10, unread count, mark one/all read, link to the event. Profile page: toggle «получать необязательные письма» (users.mail_optional boolean, migration).
+7. Calendar (SPEC §5.6): month grid with prev/next, showing visible event deadlines (event.deadline and effective report deadlines of the current period) colour-coded by status, period submission deadlines, and the user's own PersonalEvents; CRUD for personal events (owner only via policy; even admin/dsk get 403/404 on others'); mobile list view. Command stratmonitor:personal-reminders (every 5 min) sends PersonalEventReminder at remind_at once (reminded_at).
+8. Contacts page (SPEC §5.7): tabs Сотрудники / Департаменты / Важные номера, search (name, position, department, phone), tel:/mailto: links; only active users.
+9. Tests: workflow unit tests (all transitions, invalid ones, comment rules, late flag); feature tests: only dsk can set status (staff/dept_head/official/leadership/observer → 403, also via direct POST), editors per SPEC §2.2 (staff responsible vs not responsible, dept_head, official, observer cannot edit), closed period blocks submit, file upload rejects .php/.html/.svg/.exe and mismatched MIME (e.g. text renamed .pdf), file download forbidden for other department, deleted-after-submit forbidden, chat read/post forbidden for non-participants, chat XSS escaped, personal events isolation (admin and dsk cannot see/edit others'), notifications dispatched (Notification::fake), reminders command idempotent.
+Finish with `php artisan test` green, `npm run build` OK, and `php artisan migrate:fresh --seed --seeder=DemoSeeder` working (extend the DemoSeeder with reports in every state, attachments (tiny generated PDFs stored via AttachmentStorage), messages, personal events, notifications).
+
+## Phase 3
+
+TASK — Phase 3 of 3: dashboards, analytics, exports, imports, deadline ladder, digest. Phases 1–2 are implemented — read the code first and build on it (Event::visibleTo, policies, ReportWorkflow, DeadlineResolver, AttachmentStorage, components). Implement fully:
+
+1. app/Services/Analytics: ProgressCalculator, ExecutionIndex, Timeliness (SPEC §4), DashboardQuery (filters: plan year, period, direction, department, status; always restricted by visibleTo; per-department counts every assigned department). Efficient queries (no N+1; eager loading / aggregate queries), works on SQLite, MySQL and PostgreSQL.
+2. Dashboard page (SPEC §5.1) as the «Главная» route: filter bar (GET params, persisted in query string), KPI tiles, Chart.js charts in resources/js/charts/dashboard.js (doughnut by status, stacked bar by direction, horizontal bar department rating by execution index with on-time % in tooltip, line of execution index by period), «Горящие сроки» list (next 14 days, overdue first), department table (assigned, done, partial, in progress, not done, not assessed, index %, on-time %, avg delay days, overdue). Chart data delivered via a JSON endpoint (authorized, uses the same DashboardQuery) or @json in the page — no inline logic scripts. Clicking a chart segment navigates to the events list with the matching filter (status/direction/department params must be supported by the events list). Empty states. Same dashboard for all roles, limited by visibility.
+3. Exports (dsk, leadership; SPEC §5.8): form with date range (any range; include reports of periods overlapping the range), direction, department, status; formats xlsx, docx, zip. GenerateExportJob (queued; tests use sync) writes into private storage exports/{user_id}/{uuid}.{ext}; exports list with status + download (owner only; policy). Builders:
+   - ExcelReportBuilder: sheets «Сводка» (KPIs, index, per-direction table), «Мероприятия» (code, direction, title, executors, target, actual, progress %, deadline, submitted at, on time, status, ДСК comment, files count), «Департаменты» (analytics table), «Доказательства» (event code, file name, version, uploaded by/at, sha256); header styling, freeze panes, autofilter, column widths; every text cell through SafeCell (formula-injection escaping, explicit string type).
+   - WordReportBuilder: title page (university plan title, period range, generated date), summary with KPIs and per-direction table, then per direction a table of events with status and comments, and a list of evidence per event; Russian, A4, readable styles.
+   - EvidenceZipBuilder: folders <direction number>. <short title>/<event code>/<version>_<sanitised original name>, plus the Excel report inside the zip; sanitised names (no .., no slashes, length limit), total size cap from config (e.g. 2 GB) with a clear error.
+   Throttle 5/min, audit 'export'.
+4. Imports (dsk; SPEC §5.9): ImportBatch flow pages: upload (.xlsx/.docx, max 10 MB, MIME by content) → SpreadsheetTableReader (choose sheet, header row auto-detect: first row with ≥3 non-empty cells) / WordTableReader (choose table) → mapping page (select for each target field: code, title, direction number, executors (comma/semicolon separated department short names or names, or official names), target value, unit, deadline, actual value, status text, comment; ImportMapper remembers the last mapping per header signature) → preview (ImportPreview: per row parsed values + errors: unknown direction/department/official, bad number/date, duplicate code within file; action create/update/skip; status text normalised from «исполнено», «частично исполнено», «в работе», «не исполнено», «+», «-» etc.) → commit (ImportCommitter in a transaction: create/update events and assignees; for rows with actual/status, create the report for the chosen period; statuses are applied via ReportWorkflow::setStatus with comment «Импорт» only if the ДСК ticked «Применить статусы из файла», otherwise stored as executor comment). Max 5 000 rows. Audit 'import'. Provide tests/fixtures: a sample xlsx and docx generated in tests with PhpSpreadsheet/PhpWord.
+5. Deadline ladder (SPEC §6): DeadlineLadder service + command stratmonitor:deadline-reminders (daily 09:00 Asia/Almaty) with dedupe via notification_logs; DeadlineReminder / OverdueEscalation notifications; mandatory ones ignore mail_optional. Weekly digest command stratmonitor:weekly-digest (Mon 08:30) via DigestBuilder + WeeklyDigest notification (only users with open items). Register all schedules in routes/console.php.
+6. README.md (Russian): what the system is, roles, local setup (composer install, npm ci, cp .env.example, key:generate, migrate --seed DemoSeeder, demo logins), queue worker + scheduler, production checklist (SPEC §7.12 + backups + Kazakhstan hosting), project structure, how to run tests. Update .env.example with the needed keys (QUEUE_CONNECTION=database, mail, APP_TIMEZONE, SESSION_* secure flags commented for prod).
+7. Tests: unit tests for calculators (index with/without partial, timeliness, multi-department counting), SafeCell, ImportMapper/Preview normalisation, zip name sanitising; feature tests: dashboard numbers equal for a known dataset, staff dashboard excludes other departments, exports only dsk/leadership, export download only by owner, excel contains escaped formula text, docx/zip generated, import full flow xlsx and docx, import forbidden for non-dsk, statuses not applied without the checkbox, ladder sends correct kinds once per day and escalates on overdue day 3.
+Finish with `php artisan test` green, `npm run build` OK, `php artisan migrate:fresh --seed --seeder=DemoSeeder` working.
+
+## Phase 4 — security review and acceptance
+1. Codex read-only review of the whole repo against SPEC §7 and §2 (IDOR, policy gaps, visibility leaks
+   in dashboards/exports/JSON endpoints, file upload/download, XSS, mass assignment, CSRF, rate limits,
+   formula injection, zip slip, personal-event isolation, secrets). Output: verified findings with
+   file:line and a failing scenario. Then a Codex fix run with a regression test per finding.
+2. `composer audit` and `npm audit` clean (or documented).
+3. Acceptance in the browser (by Claude): every role logs in and sees only what SPEC allows; full cycle
+   executor fills report + uploads file → submits → ДСК returns → executor fixes → ДСК sets «Частично
+   исполнено» with comment → notifications appear → dashboard numbers change → Excel/Word/ZIP export
+   for 01.01–30.09 downloads and opens → import of an xlsx report works → personal event invisible to ДСК.
+4. Deliver: summary in Russian of what was built, how to run it, demo logins, what is not in v1
+   (Telegram, SSO/LDAP, 2FA, ЭЦП) and recommended next steps.
+
+hook: PostToolUse
+hook: PostToolUse
+hook: PostToolUse
+exec
+/bin/zsh -lc 'cat requirements.txt package.json docs/tasks/phase0.md && ls -la ..' in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+asgiref==3.13.0
+Django==5.2.20
+et_xmlfile==2.0.0
+lxml==6.2.1
+openpyxl==3.1.5
+psycopg==3.3.10
+psycopg-binary==3.3.10
+python-docx==1.2.0
+sqlparse==0.6.1
+typing_extensions==4.16.0
+{
+  "name": "stratmonitor",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "alpinejs": "^3.17.6",
+    "chart.js": "^4.6.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.3.5"
+  }
+}
+TASK — Phase 0: write the project documents (NO application code yet).
+
+The source brief is docs/reference/STRATMONITOR_SUPER_PROMPT.md. It was written for Laravel/PHP. The owner
+changed the stack: we build it in **Python + Django** instead. Your job is to port the brief to Django,
+keeping every functional and security requirement, and to write:
+
+1. `docs/SPEC.md` — §A of the brief, adapted to Django. Keep all domain rules, roles, visibility rule,
+   edit rule, status rule, data model (as Django models/fields; same tables & constraints), calculations,
+   screens, notifications, ALL 13 security requirements, demo data. Replace Laravel terms with the Django
+   equivalents below. Keep it the single source of truth; be precise and complete (do not shorten rules).
+2. `AGENTS.md` — §B of the brief, adapted: Django project layout, rules, commands, "do not" list.
+3. `docs/tasks/phase1.md`, `phase2.md`, `phase3.md`, `phase4.md` — §C phase tasks adapted to Django,
+   same scope and same test lists, each starting with the standard prefix:
+   "Read AGENTS.md and docs/SPEC.md first and follow them strictly. Do not git commit/push. Do not launch a
+   browser. At the end reply in <=40 lines: status, files changed, test summary, npm run build result,
+   anything not done."
+
+Stack decisions (already made, installed, fixed — write them into SPEC/AGENTS):
+- Python 3.14 in `.venv/` (use `.venv/bin/python`), Django 5.2 LTS, openpyxl, python-docx, psycopg 3
+  (prod PostgreSQL). See requirements.txt. NO other Python packages may be added (sandbox has no network).
+- Frontend: Django templates + Alpine.js + Tailwind CSS v4 (`@tailwindcss/cli`) + Chart.js, JS bundled with
+  esbuild. Sources in `frontend/` (`frontend/app.css`, `frontend/app.js`, `frontend/charts/dashboard.js`,
+  `frontend/modules/*.js`), output to `static/dist/` via `npm run build` (add the scripts to package.json).
+  No CDN, no inline <script> with logic; pass data to JS with Django's `json_script` filter.
+- Project package `config/` (settings, urls, wsgi, asgi). Apps under `apps/`:
+  `core` (enums, middleware, rate limiting, template tags/components, base layout, utils),
+  `accounts` (custom User model `AUTH_USER_MODEL = "accounts.User"`, Department, roles, login/logout,
+  set-password, profile), `plan` (StrategicPlan, Direction, Event, EventAssignee, EventObserver, visibility),
+  `reports` (ReportingPeriod, EventReport, ReportStatusHistory, Attachment, workflow, deadline resolver,
+  attachment storage, review queue), `chat` (EventMessage), `calendar_app` (PersonalEvent, calendar),
+  `contacts` (ImportantContact, contacts page), `notifications` (Notification model = "database channel",
+  NotificationLog, notify service, reminders, digest), `analytics` (calculators, DashboardQuery, dashboard),
+  `exports` (Export, builders, SafeCell), `imports` (ImportBatch, ImportRow, readers, mapper, preview,
+  committer), `audit` (AuditLog append-only, AuditLogger), `adminpanel` (admin area screens: users,
+  departments, periods, important contacts, audit viewer). Do NOT use django.contrib.admin for end users
+  (it may be left disabled entirely).
+- Laravel → Django mapping to use in the docs:
+  - Enums → `models.TextChoices`/`IntegerChoices` in `apps/core/enums.py` with Russian labels and a
+    `color` helper (Tailwind classes); templates never compare raw strings (use helper properties).
+  - `Event::scopeVisibleTo` → `EventQuerySet.visible_to(user)` (custom manager) implemented once in
+    `apps/plan/visibility.py`; every list/search/dashboard/calendar/chat/file/export/JSON view uses it.
+  - Policies → one `permissions.py` per app with plain functions/classes (`can_view_event(user, event)`,
+    `can_edit_report`, `can_set_status`, …) and a single helper `authorize(user, perm, obj)` in
+    `apps/core/authz.py` that raises `PermissionDenied` (403) — or `Http404` when the object is outside
+    the user's visibility (do not leak existence). Objects from request ids are always fetched through
+    `visible_to(user)` (`get_object_or_404(Event.objects.visible_to(user), pk=...)`). No superuser bypass:
+    `is_superuser` grants nothing in app permissions.
+  - Role middleware → decorator `@role_required("dsk", "admin")` / mixin `RoleRequiredMixin` in
+    `apps/core/authz.py`.
+  - FormRequest → Django `Form`/`ModelForm` per write action (validation in Russian).
+  - Blade components → template partials under `templates/components/` + inclusion tags in
+    `apps/core/templatetags/ui.py`: `status_badge`, `direction_badge`, `deadline_badge`, `kpi_tile`,
+    `filter_bar`, `empty_state`, `card`.
+  - `__()` → `gettext`/`{% translate %}`; `LANGUAGE_CODE = "ru"`, `TIME_ZONE = "Asia/Almaty"`, `USE_TZ = True`,
+    dates displayed `d.m.Y`. Django's built-in Russian translations cover validation messages.
+  - Laravel notifications → `apps/notifications/services.py::notify(users, kind, event, text, mail=bool,
+    mandatory=bool)` writing `Notification` rows and sending mail (Django email) through the job queue.
+  - Queue → own lightweight DB-backed queue: `apps/core/jobs.py` with a `Job` model (name, payload json,
+    status queued|running|done|failed, attempts, error, run_after) + `manage.py run_worker`; setting
+    `JOBS_EAGER` (True in tests) runs jobs immediately. Exports and mail go through it.
+  - Scheduler → management commands `deadline_reminders` (daily 09:00 Asia/Almaty), `personal_reminders`
+    (every 5 min), `weekly_digest` (Mon 08:30); README gives crontab lines; optional `run_scheduler`
+    command that loops and fires them at the right times (for environments without cron).
+  - Login throttling → cache-based, 5 attempts/min per email+IP; rate limits (uploads 30/min, chat 20/min,
+    exports 5/min, imports 5/min, password reset 5/min) → decorator `@rate_limit("uploads", 30, 60)` in
+    `apps/core/ratelimit.py` returning 429 with a Russian message.
+  - Password rules → `AUTH_PASSWORD_VALIDATORS`: min length 10 + custom validator requiring letters and
+    digits. Users get a "set password" link via Django's `PasswordResetTokenGenerator` flow.
+  - Session: `cycle_key` on login (Django default), `last_login_at`, `EnsureUserIsActive` middleware logs
+    out deactivated users on next request.
+  - Files: private storage root `STORAGE_PRIVATE_ROOT = BASE_DIR / "storage" / "private"` (outside
+    STATIC/MEDIA, never served by URL); path `attachments/{report_id}/{uuid}.{ext}`. MIME by content via
+    our own signature sniffing in `apps/reports/files.py` (no python-magic): PDF `%PDF-`, PNG, JPEG,
+    OLE2 CFB for .doc/.xls, ZIP + `[Content_Types].xml` with `word/` resp. `xl/` parts for .docx/.xlsx;
+    reject macro-enabled (`vbaProject.bin`) and anything mismatched. Downloads via `FileResponse(as_attachment=True)`
+    + `X-Content-Type-Options: nosniff`, sanitised filename.
+  - Security headers middleware `apps/core/middleware.py::SecurityHeadersMiddleware` (CSP per brief §7.7;
+    `'unsafe-eval'` for standard Alpine build; no Vite origin needed), plus Django settings
+    (`SECURE_*`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS only when `DEBUG=False` and HTTPS).
+    "SESSION_ENCRYPT" → use `signed_cookies`? NO — use DB sessions, `SESSION_COOKIE_HTTPONLY`, `SameSite=Lax`.
+  - Config: settings read env vars (tiny `.env` loader in `config/env.py`, no python-dotenv), `.env.example`.
+    `config/settings.py` holds `STRATMONITOR = {partial_weight 0.5, max_upload_mb 20, allowed_extensions,
+    ladder_days [30,14,7,3,1,0], import_max_mb 10, import_max_rows 5000, zip_max_bytes 2 GiB, ...}`.
+  - Migrations: Django migrations, portable (SQLite locally/tests, PostgreSQL prod), no raw SQL.
+  - Demo data: `manage.py seed_demo` (refuses unless `DEBUG=True` or `--force`), users with password
+    `Password123` printed by the command; demo emails `dsk@stratmonitor.test`, `admin@…`, `rector@…`,
+    `leader@…`, `head.science@…`, `staff.science@…` etc. Fresh demo DB command:
+    `.venv/bin/python manage.py migrate && .venv/bin/python manage.py seed_demo --reset`.
+  - Tests: Django test runner `.venv/bin/python manage.py test` (no pytest); layout `apps/<app>/tests/`
+    with `test_*.py`, security tests in `apps/core/tests/security/` (or `tests/security/` package)
+    covering IDOR, roles, files, personal events, headers. Factories: simple helper functions in
+    `apps/core/tests/factories.py` (no factory_boy).
+  - Commands block for AGENTS.md: tests `.venv/bin/python manage.py test`, build `npm run build`,
+    checks `.venv/bin/python manage.py check --deploy` (with prod env) and `makemigrations --check`.
+- Production notes (README in phase 3): gunicorn is NOT installed — document `pip install gunicorn` on the
+  server, nginx serving `static/` only (never `storage/`), `DEBUG=False`, secure cookies, HTTPS, worker
+  (`manage.py run_worker` under systemd), cron for the commands, daily DB + storage backups, hosting in
+  Kazakhstan (Закон РК «О персональных данных и их защите»).
+
+Rules for this phase: only write the four docs files listed above (plus docs/tasks/*.md). Do not create
+application code, do not run pip/npm installs. Keep documents in English except Russian UI strings/labels.
+Reply in <=25 lines: files written and any requirement you could not map.
+total 64
+drwxr-xr-x   4 abukhassymkhydyrbayev  staff    128 Oct  1 16:36 -
+drwxr-xr-x  23 abukhassymkhydyrbayev  staff    736 Jul 26 01:56 -bloom-for-you
+drwxr-xr-x@ 39 abukhassymkhydyrbayev  staff   1248 Dec 10 17:56 .
+drwx------@ 17 abukhassymkhydyrbayev  staff    544 Dec 10 15:59 ..
+-rw-r--r--@  1 abukhassymkhydyrbayev  staff  24580 Nov 28 09:48 .DS_Store
+drwxr-xr-x@  3 abukhassymkhydyrbayev  staff     96 Nov 25 10:27 .claude
+drwxr-xr-x  16 abukhassymkhydyrbayev  staff    512 Oct 16 12:30 3d_qr_code
+drwxr-xr-x@  8 abukhassymkhydyrbayev  staff    256 Nov 13 16:10 IT_QDesign
+drwxr-xr-x@ 22 abukhassymkhydyrbayev  staff    704 Jun 26 21:59 aitu_hackday
+drwxr-xr-x@ 21 abukhassymkhydyrbayev  staff    672 Mar 16  2026 cargo
+drwxr-xr-x  30 abukhassymkhydyrbayev  staff    960 Nov 14 22:41 channel_orange_bc
+drwxr-xr-x@ 19 abukhassymkhydyrbayev  staff    608 Nov 20 14:16 desktop-agent
+drwxr-xr-x  20 abukhassymkhydyrbayev  staff    640 Oct 28 09:23 file_upload_cool_animations
+drwxr-xr-x@ 13 abukhassymkhydyrbayev  staff    416 Mar  5  2026 go-system-monitor
+drwxr-xr-x@ 59 abukhassymkhydyrbayev  staff   1888 Oct 23 09:30 impeccable
+drwxr-xr-x   7 abukhassymkhydyrbayev  staff    224 Oct 15 12:32 lantern_network
+drwxr-xr-x@ 18 abukhassymkhydyrbayev  staff    576 Nov 28 10:09 loop-atlas
+drwxr-xr-x@ 13 abukhassymkhydyrbayev  staff    416 Oct 21 22:01 lovable
+drwxr-xr-x@ 14 abukhassymkhydyrbayev  staff    448 Nov 25 12:19 minagiwa
+drwxr-xr-x  17 abukhassymkhydyrbayev  staff    544 Oct 19 16:26 open-synoptic
+-rw-r--r--   1 abukhassymkhydyrbayev  staff     85 Oct 10 21:06 package-lock.json
+drwxr-xr-x  15 abukhassymkhydyrbayev  staff    480 Nov 13 09:00 qazaq air
+drwxr-xr-x@ 62 abukhassymkhydyrbayev  staff   1984 Nov 20 19:57 qdesign-move-niche
+drwxr-xr-x@ 68 abukhassymkhydyrbayev  staff   2176 Dec 10 15:54 qdesign_constructor
+drwxr-xr-x@ 63 abukhassymkhydyrbayev  staff   2016 Dec  4 15:45 qdesign_constructor-client-rooms
+drwxr-xr-x@ 63 abukhassymkhydyrbayev  staff   2016 Nov 19 10:17 qdesign_undo-backup
+drwxr-xr-x@ 16 abukhassymkhydyrbayev  staff    512 May  7  2026 quiz_how_much_you_are_adorable
+drwxr-xr-x@ 25 abukhassymkhydyrbayev  staff    800 Oct 16 08:47 reading-queue
+drwxr-xr-x   6 abukhassymkhydyrbayev  staff    192 Oct 28 13:55 security-audit-skill
+drwx------@  3 abukhassymkhydyrbayev  staff     96 Oct 29 12:02 security-runs
+drwxr-xr-x  17 abukhassymkhydyrbayev  staff    544 Oct 27 15:05 sentinel-ci
+drwxr-xr-x   4 abukhassymkhydyrbayev  staff    128 Mar 18  2026 som
+drwxr-xr-x@ 11 abukhassymkhydyrbayev  staff    352 Dec 10 17:57 stratmonitor
+drwxr-xr-x@ 22 abukhassymkhydyrbayev  staff    704 Oct  1 17:13 test_case_anomaly_of_consumption_of_water
+drwxr-xr-x@  7 abukhassymkhydyrbayev  staff    224 Sep 23 21:41 test_case_green_api
+drwxr-xr-x@  6 abukhassymkhydyrbayev  staff    192 Oct 10 21:07 three_js_model_creation
+drwxr-xr-x@ 13 abukhassymkhydyrbayev  staff    416 Nov 26 14:27 tracklens
+drwxr-xr-x@  7 abukhassymkhydyrbayev  staff    224 Oct 19 21:20 webdrop
+drwxr-xr-x@ 24 abukhassymkhydyrbayev  staff    768 Jun 25 14:45 ziyatcode
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse
+hook: PreToolUse
+hook: PreToolUse Completed
+hook: PreToolUse Completed
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "sed -n '231,330p' docs/reference/STRATMONITOR_SUPER_PROMPT.md" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+exec
+/bin/zsh -lc "sed -n '331,400p' docs/reference/STRATMONITOR_SUPER_PROMPT.md" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+# §C — PHASE TASKS (one Codex run each, in order)
+
+Prefix every Codex task with: "Read AGENTS.md and docs/SPEC.md first and follow them strictly. Do not git commit/push. Do not launch a browser. At the end reply in <=40 lines: status, files changed, php artisan test summary, npm run build result, anything not done."
+
+## Phase 1
+
+TASK — Phase 1 of 3: foundation. Implement fully (production quality, not stubs):
+
+1. Config: config/stratmonitor.php (partial_weight 0.5, max_upload_mb 20, allowed extensions, ladder days [30,14,7,3,1,0], timezone Asia/Almaty). App timezone Asia/Almaty, locale ru, faker ru_RU. Copy Laravel's Russian validation messages into lang/ru/validation.php (write them yourself) + lang/ru/auth.php, passwords.php, pagination.php so all validation errors are Russian.
+2. Enums (SPEC §1–2) with Russian label() and Tailwind color classes.
+3. All migrations of SPEC §3 (all tables, even those used in later phases), models with $fillable/casts/relations, factories for every model.
+4. Event::scopeVisibleTo per SPEC §2.1 via app/Services/Visibility/EventVisibility. Policies: Event, EventReport (view/update/submit/setStatus/return), Attachment, EventMessage, PersonalEvent (owner only — admin/dsk denied), User, Department, ReportingPeriod, StrategicPlan/Direction, AuditLog, ImportantContact. Gate::before must NOT grant blanket access to anyone.
+5. Middleware: EnsureRole (`role:dsk,admin`), EnsureUserIsActive (logs out inactive users), SecurityHeaders (SPEC §7.7) registered globally for web. Remove registration (routes, views, links, tests that expect it). Strong password rules. Login throttling, last_login_at update, audit 'login'.
+6. AuditLogger service + AuditLog model append-only (throw on update/delete).
+7. Layout: replace Breeze layout with the sidebar app layout of SPEC §5 (navy #1F3864 sidebar, Russian labels, role-aware items, top bar with notification bell placeholder showing database unread count, user menu, mobile off-canvas sidebar via Alpine). Reusable Blade components listed in SPEC §5. Login page restyled in the same style with product name «СтратМонитор».
+8. Admin area (role admin; ДСК also for periods): users CRUD (create sends Password::sendResetLink as «установить пароль»; edit role, department, position, phones, active), departments CRUD, reporting periods CRUD (+ close/reopen), important contacts CRUD, audit log viewer (dsk+admin, filters by user/action/date, paginated, read-only).
+9. Plan management (dsk): strategic plan + 5 directions edit; events CRUD with assignees (departments and/or officials, lead flag, responsible user per department assignment — responsible must belong to that department), observers. Events list with filters (direction, department, status of current period, year, overdue, due this week, search) + pagination, using visibleTo. Event card page skeleton with tabs (Отчёт / История / Документы / Чат / Журнал) — tabs content for report/chat/files will be built in phase 2; show the event header, target, executors, observers, journal (audit entries of that event) now.
+10. «Мои задачи» page: events where the user is an executor (department head / responsible staff / official), grouped per SPEC §5.4 (use report state if report exists, else «Нужно заполнить»).
+11. DemoSeeder per SPEC §8 (rich, realistic Russian university data: directions like «Качество образования», «Научная деятельность и инновации», «Интернационализация», «Цифровая трансформация», «Кадровый потенциал и устойчивое развитие»). DatabaseSeeder must not create demo users unless local.
+12. Tests: feature tests for roles/visibility (department A vs B, official, observer, leadership, admin), no registration route, inactive user logout, security headers present, admin-only routes forbidden to others, audit log immutability, event CRUD only for dsk, responsible-user validation. Unit tests for EventVisibility.
+Finish with `php artisan test` green and `npm run build` OK. Run `php artisan migrate:fresh --seed --seeder=DemoSeeder` once to be sure seeding works (sqlite database/database.sqlite).
+
+## Phase 2
+
+TASK — Phase 2 of 3: report workflow, files, review, chat, calendar, contacts. Phase 1 (foundation) is already implemented in this repo — read the existing code first and build on it (reuse Event::visibleTo, policies, components, AuditLogger, layout). Implement fully:
+
+1. app/Services/Reports/ReportWorkflow — the only place that changes EventReport state: getOrCreate(event, period), saveDraft, submit (sets submitted_at/by, late flag computed via DeadlineResolver), returnForRework (dsk, comment required), setStatus (dsk only; partial/not_done require comment; change of existing status requires reason; writes ReportStatusHistory; state → accepted), reopen (dsk). Wrap in DB transactions, audit every transition, dispatch notifications (step 6). Invalid transitions throw a domain exception shown as a Russian flash error.
+2. app/Services/Reports/DeadlineResolver — effective deadline = report.deadline_override ?? period.submission_deadline; current period resolution for a date; whether the period is open for submission.
+3. app/Services/Files/AttachmentStorage per SPEC §7.3: validate extension whitelist + finfo MIME match + size; store on private local disk under attachments/{report_id}/{uuid}.{ext}; sha256; versioning (uploading a file with the same original name creates version n+1 with previous_id); stream download with safe headers; soft delete only while draft/returned. Controller routes with throttle (uploads 30/min).
+4. Event card tabs (replace phase-1 placeholders): «Отчёт» — period selector (current period default), report form for editors (actual value per target type with progress bar; binary as Да/Нет), comment, multi-file upload, «Сохранить черновик», «Отправить на проверку»; read-only view for others; ДСК review panel (status select of 4 statuses with colour, comment, «Присвоить статус», «Вернуть на доработку» with comment, «Открыть повторно», deadline override for this event+period). «История» — all periods with state/status/status history. «Документы» — all attachments grouped by period with versions, download, delete when allowed. «Чат» — messages (escaped text, nl2br), post form (throttle 20/min), system messages for submit/return/status; participants = assignees' users (dept heads, responsible staff, officials), observers, ДСК; poll for new messages every 15 s via a small JS module fetching a JSON endpoint authorized by policy (no websockets). «Журнал» keep.
+5. «Проверка» page (dsk): queue of submitted reports (oldest first), filters direction/department/period, counts, link to the event card review panel.
+6. Notifications (queued, database + mail, Russian texts, mail templates with app branding): ReportSubmitted → all dsk users; ReportReturned → editors; StatusAssigned → editors + observers; NewChatMessage → participants except author (database only, throttle 1 per event per user per 10 min via cache); AssignedToEvent → new assignees' users (on event create/update in plan management); DeadlineChanged → editors. Bell dropdown in the top bar: last 10, unread count, mark one/all read, link to the event. Profile page: toggle «получать необязательные письма» (users.mail_optional boolean, migration).
+7. Calendar (SPEC §5.6): month grid with prev/next, showing visible event deadlines (event.deadline and effective report deadlines of the current period) colour-coded by status, period submission deadlines, and the user's own PersonalEvents; CRUD for personal events (owner only via policy; even admin/dsk get 403/404 on others'); mobile list view. Command stratmonitor:personal-reminders (every 5 min) sends PersonalEventReminder at remind_at once (reminded_at).
+8. Contacts page (SPEC §5.7): tabs Сотрудники / Департаменты / Важные номера, search (name, position, department, phone), tel:/mailto: links; only active users.
+9. Tests: workflow unit tests (all transitions, invalid ones, comment rules, late flag); feature tests: only dsk can set status (staff/dept_head/official/leadership/observer → 403, also via direct POST), editors per SPEC §2.2 (staff responsible vs not responsible, dept_head, official, observer cannot edit), closed period blocks submit, file upload rejects .php/.html/.svg/.exe and mismatched MIME (e.g. text renamed .pdf), file download forbidden for other department, deleted-after-submit forbidden, chat read/post forbidden for non-participants, chat XSS escaped, personal events isolation (admin and dsk cannot see/edit others'), notifications dispatched (Notification::fake), reminders command idempotent.
+Finish with `php artisan test` green, `npm run build` OK, and `php artisan migrate:fresh --seed --seeder=DemoSeeder` working (extend the DemoSeeder with reports in every state, attachments (tiny generated PDFs stored via AttachmentStorage), messages, personal events, notifications).
+
+## Phase 3
+
+TASK — Phase 3 of 3: dashboards, analytics, exports, imports, deadline ladder, digest. Phases 1–2 are implemented — read the code first and build on it (Event::visibleTo, policies, ReportWorkflow, DeadlineResolver, AttachmentStorage, components). Implement fully:
+
+1. app/Services/Analytics: ProgressCalculator, ExecutionIndex, Timeliness (SPEC §4), DashboardQuery (filters: plan year, period, direction, department, status; always restricted by visibleTo; per-department counts every assigned department). Efficient queries (no N+1; eager loading / aggregate queries), works on SQLite, MySQL and PostgreSQL.
+2. Dashboard page (SPEC §5.1) as the «Главная» route: filter bar (GET params, persisted in query string), KPI tiles, Chart.js charts in resources/js/charts/dashboard.js (doughnut by status, stacked bar by direction, horizontal bar department rating by execution index with on-time % in tooltip, line of execution index by period), «Горящие сроки» list (next 14 days, overdue first), department table (assigned, done, partial, in progress, not done, not assessed, index %, on-time %, avg delay days, overdue). Chart data delivered via a JSON endpoint (authorized, uses the same DashboardQuery) or @json in the page — no inline logic scripts. Clicking a chart segment navigates to the events list with the matching filter (status/direction/department params must be supported by the events list). Empty states. Same dashboard for all roles, limited by visibility.
+3. Exports (dsk, leadership; SPEC §5.8): form with date range (any range; include reports of periods overlapping the range), direction, department, status; formats xlsx, docx, zip. GenerateExportJob (queued; tests use sync) writes into private storage exports/{user_id}/{uuid}.{ext}; exports list with status + download (owner only; policy). Builders:
+   - ExcelReportBuilder: sheets «Сводка» (KPIs, index, per-direction table), «Мероприятия» (code, direction, title, executors, target, actual, progress %, deadline, submitted at, on time, status, ДСК comment, files count), «Департаменты» (analytics table), «Доказательства» (event code, file name, version, uploaded by/at, sha256); header styling, freeze panes, autofilter, column widths; every text cell through SafeCell (formula-injection escaping, explicit string type).
+   - WordReportBuilder: title page (university plan title, period range, generated date), summary with KPIs and per-direction table, then per direction a table of events with status and comments, and a list of evidence per event; Russian, A4, readable styles.
+   - EvidenceZipBuilder: folders <direction number>. <short title>/<event code>/<version>_<sanitised original name>, plus the Excel report inside the zip; sanitised names (no .., no slashes, length limit), total size cap from config (e.g. 2 GB) with a clear error.
+   Throttle 5/min, audit 'export'.
+4. Imports (dsk; SPEC §5.9): ImportBatch flow pages: upload (.xlsx/.docx, max 10 MB, MIME by content) → SpreadsheetTableReader (choose sheet, header row auto-detect: first row with ≥3 non-empty cells) / WordTableReader (choose table) → mapping page (select for each target field: code, title, direction number, executors (comma/semicolon separated department short names or names, or official names), target value, unit, deadline, actual value, status text, comment; ImportMapper remembers the last mapping per header signature) → preview (ImportPreview: per row parsed values + errors: unknown direction/department/official, bad number/date, duplicate code within file; action create/update/skip; status text normalised from «исполнено», «частично исполнено», «в работе», «не исполнено», «+», «-» etc.) → commit (ImportCommitter in a transaction: create/update events and assignees; for rows with actual/status, create the report for the chosen period; statuses are applied via ReportWorkflow::setStatus with comment «Импорт» only if the ДСК ticked «Применить статусы из файла», otherwise stored as executor comment). Max 5 000 rows. Audit 'import'. Provide tests/fixtures: a sample xlsx and docx generated in tests with PhpSpreadsheet/PhpWord.
+5. Deadline ladder (SPEC §6): DeadlineLadder service + command stratmonitor:deadline-reminders (daily 09:00 Asia/Almaty) with dedupe via notification_logs; DeadlineReminder / OverdueEscalation notifications; mandatory ones ignore mail_optional. Weekly digest command stratmonitor:weekly-digest (Mon 08:30) via DigestBuilder + WeeklyDigest notification (only users with open items). Register all schedules in routes/console.php.
+6. README.md (Russian): what the system is, roles, local setup (composer install, npm ci, cp .env.example, key:generate, migrate --seed DemoSeeder, demo logins), queue worker + scheduler, production checklist (SPEC §7.12 + backups + Kazakhstan hosting), project structure, how to run tests. Update .env.example with the needed keys (QUEUE_CONNECTION=database, mail, APP_TIMEZONE, SESSION_* secure flags commented for prod).
+7. Tests: unit tests for calculators (index with/without partial, timeliness, multi-department counting), SafeCell, ImportMapper/Preview normalisation, zip name sanitising; feature tests: dashboard numbers equal for a known dataset, staff dashboard excludes other departments, exports only dsk/leadership, export download only by owner, excel contains escaped formula text, docx/zip generated, import full flow xlsx and docx, import forbidden for non-dsk, statuses not applied without the checkbox, ladder sends correct kinds once per day and escalates on overdue day 3.
+Finish with `php artisan test` green, `npm run build` OK, `php artisan migrate:fresh --seed --seeder=DemoSeeder` working.
+
+## Phase 4 — security review and acceptance
+1. Codex read-only review of the whole repo against SPEC §7 and §2 (IDOR, policy gaps, visibility leaks
+   in dashboards/exports/JSON endpoints, file upload/download, XSS, mass assignment, CSRF, rate limits,
+   formula injection, zip slip, personal-event isolation, secrets). Output: verified findings with
+   file:line and a failing scenario. Then a Codex fix run with a regression test per finding.
+2. `composer audit` and `npm audit` clean (or documented).
+3. Acceptance in the browser (by Claude): every role logs in and sees only what SPEC allows; full cycle
+   executor fills report + uploads file → submits → ДСК returns → executor fixes → ДСК sets «Частично
+   исполнено» with comment → notifications appear → dashboard numbers change → Excel/Word/ZIP export
+   for 01.01–30.09 downloads and opens → import of an xlsx report works → personal event invisible to ДСК.
+4. Deliver: summary in Russian of what was built, how to run it, demo logins, what is not in v1
+   (Telegram, SSO/LDAP, 2FA, ЭЦП) and recommended next steps.
+
+ succeeded in 0ms:
+## 7. Security requirements (all mandatory)
+
+1. Authorization: a Policy for every model; controllers call `authorize`/`Gate`; route-level
+   `role:` middleware for dsk/admin areas. Never trust ids from the request — resolve through the
+   visibility scope. Feature tests must prove that user A cannot read/modify department B's event,
+   report, file, chat, export, and nobody can read someone else's personal event (including admin/dsk).
+2. Authentication: Breeze login with throttling (5 attempts/min per email+IP), no registration,
+   inactive users are logged out by middleware, password rules `Password::min(10)->letters()->numbers()`,
+   session regenerate on login, `last_login_at` updated.
+3. Files: stored on the `local` (private) disk under `attachments/{report_id}/{uuid}.{ext}`; extension
+   whitelist pdf, doc, docx, xls, xlsx, jpg, jpeg, png; MIME checked by content (finfo) and must match
+   the extension; max 20 MB per file (config); sha256 stored. Downloads only via an authorized controller
+   with `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`; filename sanitised.
+   No public URLs. Deleting a file = soft delete, allowed only while the report is draft/returned.
+4. XSS: only `{{ }}` for user data; chat bodies rendered as escaped text with `nl2br(e())`. No `{!! !!}`
+   with user input. JSON to JS via `@json` / `Js::from`.
+5. Mass assignment: explicit `$fillable` on every model; role/department/is_active only via admin requests.
+6. CSRF on all forms (default). All state-changing routes are POST/PUT/PATCH/DELETE.
+7. Security headers middleware: CSP (`default-src 'self'; script-src 'self' 'unsafe-eval'` (Alpine)
+   plus the Vite dev server origin only when `app()->isLocal()`; `style-src 'self' 'unsafe-inline'`;
+   `img-src 'self' data:`; `object-src 'none'`; `base-uri 'self'`; `frame-ancestors 'none'`;
+   `form-action 'self'`), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+   `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera/mic/geo off),
+   HSTS only in production over HTTPS. No CDN scripts — everything via Vite.
+8. Rate limits: uploads 30/min, chat 20/min, exports 5/min, imports 5/min, password reset default.
+9. Excel/CSV injection: any exported cell value starting with `= + - @` or tab/CR is written as an
+   explicit string with a leading apostrophe-safe escape. Imports: max 10 MB, max 5 000 rows, only
+   xlsx/docx, reading done with PhpSpreadsheet/PhpWord readers (no macro execution), values trimmed.
+10. ZIP export: entry names sanitised (no `..`, no absolute paths), built in a temp dir, size capped.
+11. Audit log for: login, user/role changes, event CRUD, assignee/observer/deadline changes, report submit,
+    return, status set/change, file upload/delete, export, import commit, period close/reopen.
+12. Production config documented in README: `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`,
+    `SESSION_ENCRYPT=true`, HTTPS, queue worker, scheduler cron, daily DB + storage backups, hosting
+    inside Kazakhstan (Закон РК «О персональных данных и их защите»).
+13. No secrets in the repo; `.env.example` documented.
+
+## 8. Demo data
+
+`DemoSeeder` (only when `app()->isLocal()` or explicitly called): 1 plan (2025–2029), 5 directions,
+12 departments, users for every role (`dsk@stratmonitor.test`, `admin@…`, `rector@…`, `leader@…`,
+`head.science@…`, `staff.science@…` … password `Password123` — local only, printed by the seeder),
+~40 events with mixed target types and executors, periods for 2026 and 2027, reports in every state
+and status, a few attachments (generated tiny PDFs), chat messages, personal events.
+`DatabaseSeeder` must NOT create demo users in production.
+
+---
+
+# §B — ARCHITECTURE RULES (put into AGENTS.md)
+
+## Architecture (do not put everything in one file)
+
+```
+app/Enums/                 Role, TargetType, ExecutionStatus, ReportState (with label()/color() in Russian)
+app/Models/                Eloquent models: $fillable explicit, casts, relations, scopes (visibleTo lives on Event)
+app/Policies/              one policy per model; all authorization decisions live here
+app/Http/Middleware/       EnsureRole, EnsureUserIsActive, SecurityHeaders
+app/Http/Requests/         one FormRequest per write action (validation + authorize())
+app/Http/Controllers/      thin controllers grouped by area: Plan/, Reports/, Review/, Dashboard/,
+                           Calendar/, Contacts/, Chat/, Exports/, Imports/, Admin/
+app/Services/              business logic, framework-light, unit-testable:
+  Visibility/              EventVisibility (query helpers used by scope + policies)
+  Reports/                 ReportWorkflow (state machine: save, submit, return, setStatus), DeadlineResolver
+  Files/                   AttachmentStorage (validate, store, version, stream)
+  Analytics/               ProgressCalculator, ExecutionIndex, Timeliness, DashboardQuery
+  Exports/                 ExcelReportBuilder, WordReportBuilder, EvidenceZipBuilder, SafeCell
+  Imports/                 SpreadsheetTableReader, WordTableReader, ImportMapper, ImportPreview, ImportCommitter
+  Notifications/           DeadlineLadder, DigestBuilder
+  Audit/                   AuditLogger
+app/Notifications/         Laravel notification classes (queued, database + mail)
+app/Jobs/                  GenerateExportJob
+app/Console/Commands/      deadline reminders, personal reminders, weekly digest
+resources/views/           layouts/, components/, dashboard/, events/, reports/, review/, calendar/,
+                           contacts/, exports/, imports/, admin/, notifications/
+resources/js/              app.js + modules (charts/dashboard.js, etc.); no inline <script> with logic
+tests/Unit/                services (calculations, workflow, safe cell, mapper)
+tests/Feature/             per area + tests/Feature/Security/* (IDOR, roles, files, personal events, headers)
+```
+
+Rules:
+- Controllers ≤ ~120 lines; no business logic in controllers or Blade.
+- Reuse `Event::visibleTo()` and policies; never write a second visibility rule.
+- All user-facing text in Russian via `__()`.
+- Enums are PHP backed enums; never compare raw strings in Blade.
+- Every new route has a test; every security rule in SPEC §7 has a test.
+- Use DB transactions for multi-row writes (workflow, import commit).
+- Dates: timezone `Asia/Almaty`, display `d.m.Y`.
+- No CDN assets; no new composer/npm packages (network is unavailable) — only what is installed:
+  laravel/framework 12, laravel/breeze (blade), phpoffice/phpspreadsheet, phpoffice/phpword, chart.js, alpinejs, tailwind.
+
+## Commands
+- Tests: `php artisan test` (must be green at the end of every task).
+- Build: `npm run build` (must succeed).
+- Fresh demo DB: `php artisan migrate:fresh --seed --seeder=DemoSeeder`.
+
+## Do not
+- Do not commit, push, or run a browser. Do not edit `.env` secrets. Do not weaken tests to make them pass.
+
+
+---
+
+
+hook: PostToolUse
+hook: PostToolUse
+exec
+/bin/zsh -lc "git rev-parse --show-toplevel && rg --files --hidden docs -g '"'!*.pdf'"' -g '"'!*.xlsx'"' && for path in ../AGENTS.md ../../AGENTS.md; do if test -f \""'$path"; then cat "$path"; fi; done' in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+docs/reference/STRATMONITOR_SUPER_PROMPT.md
+docs/tasks/phase0.md
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+codex
+The brief leaves two Django details to pin down. I’ll use Django’s composite primary key for observers, and document how to enforce event-code uniqueness within a plan on both SQLite and PostgreSQL.
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cat > docs/SPEC.md <<'EOF'
+# СтратМонитор specification
+
+This document is the single source of truth for the university CRM that monitors the Strategic Development Plan («Стратплан»). The process owner is **ДСК**, the Департамент стратегии и качества корпоративного управления.
+
+Use Python 3.14 through "'`.venv/bin/python`, Django 5.2 LTS, openpyxl, python-docx, and psycopg 3. `requirements.txt` pins the installed Python dependencies. Use SQLite for local development and tests and PostgreSQL in production. Use portable Django migrations and ORM queries. Raw SQL is prohibited. The sandbox has no network. Use the installed Python and npm dependencies and add no packages.
+
+The frontend uses Django templates, Alpine.js, Tailwind CSS v4 through `@tailwindcss/cli`, and Chart.js. Add the `npm run build` scripts to `package.json` to compile `frontend/app.css` with the Tailwind CLI and bundle `frontend/app.js`, `frontend/charts/dashboard.js`, and `frontend/modules/*.js` with esbuild into `static/dist/`. Load assets from the application with Django'"'s "'`{% static %}` tag. CDN assets and inline JavaScript logic are prohibited. Pass server-rendered data to JavaScript through `json_script`. Authorized JSON endpoints may serve dynamic data.
+
+The project package is `config/` (`settings.py`, `urls.py`, `wsgi.py`, `asgi.py`, and a small `.env` loader in `env.py` using the standard library). `config/settings.py` reads environment variables, documented in `.env.example`, and defines `STRATMONITOR` with `partial_weight = 0.5`, `max_upload_mb = 20`, `allowed_extensions` from §7.3, `ladder_days = [30, 14, 7, 3, 1, 0]`, `import_max_mb = 10`, `import_max_rows = 5000`, and `zip_max_bytes = 2 * 1024**3`. Use `AUTH_USER_MODEL = "accounts.User"` and the custom screens in `adminpanel` for end-user administration. `django.contrib.admin` may stay disabled.
+
+| App under `apps/` | Responsibility |
+| --- | --- |
+| `core` | Enums, authorization helper and role guards, middleware, rate limiting, jobs and worker, template tags and components, base layout, shared utilities. |
+| `accounts` | Custom `User`, `Department`, roles, email login/logout, set-password flow, profile. |
+| `plan` | `StrategicPlan`, `Direction`, `Event`, `EventAssignee`, `EventObserver`, event visibility. |
+| `reports` | `ReportingPeriod`, `EventReport`, `ReportStatusHistory`, `Attachment`, workflow, deadline resolver, attachment storage, review queue. |
+| `chat` | `EventMessage`, event chat. |
+| `calendar_app` | `PersonalEvent`, calendar. |
+| `contacts` | `ImportantContact`, contacts page. |
+| `notifications` | `Notification` database channel, `NotificationLog`, notification service, reminders and digest. |
+| `analytics` | Calculators, `DashboardQuery`, dashboard and chart data. |
+| `exports` | `Export`, queued generation, builders, `SafeCell`. |
+| `imports` | `ImportBatch`, `ImportRow`, readers, mapper, preview, committer. |
+| `audit` | Append-only `AuditLog`, `AuditLogger`. |
+| `adminpanel` | Administration screens for users, departments, periods, important contacts, and the audit viewer. |
+
+All user-facing strings are in Russian. Use `gettext` (or `gettext_lazy` for declarations) and `{% translate %}` so Kazakh and English translations can be added later. Set `LANGUAGE_CODE = "ru"`, `TIME_ZONE = "Asia/Almaty"`, and `USE_TZ = True`. Display dates as `d.m.Y` in Almaty local time. Use Django'"'s built-in Russian translations for standard messages and translate custom validation and UI text. Define choice types in "'`apps/core/enums.py` with Django `models.TextChoices` or `models.IntegerChoices`, Russian labels, and a `color` helper returning Tailwind classes where applicable. Templates use enum-aware helper properties and tags for state and role checks.
+
+## 1. Domain glossary
+
+| Term | Code name | Meaning |
+| --- | --- | --- |
+| Направление | `Direction` | One of five strategic directions, numbered 1–5, with a title and colour. |
+| Мероприятие | `Event` | A plan item with a target, deadline, and executors. |
+| Исполнитель | `EventAssignee` | A department or an individual user such as a rector or vice-rector with role `official`. One assignment is the lead (`is_lead`). A department assignment may name a responsible staff member of that department (`responsible_user_id`). |
+| Наблюдатель | `EventObserver` | A user who can view the event, its reports, evidence files, and chat and receive notifications. Observer access grants no editing rights. |
+| Отчётный период | `ReportingPeriod` | Two periods per year. `half=1` covers 1 January–30 September and `half=2` covers 1 October–31 December. ДСК sets the submission deadline and can close or reopen the period. |
+| Отчёт | `EventReport` | One report per event per period, prepared jointly by the event'"'s executors. |
+| Подтверждающий документ | "'`Attachment` | Versioned evidence file attached to a report. |
+| Статус исполнения | `ExecutionStatus` | `done` ИСПОЛНЕНО, `partial` ЧАСТИЧНО ИСПОЛНЕНО, `in_progress` В РАБОТЕ, `not_done` НЕ ИСПОЛНЕНО. Only ДСК sets it. |
+| Состояние отчёта | `ReportState` | `draft` Черновик, `submitted` Отправлен (на проверке), `returned` Возвращён на доработку, `accepted` Принят (status assigned). This workflow state is independent of the execution status. |
+| Тип цели | `TargetType` | `amount` for a decimal sum in тенге, `percent` for a percentage (0–100 or higher) or a count with a unit, `binary` for done or not done («+/−»). |
+| Личное событие | `PersonalEvent` | Calendar item visible only to its owner, including when another user is ДСК, admin, or a superuser. |
+
+## 2. Roles (`Role`, stored in `users.role`)
+
+| Value | Russian label | Access |
+| --- | --- | --- |
+| `admin` | ИТ-администратор | Manage users, departments, important contacts, and system settings. Read-only access to plan data. The role grants no access to other users'"' personal events and no authority to set execution statuses. |
+| "'`dsk` | ДСК | Full plan management, including CRUD for directions, events, assignees, observers, periods and deadlines. Sees all events, reviews and returns reports, sets execution statuses, exports, imports, and manages important contacts. |
+| `leadership` | Руководство | Read-only access to all events, reports, files, and dashboards. Can export and post in event chats. |
+| `dept_head` | Руководитель департамента | Sees events assigned to their department, personally assigned events, and observed events. Assigns the responsible staff member for their department'"'s assignment. Edits and submits reports for events assigned to their department. |
+| "'`staff` | Сотрудник департамента | Sees events assigned to their department, personally assigned events, and observed events. Edits and submits reports only when named as the responsible user on their own department'"'s assignment. |
+| "'`official` | Должностное лицо (ректор, проректор) | Sees personally assigned and observed events, plus any access granted by the general visibility rule. Edits and submits reports for their personal assignments. |
+
+Any user may be added as an observer of an event. Observation is an event relationship independent of the user'"'s role and does not grant report write access. "'`is_superuser` grants no application permissions. Period management and audit-viewer permissions are specified in §5.10.
+
+### 2.1 Event visibility
+
+Implement the central predicate once in `apps/plan/visibility.py` as `EventQuerySet.visible_to(user)`, exposed through the custom `Event` manager as `Event.objects.visible_to(user)`. For authenticated, active users:
+
+- `dsk`, `leadership`, and `admin` can see all non-deleted events.
+- Other users can see an event when it has a department assignment for their department, has a user assignment for their own user ID, or lists them as an observer. A missing department never matches a department assignment. An event appears once when multiple paths grant access.
+
+Every event list, search, dashboard aggregate, calendar, chat, file download, export, and JSON endpoint must use this queryset or permissions built on it. Reports, evidence, workflow history, and messages inherit their event'"'s visibility. View-specific permissions such as chat participation and export ownership also apply. Resolve request-supplied event IDs with "'`get_object_or_404(Event.objects.visible_to(user), pk=...)`. Scope child lookups to that same visible event queryset, including when the request supplies only a child ID or supplies both a parent and a child ID. Apply event visibility to data read inside background export jobs too.
+
+Keep model/action permission functions or classes in one `permissions.py` per app, such as `can_view_event(user, event)`, `can_edit_report`, and `can_set_status`. Use `apps/core/authz.py::authorize(user, perm, obj)` at the action boundary. Return `Http404` for objects outside the user'"'s visibility and raise "'`PermissionDenied` (403) for forbidden actions on visible objects. Use `@role_required(...)` or `RoleRequiredMixin` from `apps/core/authz.py` to guard role-specific routes.
+
+### 2.2 Report editing and submission
+
+Editing and submitting require a report in `draft` or `returned`, an unclosed period, and one of these roles and assignments:
+
+- `dsk` can fill in and submit on behalf of executors for any visible event, subject to the same state and period conditions.
+- `official` must be a personal user assignee of the event.
+- `dept_head` must belong to an assigned department.
+- `staff` must be `responsible_user_id` on their department'"'s assignment.
+
+Observers acting solely as observers, leadership, and admin cannot edit or submit. Submission opens on "'`submission_opens_on`. Once open, executors can submit after the effective deadline until the period is closed. Record whether the submission was late. ДСК can reopen a period and can reopen a report through the workflow.
+
+### 2.3 Execution status and workflow
+
+Only `dsk` can set or change `execution_status`. Enforce this through permissions, a dedicated `@role_required("dsk")` route, its Django form, and the workflow. `partial` and `not_done` require a comment. Changing an existing status requires a reason. Preserve the comment and reason in the history and audit records. Each status assignment or change creates a `ReportStatusHistory` entry and an audit record and moves the report to `accepted`.
+
+`ReportWorkflow` is the sole writer of workflow state. It retrieves or creates the unique event/period report, saves drafts, submits with actor and timestamp, returns reports for rework with a required ДСК comment, assigns statuses, and reopens reports for editing. Use transactions for transitions and related history and audit writes. Invalid transitions produce a domain error shown in Russian. Submit, return, and status assignment produce system chat messages and the notifications in §6.
+
+## 3. Django data model and migrations
+
+Set `Meta.db_table` to the table names below. Unless stated otherwise, `id` is the standard auto-generated PK, FKs use the named model and retain the `<field>_id` column, dates are `DateField`, and timestamps are timezone-aware `DateTimeField`. “Timestamps” means `created_at` and `updated_at`. Enforce uniqueness and range constraints in migrations where representable with Django'"'s portable constraints, and enforce domain rules in forms and write services as well. Use explicit form field lists and model relationships. Nullable fields that represent pending workflow results stay empty until the corresponding action occurs.
+
+| Django model and database table | Fields and constraints |
+| --- | --- |
+| "'`accounts.Department` → `departments` | `id`, `name` and `short_name` (`CharField`), `landline` and `room` (nullable `CharField`), `email` (nullable `EmailField`), `head_user` (nullable FK to `accounts.User`, `on_delete=SET_NULL`), `is_active` (`BooleanField`), timestamps. |
+| `accounts.User` → `users` | Custom Django auth model with `id`, name fields for ФИО, unique `email` (`EmailField`, login identifier), password hash and normal Django auth fields. `role` (`CharField`, `Role`, default `staff`), `department` (nullable FK to `Department`), `position`, `phone_mobile`, `phone_internal` (`CharField`), `is_active` (`BooleanField`, default `True`), nullable `last_login_at`, timestamps. `mail_optional` (`BooleanField`, added in phase 2) is the profile preference for optional mail. There are no public registration routes, templates, or links. Admin creates users and sends a set-password link. |
+| `plan.StrategicPlan` → `strategic_plans` | `id`, `title` (`CharField`), `year_from`, `year_to` (`PositiveSmallIntegerField`), `approval_ref` (`CharField`, приказ №), `approved_at` (`DateField`), `is_active` (`BooleanField`). |
+| `plan.Direction` → `directions` | `id`, `strategic_plan` (FK), `number` (`PositiveSmallIntegerField`, 1–5 inclusive), `title` (`CharField`), `description` (`TextField`), `color` (`CharField`, hex colour). Unique `(strategic_plan, number)`. |
+| `plan.Event` → `events` | `id`, `direction` (FK), `code` (e.g. `2.4.1`) and `title` (`CharField`), `description` (`TextField`), `target_type` (`CharField`, `TargetType`), `target_value` (nullable `DecimalField(max_digits=18, decimal_places=2)`, null for binary), `unit` (nullable `CharField`, e.g. «тг», «%», «чел.»), `target_year` (`PositiveSmallIntegerField`), `deadline`, `created_by` (FK to `User`), timestamps, nullable `deleted_at` for soft deletion. Code is unique within the plan implied by the direction. Store a `strategic_plan` FK on the event as the key for a portable `UniqueConstraint` on `(strategic_plan, code)`. Derive it from `direction.strategic_plan` on every write, including imports and changes of direction. Preserve that agreement when managing directions. |
+| `plan.EventAssignee` → `event_assignees` | `id`, `event` (FK), `assignable_type` and `assignable_id` (Django `GenericForeignKey` using a `ContentType` FK stored as `assignable_type` and a `PositiveBigIntegerField` ID), `is_lead` (`BooleanField`), `responsible_user` (nullable FK to `User`). Unique `(event, assignable_type, assignable_id)`. Whitelist `Department` and `User` targets and validate target existence. Assign an individual as an official and require a department'"'s responsible staff member to belong to that department. Enforce exactly one lead on the full assignment set when saving an event, with a conditional unique constraint for at most one lead per event. |
+| "'`plan.EventObserver` → `event_observers` | `event` and `user` (FKs), `added_by` (FK to `User`), timestamps. `CompositePrimaryKey("event_id", "user_id")` supplies the primary key and uniqueness. |
+| `reports.ReportingPeriod` → `reporting_periods` | `id`, `year` (`PositiveSmallIntegerField`), `half` (`PositiveSmallIntegerField`, `IntegerChoices`, restricted to 1 or 2), `starts_on`, `ends_on`, `submission_opens_on`, `submission_deadline`, nullable `closed_at`. Unique `(year, half)`. Period boundaries follow §1. |
+| `reports.EventReport` → `event_reports` | `id`, `event` and `reporting_period` (FKs), `state` (`CharField`, `ReportState`), `actual_value` (nullable `DecimalField`), `actual_binary` (nullable `BooleanField`), `executor_comment` (`TextField`), nullable `deadline_override`, nullable `submitted_at` and `submitted_by` (FK to `User`), nullable `returned_at`, `return_comment` (`TextField`), `execution_status` (nullable `CharField`, `ExecutionStatus`), `status_comment` (`TextField`), nullable `status_set_by` (FK to `User`) and `status_set_at`, timestamps. Unique `(event, reporting_period)`. |
+| `reports.ReportStatusHistory` → `report_status_histories` | `id`, `event_report` (FK), nullable `from_status` and required `to_status` (`CharField`, `ExecutionStatus`), `comment` (`TextField`), `user` (FK), `created_at`. |
+| `reports.Attachment` → `attachments` | `id`, `event_report` (FK), `original_name`, `disk`, `path`, `mime`, `sha256` (`CharField`, SHA-256 hex uses 64 characters), `size` (`PositiveBigIntegerField`, bytes), `version` (`PositiveIntegerField`), `previous` (nullable self-FK), `uploaded_by` (FK to `User`), timestamps, nullable `deleted_at` for soft deletion. |
+| `chat.EventMessage` → `event_messages` | `id`, `event` (FK), `user` (nullable FK, null identifies a system message), `body` (`TextField`), timestamps. |
+| `calendar_app.PersonalEvent` → `personal_events` | `id`, `user` (owner FK), `title` (`CharField`), `notes` (`TextField`), `starts_at`, nullable `ends_at`, `remind_at`, and `reminded_at`, timestamps. |
+| `contacts.ImportantContact` → `important_contacts` | `id`, `title`, `phone` (`CharField`), `note` (`TextField`), `sort` (`IntegerField`), timestamps. Stores emergency and other important numbers. |
+| `audit.AuditLog` → `audit_logs` | `id`, `user` (nullable FK), `action`, `subject_type` (`CharField`), `subject_id` (subject identifier), `changes` (`JSONField`), `ip` (`GenericIPAddressField`), `user_agent` (`TextField`), `created_at`. Append-only. Expose no update or delete routes or services, and guard model and queryset update and delete paths, including indirect deletion. |
+| `notifications.NotificationLog` → `notification_logs` | `id`, `user` and `event_report` (FKs), `kind` (`CharField`), `sent_on` (`DateField`). Unique `(user, event_report, kind)`. |
+| `exports.Export` → `exports` | `id`, `user` (owner FK), `format` (`CharField`, `xlsx`, `docx`, `zip`), `filters` (`JSONField`), `status` (`CharField`, `queued`, `running`, `done`, `failed`), `path` (`CharField`), `error` (`TextField`), nullable `finished_at`, timestamps. |
+| `imports.ImportBatch` → `import_batches` | `id`, `user` (FK), `original_name` and `path` (`CharField`), `source_type` (`CharField`, `xlsx`, `docx`), `status` (`CharField`, `uploaded`, `mapped`, `previewed`, `committed`, `failed`), `headers`, `mapping`, and `summary` (`JSONField`), timestamps. |
+| `imports.ImportRow` → `import_rows` | `id`, `import_batch` (FK), `row_number` (`PositiveIntegerField`), `raw`, `parsed`, and `errors` (`JSONField`), `action` (`CharField`, `create`, `update`, `skip`), timestamps. |
+| `notifications.Notification` → `notifications` | `id`, `user` (recipient FK), `kind` (`CharField`), `event` (nullable FK for notifications without a plan event), `text` (`TextField`), nullable `read_at`, timestamps. This table is the database notification channel. |
+| `core.Job` in `apps/core/jobs.py` → `jobs` | `id`, `name` (`CharField`), `payload` (`JSONField`), `status` (`CharField`, `queued`, `running`, `done`, `failed`), `attempts` (`PositiveIntegerField`), `error` (`TextField`), `run_after` (`DateTimeField`). Register the model for Django'"'s model discovery and migrations. |
+
+## 4. Calculations
+
+Implement and unit-test the calculators in "'`apps/analytics/`. `DashboardQuery` applies filters to visible events and their reports, including per-department aggregates.
+
+- `ProgressCalculator` returns `min(actual_value / target_value, 1)` for a numeric amount or percentage. For a binary target, return `1` when `actual_binary` is true and `0` otherwise. An absent numeric target or actual value yields no numeric result. Treat a zero numeric target as undefined to avoid division by zero.
+- `ExecutionIndex` returns `(done + w × partial) / assessed`, with `w = STRATMONITOR["partial_weight"]` (default `0.5`). Fully done percentage is `done / assessed`. Assessed reports have one of the four execution statuses. Count reports without a status separately as «не оценено». With no assessed reports, display the ratios as unavailable.
+- `DeadlineResolver` uses `report.deadline_override` when set and otherwise `period.submission_deadline`. It resolves the current period for a date and whether submissions are open. Compare timestamps with the inclusive deadline in Almaty local time so a submission made on the deadline date is on time. `Timeliness` reports on-time percentage among submitted reports, average days late among late submissions, and overdue count for reports that have not been submitted and are past the effective deadline.
+- Sort the department rating by execution index descending, then on-time percentage descending. Count an event assigned to several departments once for each of them in per-department analytics.
+
+## 5. Screens
+
+Use a Russian sidebar layout. Sidebar items are «Главная», «Мои задачи», «Мероприятия», «Проверка» (ДСК), «Календарь», «Контакты», «Отчёты и выгрузка» (ДСК and leadership), «Импорт» (ДСК), and «Администрирование» (admin, with «Периоды» and authorized audit access for ДСК). The top bar has a user menu and a notification bell with unread count, a dropdown showing the latest 10 notifications, actions to mark one or all read, and a link to the event when applicable.
+
+### 5.1 Dashboard («Главная»)
+
+Show KPI tiles for «Всего мероприятий», «Исполнено, %», «Индекс исполнения», «Просрочено», and «На проверке». Show a status doughnut, stacked bar by direction, horizontal department rating with on-time percentage in the tooltip, and line of execution index by period. The «Горящие сроки» list covers the next 14 days and puts overdue items first. The department table shows assigned, done, partial, in progress, not done, not assessed, index percentage, on-time percentage, average delay in days, and overdue count.
+
+Filters are plan year, period, direction, department, and status, persisted in the GET query string. Clicking a chart segment opens the events list with the matching filters. Use the same `DashboardQuery` for the page and any authorized data endpoint. The dashboard works for every role and displays only results from `visible_to(user)`. Render empty states when there is no data.
+
+### 5.2 Events («Мероприятия»)
+
+Provide a sortable, paginated table. Filter by direction, department, executor, status, period, year, overdue, and «Срок на этой неделе». Search by event code or title. Default report filters to the current period where applicable. ДСК can create, edit, and soft-delete events. ДСК manages the strategic plan and directions, department and official assignments, lead, responsible staff, and observers. Department heads may assign the responsible staff member on their own department'"'s assignment.
+
+### 5.3 Event card
+
+Show code, direction badge, title, target, deadline, executors with the lead marked, and observers. Provide «Отчёт», «История периодов», «Документы», «Чат», and «Журнал» tabs.
+
+- «Отчёт» defaults to the current period and has a period selector. Editors see actual value with progress or «Да»/«Нет» for binary, executor comment, multiple uploads, «Сохранить черновик», and «Отправить на проверку». Other viewers see the read-only report. The ДСК review panel shows four statuses with colours, status comment, «Присвоить статус», «Вернуть на доработку» with a comment, «Открыть повторно», and a deadline override for this event and period.
+- «История периодов» shows all periods, report states, execution statuses, and status history. «Документы» shows evidence grouped by period and version, with authorized download and soft deletion. Uploading a file with the same original name creates the next version linked by "'`previous_id`.
+- «Чат» displays escaped messages with preserved line breaks, supports authorized posting, and polls an authorized JSON endpoint every 15 seconds. The participant set is department heads and responsible staff of assigned departments, assigned officials, observers, and ДСК. Leadership also has chat read/post permission. Other non-participants cannot read or post. Admin'"'s read-only restriction applies if the admin is a participant. Posting does not grant report editing rights. Display system messages for submit, return, and status assignment.
+- «Журнал» shows audit entries for the event.
+
+### 5.4 My tasks («Мои задачи»)
+
+Show events where the user is an eligible executor (assigned department head, responsible staff member, or personally assigned official). Group them into «Требует действия» for "'`draft` and `returned` in open periods, «На проверке», and «Завершено». Show «Нужно заполнить» when a report has yet to be created. Display deadline badges.
+
+### 5.5 Review («Проверка»)
+
+ДСК sees the queue of submitted reports ordered oldest first, with counts and filters for direction, department, and period. Each item opens the event card'"'s review panel.
+
+### 5.6 Calendar («Календарь»)
+
+Show a month grid with previous/next navigation, visible plan event deadlines, effective report deadlines for the current period, period submission deadlines, and the signed-in user's personal events. Colour-code event/report deadlines by status. Mobile uses a list view. Personal event create, read, update, and delete are strictly owner-only for all roles.
+
+### 5.7 Contacts («Контакты»)
+
+Provide «Сотрудники», «Департаменты», and «Важные номера» tabs. List active users with ФИО, position, department, mobile, email, and internal number. List departments with landline, room, email, and head. Provide search by name, position, department, and phone, with "'`tel:` and `mailto:` links as applicable. Admin and ДСК manage important numbers.
+
+### 5.8 Reports and exports («Отчёты и выгрузка»)
+
+ДСК and leadership can request an Excel, Word, or evidence ZIP export over any date range, such as 01.01–30.09. Include reports for periods overlapping the range and allow direction, department, and status filters. Generate exports through the DB job queue into private `exports/{user_id}/{uuid}.{ext}` storage. The list shows the user'"'s own exports, status, and authorized download links. Download is owner-only and subject to the export permission. Apply §7.8–7.11.
+
+- "'`ExcelReportBuilder` uses openpyxl. «Сводка» contains KPIs, index, and a per-direction table. «Мероприятия» contains code, direction, title, executors, target, actual, progress percentage, deadline, submission date, on-time flag, status, ДСК comment, and evidence count. «Департаменты» contains the analytics table. «Доказательства» contains event code, filename, version, uploader, upload date, and SHA-256. Style headers, freeze panes, set autofilters and column widths, and pass every text cell through `SafeCell`.
+- `WordReportBuilder` uses python-docx. Produce a readable Russian A4 report with a title page (university plan title, period range, generated date), summary KPIs and per-direction table, and a table of events with status and comments for each direction. List the evidence per event.
+- `EvidenceZipBuilder` includes the Excel report and stores evidence as `<direction number>. <short title>/<event code>/<version>_<sanitised original name>`. Sanitize and length-limit each component and show a clear Russian error if the configured size cap is exceeded.
+
+### 5.9 Import («Импорт»)
+
+ДСК uploads an `.xlsx` or `.docx` within the security limits in §7.9, selects a worksheet or table, maps columns, previews, and commits. `SpreadsheetTableReader` uses openpyxl and auto-detects the spreadsheet header as the first row with at least three non-empty cells. `WordTableReader` uses python-docx. Map code, title, direction number, executors, target value, unit, deadline, actual value, status text, and comment. Executors are department short names or names, or official names, separated by commas or semicolons. `ImportMapper` remembers the last mapping for a header signature.
+
+`ImportPreview` shows parsed values and per-row validation errors, including unknown directions, departments or officials, bad numbers or dates, and duplicate codes within the file. Rows are marked create, update, or skip. Normalize status text such as «исполнено», «частично исполнено», «в работе», «не исполнено», «+», and «-». `ImportCommitter` creates or updates events and assignees in a transaction and creates the chosen period'"'s report for rows with actual values or status. Apply imported statuses as ДСК through "'`ReportWorkflow`, with comment «Импорт», only if ДСК checks «Применить статусы из файла» in the preview. Preserve unconfirmed status text as executor comment. Record applied statuses in status history and audit the import commit.
+
+### 5.10 Administration («Администрирование»)
+
+Admin can create and edit users, role, department, active state, position and phones, and send set-password links («Установить пароль»). Admin manages departments and important contacts. Admin and ДСК manage periods, including closing and reopening. Both can use the paginated, read-only audit log viewer with filters for user, action, and date. ДСК can also manage important numbers through contacts.
+
+### 5.11 Visual design and forms
+
+Use a clean, calm institutional style with white cards on `slate-50`, navy `#1F3864` as primary and sidebar colour, and accent `#2E75B6`. Status colours are `emerald` for done, `amber` for partial, `sky` for in progress, `rose` for not done, and `slate` for unassessed. Directions use their database colours. Use template partials under `templates/components/` and inclusion tags in `apps/core/templatetags/ui.py` for `status_badge`, `direction_badge`, `deadline_badge`, `kpi_tile`, `filter_bar`, `empty_state`, and `card`. Support widths down to 375 px with an Alpine off-canvas mobile sidebar. Style the login page consistently with product name «СтратМонитор». Show inline validation errors in Russian on every form. Use a dedicated Django `Form` or `ModelForm` for each write action.
+
+## 6. Notifications and scheduling
+
+Use `apps/notifications/services.py::notify(users, kind, event, text, mail=bool, mandatory=bool)` to create recipient `Notification` rows and queue Django email when requested. Use Russian text and branded mail templates. The `Job` model in `apps/core/jobs.py` and `.venv/bin/python manage.py run_worker` implement a lightweight DB-backed queue for mail and exports. `JOBS_EAGER=True` runs jobs immediately in tests. Enqueue work that depends on a committed write after that write commits.
+
+- Report submitted goes to all ДСК users. Report returned goes to its executors who can edit. Status assigned goes to those editors and observers. A new chat message notifies event participants except the author through the database channel only, capped with cache at one notification per event per recipient per 10 minutes. New assignments notify the new assignees'"' users during event creation or update. Deadline changes notify assignees' editors. Resolve department assignment recipients through the department heads and responsible staff and include assigned officials.
+- "'`DeadlineLadder` runs in `manage.py deadline_reminders` daily at 09:00 Asia/Almaty. For every report yet to be submitted in an open period, remind responsible editors when days remaining to the effective deadline are 30, 14, 7, 3, 1, or 0. On overdue day 1 notify editors and the department head. On overdue day 3 also notify ДСК. Use `DeadlineReminder` and `OverdueEscalation` notifications. Deduplicate by `notification_logs` with kinds such as `d-7`, `overdue-1`, and `overdue-3`. Repeated runs must not send a logged kind again to that recipient for the report.
+- `DigestBuilder` and `WeeklyDigest` run through `manage.py weekly_digest` on Mondays at 08:30 Asia/Almaty. Send a digest of the user'"'s open tasks and deadlines in the next 14 days only to users with open items.
+- "'`manage.py personal_reminders` runs every five minutes and sends `PersonalEventReminder` once to the item'"'s owner when "'`remind_at` is due. Record `reminded_at` to make repeats idempotent.
+- The profile setting «Получать необязательные письма» controls optional email (`User.mail_optional`). Ladder notifications at one and zero days remaining and all overdue escalations are mandatory and ignore that opt-out.
+- Give crontab lines for all three scheduled commands in the README, using Almaty civil time. An optional `manage.py run_scheduler` may loop and invoke those commands on schedule for installations without cron. Telegram is out of v1. Leave a `NotificationChannels` note in the README.
+
+## 7. Security requirements
+
+All 13 requirements are mandatory. Use Django'"'s test runner with "'`.venv/bin/python manage.py test` and `JOBS_EAGER=True` in tests. Each requirement needs test coverage. Organize `test_*.py` under each app'"'s "'`tests/` package and place cross-app IDOR, role, file, personal-event, and header tests in `apps/core/tests/security/` or a top-level `tests/security/` package. Share simple factory functions from `apps/core/tests/factories.py`. Use Django'"'s runner and test helpers without pytest or factory_boy.
+
+1. **Authorization.** Define model/action permissions in each app's "'`permissions.py`. Views check `authorize(user, perm, obj)` and role-specific routes use `@role_required("dsk", "admin")`, a narrower guard, or `RoleRequiredMixin` as appropriate. Scope request IDs and related lookups using §2.1. Test that a user from department A cannot read or modify department B'"'s event, report, evidence, chat, or export. Test that nobody, including admin and ДСК, can read another user's personal event. Admin, database staff flags, and superusers have only their explicit application role permissions.
+2. **Authentication.** Use Django email/password login with cache-based throttling of five attempts per minute per email and client IP. Provide logout and no public registration. "'`EnsureUserIsActive` logs out users immediately on their next request after deactivation. Configure `AUTH_PASSWORD_VALIDATORS` with minimum length 10 and a custom validator requiring letters and digits. Admin-created users receive a set-password link based on Django'"'s "'`PasswordResetTokenGenerator`. Rotate the session key on login through Django'"'s login flow ("'`cycle_key`), update `last_login_at`, and audit the login.
+3. **Files.** Set `STORAGE_PRIVATE_ROOT = BASE_DIR / "storage" / "private"` outside public static and media locations, with no direct URL serving. Store evidence under `attachments/{report_id}/{uuid}.{ext}`. Allow only `pdf`, `doc`, `docx`, `xls`, `xlsx`, `jpg`, `jpeg`, and `png`, with a configurable 20 MB per-file limit. In `apps/reports/files.py`, sniff content and compare it to the extension without `python-magic`. Check PDF `%PDF-`, PNG and JPEG signatures, OLE2 CFB with matching Word or Excel streams for `.doc` or `.xls`, and ZIP members `[Content_Types].xml` and matching `word/` or `xl/` document parts for `.docx` or `.xlsx`. Reject malformed content, type mismatches, and macro-enabled files (including `vbaProject.bin` and legacy VBA project indicators). Store the detected MIME, byte size, and SHA-256. Only an authorized Django download view may return a file, using `FileResponse(as_attachment=True)`, a sanitized download filename, and `X-Content-Type-Options: nosniff`. Only report editors may soft-delete an attachment while its report is `draft` or `returned`. Deleted evidence is excluded from download and export.
+4. **XSS.** Keep template autoescaping enabled for user data. Render chat as escaped text with line breaks (Django `linebreaksbr` with autoescape enabled, or equivalent). Never mark user input safe, disable autoescaping for it, or insert it as HTML from JavaScript. Transfer embedded page data with Django'"'s "'`json_script` filter and parse it in bundled JavaScript. Dynamic JSON is served by authorized views.
+5. **Mass assignment.** Use explicit allowed fields for every model write. Each write action has a dedicated `Form` or `ModelForm` with a field allowlist and permission check. Set actors, ownership, and server-controlled fields on the server. Only authorized admin actions may set a user'"'s role, department, or active state.
+6. **CSRF.** Enable Django's CSRF middleware and protect all forms with "'`{% csrf_token %}`. Include the CSRF token in applicable JavaScript requests. State-changing routes use `POST`, `PUT`, `PATCH`, or `DELETE`. GET requests are read-only.
+7. **Security headers.** Register `apps/core/middleware.py::SecurityHeadersMiddleware` globally and configure Django'"'s "'`SECURE_*` settings. The CSP is `default-src '"'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"'`. The standard Alpine bundle requires `'"'unsafe-eval'"'`. Use bundled first-party assets. Send `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Permissions-Policy: camera=(), microphone=(), geolocation=()`. Send HSTS only when `DEBUG=False` and the request is HTTPS. Use secure session and CSRF cookies in production over HTTPS.
+8. **Rate limits.** Use cache-based limits through `apps/core/ratelimit.py`, for example `@rate_limit("uploads", 30, 60)`. Enforce 30 uploads, 20 chat posts, 5 export requests, 5 import requests, and 5 password-reset requests per minute. Return HTTP 429 with a Russian message. Login has the separate email-plus-IP limit in §7.2. Limits must apply across production web workers.
+9. **Spreadsheet injection and import limits.** Route all exported text cells through `SafeCell`. When a cell starts with `=`, `+`, `-`, `@`, a tab, or a carriage return, escape with a leading apostrophe and write it as an explicit string, with equivalent safe escaping for any CSV output. Only `.xlsx` and `.docx` imports are allowed. Check extension against the content as in §7.3, cap input at 10 MB and 5,000 rows, and trim values. Read files with openpyxl and python-docx without executing macros or formulas.
+10. **ZIP export.** Build archives in a temporary directory. Sanitize and length-limit each entry-name component. Reject traversal components such as `..`, absolute paths, and slashes or backslashes inside components. Only the builder inserts directory separators. Enforce the configured total size cap of 2 GiB and report a clear error on overflow.
+11. **Audit.** Append audit records for login, user and role changes, event CRUD, assignee, observer, and deadline changes, report submissions and returns, status assignments and changes, file uploads and deletions, exports, import commits, and period closing and reopening. Record actor, action, subject, changes, IP, user agent, and timestamp. The audit log is append-only and the authorized viewer is read-only.
+12. **Production configuration.** Document `DEBUG=False`, HTTPS, `SESSION_COOKIE_SECURE=True`, `CSRF_COOKIE_SECURE=True`, and HSTS on production HTTPS in the README. Use database sessions (`django.contrib.sessions.backends.db`), `SESSION_COOKIE_HTTPONLY=True`, and `SESSION_COOKIE_SAMESITE="Lax"`. The browser holds a session identifier and session data stay in the DB. Document PostgreSQL, Gunicorn installation on the server (`pip install gunicorn`, outside the pinned project environment), nginx serving only collected static files under `static/`, the worker (`manage.py run_worker` under systemd), cron for the scheduled commands, daily DB and private storage backups, and hosting inside Kazakhstan (Закон РК «О персональных данных и их защите»). nginx must never serve `storage/`.
+13. **Secrets.** Keep `.env` and all real secrets out of the repository. Document the required settings with placeholders in `.env.example`.
+
+## 8. Demo data
+
+`.venv/bin/python manage.py seed_demo` creates a realistic Russian university dataset. It refuses to run unless `DEBUG=True` or the caller explicitly supplies `--force`. Normal migrations and deployment never create demo users. Use `Password123` only for demo accounts and print the demo credentials when running the command.
+
+- One 2025–2029 plan and five directions, for example «Качество образования», «Научная деятельность и инновации», «Интернационализация», «Цифровая трансформация», and «Кадровый потенциал и устойчивое развитие».
+- Twelve departments and users for all six roles, including `dsk@stratmonitor.test`, `admin@stratmonitor.test`, `rector@stratmonitor.test`, `leader@stratmonitor.test`, `head.science@stratmonitor.test`, and `staff.science@stratmonitor.test`.
+- Approximately 40 events with mixed target types and executors, both reporting periods for each of 2026 and 2027, reports in every workflow state and execution status, a few generated small PDFs saved through the attachment storage service, chat messages, personal events, and notifications.
+
+To check a fresh local demo database, run `.venv/bin/python manage.py migrate && .venv/bin/python manage.py seed_demo --reset` against the local SQLite database.
+EOF' in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cat > AGENTS.md <<'EOF'
+# СтратМонитор project instructions
+
+Use [docs/SPEC.md](docs/SPEC.md) as the source of truth. Implement the tasks in "'`docs/tasks/` in order. Finish the tests and frontend build for each implementation phase before starting the next.
+
+## Stack and configuration
+
+- Use Python 3.14 through `.venv/bin/python`, Django 5.2 LTS, openpyxl, python-docx, and psycopg 3 as pinned in `requirements.txt`. Use SQLite locally and in tests and PostgreSQL in production. Use portable Django migrations and the ORM.
+- Django templates, Alpine.js, Tailwind CSS v4 (`@tailwindcss/cli`), Chart.js, and esbuild are the frontend stack. Add the build scripts to `package.json` to compile `frontend/app.css` and bundle `frontend/app.js` and its chart and feature modules into `static/dist/` with `npm run build`. Serve assets through Django'"'s static-file mechanism. Embed server-supplied data with "'`json_script`.
+- Set `AUTH_USER_MODEL = "accounts.User"`. Use the application screens in `apps/adminpanel/` for end-user administration. `django.contrib.admin` may remain disabled.
+- `config/env.py` loads `.env` using the Python standard library. Read environment variables in `config/settings.py` and document public keys and placeholders in `.env.example`. Keep domain settings in `STRATMONITOR`, including `partial_weight = 0.5`, `max_upload_mb = 20`, `allowed_extensions` (SPEC §7.3), `ladder_days = [30, 14, 7, 3, 1, 0]`, `import_max_mb = 10`, `import_max_rows = 5000`, and `zip_max_bytes = 2 * 1024**3`.
+- Use `LANGUAGE_CODE = "ru"`, `TIME_ZONE = "Asia/Almaty"`, and `USE_TZ = True`. Display local dates as `d.m.Y`. Translate all user-facing text with `gettext`/`gettext_lazy` or `{% translate %}`. Use Django'"'s Russian translations for standard validation and translate custom messages.
+
+## Architecture
+
+"'```text
+config/                          settings.py, env.py, urls.py, wsgi.py, asgi.py
+apps/core/                       Base layout support, shared utilities
+  enums.py                       Role, TargetType, ExecutionStatus, ReportState, other choices
+  authz.py                       authorize, role_required, RoleRequiredMixin
+  middleware.py                  EnsureUserIsActive, SecurityHeadersMiddleware
+  ratelimit.py                   Cache-based per-action limits
+  jobs.py                        Job model, queue and dispatch helpers
+  management/commands/           run_worker
+  templatetags/ui.py             Shared UI inclusion tags
+  tests/factories.py             Simple test-data helpers
+  tests/security/                IDOR, roles, files, personal events, headers
+apps/accounts/                   Custom User, Department, login/logout, set-password, profile
+apps/plan/                       StrategicPlan, Direction, Event, EventAssignee, EventObserver
+  visibility.py                  EventQuerySet.visible_to(user)
+apps/reports/                    ReportingPeriod, EventReport, ReportStatusHistory, Attachment, review queue
+  workflow.py                    ReportWorkflow (get or create, save, submit, return, assign status, reopen)
+  deadlines.py                   DeadlineResolver
+  files.py                       AttachmentStorage (validate, store, version, stream) and signature checks
+apps/chat/                       EventMessage, event chat
+apps/calendar_app/               PersonalEvent, calendar
+apps/contacts/                   ImportantContact, contacts page
+apps/notifications/              Notification, NotificationLog, DeadlineLadder, DigestBuilder
+  services.py                    notify(users, kind, event, text, mail=bool, mandatory=bool)
+  management/commands/           deadline_reminders, personal_reminders, weekly_digest
+apps/analytics/                  ProgressCalculator, ExecutionIndex, Timeliness, DashboardQuery, dashboard
+apps/exports/                    Export, GenerateExportJob, ExcelReportBuilder, WordReportBuilder,
+                                 EvidenceZipBuilder, SafeCell
+apps/imports/                    ImportBatch, ImportRow, SpreadsheetTableReader, WordTableReader,
+                                 ImportMapper, ImportPreview, ImportCommitter
+apps/audit/                      Append-only AuditLog, AuditLogger
+apps/adminpanel/                 Users, departments, periods, important contacts, audit viewer
+apps/<app>/tests/                Django test packages with test_*.py
+apps/<app>/                      App-local models, migrations, urls, views, forms, and permissions
+                                 as needed for the app'"'s responsibilities
+templates/                       layouts/, components/, dashboard/, events/, reports/, review/,
+                                 calendar/, contacts/, chat/, exports/, imports/, admin/, notifications/
+frontend/                        app.css, app.js, charts/dashboard.js, modules/*.js
+static/dist/                     Built frontend assets
+storage/private/                 Authorized private files only
+"'```
+
+- Keep views thin, around 120 lines or less. Keep workflows, calculations, validation, file operations, and data shaping in app services and forms so they can be unit-tested. Keep business logic out of templates.
+- Define model/action permissions in one `permissions.py` per app, using plain functions or classes such as `can_view_event`, `can_edit_report`, and `can_set_status`. Call `authorize(user, perm, obj)` from `apps/core/authz.py` at the action boundary. Lookup outside the user'"'s visibility returns "'`Http404`. A forbidden action on a visible object raises `PermissionDenied` (403). Guard role-specific routes with `@role_required("dsk", "admin")` or `RoleRequiredMixin` as appropriate. `is_superuser` grants no app permissions.
+- Always resolve request-supplied event IDs through `get_object_or_404(Event.objects.visible_to(user), pk=...)` or an equivalent scoped lookup, including child IDs through their event. Reuse `apps/plan/visibility.py` for every event list, search, dashboard, calendar, chat, file, export, and JSON query. Personal events and exports also require owner checks.
+- Per write action, use a dedicated `Form` or `ModelForm` with explicit field allowlists, Russian inline validation, and authorization at the view boundary. Wrap multi-row changes such as report transitions and import commits in `transaction.atomic()` and enqueue dependent work after commit.
+- Use `models.TextChoices` or `models.IntegerChoices` in `apps/core/enums.py` for Russian labels and a Tailwind `color` helper. Templates use helpers for enum and role checks. Put reusable template partials under `templates/components/` with inclusion tags in `apps/core/templatetags/ui.py` (`status_badge`, `direction_badge`, `deadline_badge`, `kpi_tile`, `filter_bar`, `empty_state`, `card`).
+- Configure Django DB sessions with `SESSION_COOKIE_HTTPONLY=True` and `SESSION_COOKIE_SAMESITE="Lax"`. Use Django login session rotation and update `last_login_at`. Register `EnsureUserIsActive` and `SecurityHeadersMiddleware` globally for web requests. Use `AUTH_PASSWORD_VALIDATORS` for ten characters minimum plus letters and digits. Build set-password links using `PasswordResetTokenGenerator` and throttle login to five attempts per minute per email and IP through the cache. Use `@rate_limit(...)` in `apps/core/ratelimit.py` for the §7.8 limits and return Russian HTTP 429 responses.
+- Set `STORAGE_PRIVATE_ROOT = BASE_DIR / "storage" / "private"`. Keep files outside public static and media paths and use authorized `FileResponse(as_attachment=True)` downloads with sanitized filenames and `nosniff`. Use the standard-library signature checks in `apps/reports/files.py` for matching content and extension, including rejection of macro-enabled files, per SPEC §7.3.
+- Queue exports and Django mail via the DB `Job` model in `apps/core/jobs.py` (`name`, `payload`, `status`, `attempts`, `error`, `run_after`) and `run_worker`. Use `JOBS_EAGER=True` in tests. Use `notify` for database notifications and queued mail. Run `deadline_reminders` daily at 09:00, `personal_reminders` every five minutes, and `weekly_digest` Mondays at 08:30, in Asia/Almaty. Document cron and, if implemented, the optional `run_scheduler` command.
+- Test each new route and every security requirement in SPEC §7. Use the Django test runner with `test_*.py` in app test packages and the shared security test package. Use helper functions from `apps/core/tests/factories.py` for all domain models. Use Django'"'s test helpers without pytest or factory_boy.
+- "'`seed_demo` only runs with `DEBUG=True` or explicit `--force`, prints the demo logins with password `Password123`, and supports `--reset`. Normal migrations never create demo users.
+- In the phase 3 README, document the production configuration in SPEC §7.12, including `DEBUG=False`, HTTPS, secure session/CSRF cookies, production HTTPS HSTS, PostgreSQL, Gunicorn installed on the server, nginx serving static files only, the systemd worker and cron, daily DB and private storage backups, and hosting in Kazakhstan.
+
+## Commands
+
+Run the tests and build at the end of each implementation task. Verify the deployment check with production environment settings. Run the demo reset only against the intended local SQLite database.
+
+```sh
+.venv/bin/python manage.py test
+npm run build
+.venv/bin/python manage.py check --deploy
+.venv/bin/python manage.py makemigrations --check
+.venv/bin/python manage.py migrate && .venv/bin/python manage.py seed_demo --reset
+```
+
+## Do not
+
+- Do not commit, push, deploy, or run a browser during phase tasks.
+- Do not edit `.env` secrets, commit real secrets, expose private storage, or weaken tests to make them pass.
+- Do not add or install Python or npm dependencies in the sandbox. Do not use raw SQL or a second event-visibility implementation.
+- Do not use CDN assets, inline JavaScript logic, template comparisons against raw role/status strings, or Django'"'s built-in admin for end users.
+EOF
+cat > docs/tasks/phase1.md <<'EOF'
+Read AGENTS.md and docs/SPEC.md first and follow them strictly. Do not git commit/push. Do not launch a browser. At the end reply in <=40 lines: status, files changed, test summary, npm run build result, anything not done.
+
+# Phase 1 of 3 — Foundation
+
+Implement production-quality foundation features.
+
+1. Set up "'`config/` and the apps in SPEC. Read environment variables through `config/env.py`, document keys in `.env.example`, and configure `STRATMONITOR` with `partial_weight = 0.5`, 20 MB uploads, the extension allowlist, deadline ladder `[30, 14, 7, 3, 1, 0]`, and the import and ZIP limits in SPEC. Configure the Russian language and Almaty timezone with `LANGUAGE_CODE = "ru"`, `TIME_ZONE = "Asia/Almaty"`, and `USE_TZ = True`. Use Django'"'s Russian messages and translate custom validation, authentication, password, and pagination text. Use realistic Russian demo and test data via plain helpers. Add "'`npm run build` scripts to `package.json` for Tailwind and esbuild output in `static/dist/`.
+2. Define the enums in SPEC §1–2 as `models.TextChoices` or `models.IntegerChoices` in `apps/core/enums.py`, with Russian labels and Tailwind colour helpers.
+3. Create portable Django migrations for all tables in SPEC §3, including later-phase tables, and implement their model fields, relations, constraints, and explicit write allowlists. Define `accounts.User` as the custom user model from the first migration. Provide plain factory helpers for each model in `apps/core/tests/factories.py`. Phase 2 adds the optional-mail preference through its own migration.
+4. Implement `EventQuerySet.visible_to(user)` in `apps/plan/visibility.py` per SPEC §2.1. Implement app permissions for `Event`, `EventReport` (view, edit, submit, set status, return), `Attachment`, `EventMessage`, `PersonalEvent` (strictly owner-only, including against admin and ДСК), `User`, `Department`, `ReportingPeriod`, `StrategicPlan`, `Direction`, `AuditLog`, and `ImportantContact`. Use `authorize`, role guards, and scoped request-ID lookups. `is_superuser` grants no blanket access.
+5. Implement `@role_required` and `RoleRequiredMixin` in `apps/core/authz.py`. Register `EnsureUserIsActive` and `SecurityHeadersMiddleware` globally for web traffic. Set up email login/logout, set-password, and strong validation from SPEC §7.2. Provide no registration routes, templates, links, or tests expecting registration. Throttle login to five attempts per minute per email and IP, rotate the session on login, update `last_login_at`, and write a `login` audit entry. Configure the session and security settings in SPEC §7.
+6. Build `AuditLogger` and the append-only `AuditLog`. Guard update and delete operations at the model and queryset boundaries.
+7. Build the SPEC §5 layout with a navy `#1F3864` role-aware sidebar, Russian labels, user menu, a notification-bell placeholder that shows the database unread count, and an Alpine off-canvas mobile sidebar. Add the shared template partials and inclusion tags. Style login to match, including the name «СтратМонитор».
+8. Build the admin screens for user and department CRUD, reporting period CRUD, and important contact CRUD. Admin-created users receive a link labelled «Установить пароль» via `PasswordResetTokenGenerator`. Allow editing user role, department, position, phones, and active state. Allow ДСК as well as admin to manage periods and close/reopen them. Add a paginated read-only audit viewer for both roles with user, action, and date filters.
+9. Build ДСК plan management for the strategic plan, five directions, and event CRUD. Manage department and official assignees, the lead, responsible staff on department assignments, and observers. Validate that responsible staff belong to the assigned department. Use `visible_to(user)` for the paginated events list with direction, department, current-period status, year, overdue, due-this-week, and search filters. Support the remaining events-list filters and sorting in SPEC §5.2. Build the event card header, target, executors, observers, and «Журнал» with event audit entries. Lay out the «Отчёт», «История», «Документы», and «Чат» tabs for phase 2.
+10. Build «Мои задачи» for department heads, responsible staff, and assigned officials. Group tasks per SPEC §5.4 using report state when present and «Нужно заполнить» when no report exists.
+11. Add `seed_demo` per SPEC §8 with realistic Russian university data, including the five named directions, departments, accounts, events, and periods. The command requires `DEBUG=True` or `--force`. Normal migrations do not create demo accounts. Later phases fill out the related demo records as their functionality lands.
+12. Tests. Cover roles and visibility for department A versus B, official, observer, leadership, and admin. Cover absence of a registration route, inactive-user logout, presence of security headers, rejection of unauthorized users on admin-only routes, audit immutability, ДСК-only event CRUD, and responsible-user validation. Unit-test the event visibility queryset.
+
+Finish with `.venv/bin/python manage.py test` green and `npm run build` successful. Verify seeding once against a fresh local SQLite database with `.venv/bin/python manage.py migrate && .venv/bin/python manage.py seed_demo --reset`.
+EOF
+cat > docs/tasks/phase2.md <<'"'EOF'
+Read AGENTS.md and docs/SPEC.md first and follow them strictly. Do not git commit/push. Do not launch a browser. At the end reply in <=40 lines: status, files changed, test summary, npm run build result, anything not done.
+
+# Phase 2 of 3 — Reports, files, review, chat, calendar, and contacts
+
+Read the phase 1 code and reuse "'`Event.objects.visible_to(user)`, app permissions, shared components, `AuditLogger`, and the base layout.
+
+1. Implement `ReportWorkflow` in `apps/reports/workflow.py` as the sole writer of `EventReport` state. Provide get-or-create by event and period, save draft, submit with `submitted_at`/`submitted_by` and a late flag from `DeadlineResolver`, ДСК return for rework with a required comment, ДСК status assignment or change, and ДСК reopen. Require a comment for `partial` and `not_done` and a reason for changing an existing status. Write `ReportStatusHistory` and move the report to `accepted` when a status is assigned. Wrap transitions in DB transactions, audit each transition, and dispatch the corresponding notifications. Show invalid-transition errors in a Russian flash message.
+2. Implement `DeadlineResolver` in `apps/reports/deadlines.py`. Use `report.deadline_override` when present and `period.submission_deadline` otherwise. Resolve the current period for a given date and determine whether submissions are open.
+3. Implement `AttachmentStorage` in `apps/reports/files.py` per SPEC §7.3. Check the extension allowlist, content signatures, MIME/type match, macro rejection, and size. Store files under private `attachments/{report_id}/{uuid}.{ext}` with SHA-256. A repeated original filename creates version `n+1` linked by `previous_id`. Authorize and stream downloads with `FileResponse` and safe headers. Soft-delete only in `draft` or `returned` with the required permission. Throttle uploads to 30 per minute.
+4. Complete the event card. «Отчёт» defaults to the current period with a period selector, target-specific actual value and progress (binary «Да»/«Нет»), comment, multi-file upload, «Сохранить черновик», and «Отправить на проверку» for editors. Other viewers receive the read-only report. The ДСК panel offers four coloured statuses, comment, «Присвоить статус», «Вернуть на доработку» with comment, «Открыть повторно», and an event/period deadline override. «История периодов» shows states, statuses, and history for all periods. «Документы» groups evidence by period with versions and authorized download and deletion. «Чат» renders escaped text with line breaks, allows authorized participants to post (20 per minute), and shows system messages for submit, return, and status changes. Participants are assigned department heads, responsible staff, officials, observers, and ДСК. Apply leadership and admin access as defined in SPEC §5.3. Use a small module in `frontend/modules/` to poll an authorized JSON endpoint every 15 seconds without WebSockets. Keep «Журнал».
+5. Build the ДСК «Проверка» page with the submitted queue, oldest first, direction/department/period filters, counts, and links to the event card review panel.
+6. Build queued database and mail notifications using `notify` and the DB-backed `Job` queue with `run_worker` and `JOBS_EAGER`. Use Russian text and branded mail templates. `ReportSubmitted` goes to all ДСК users, `ReportReturned` to editors, `StatusAssigned` to editors and observers, `NewChatMessage` to participants except the author (database only, with a cache limit of one per event and user every ten minutes), `AssignedToEvent` to newly assigned users or department assignees'"' users on event create/update, and "'`DeadlineChanged` to editors. Complete the bell dropdown with the latest ten, unread count, mark one/all read, and event links. Add a migration for `User.mail_optional` and the profile toggle «Получать необязательные письма».
+7. Build the month calendar with previous/next controls, status-coloured deadlines for visible events and current-period reports, period submission deadlines, and the signed-in user'"'s own personal events. Provide a mobile list and owner-only personal event CRUD. Direct access to someone else's personal event yields 403 or 404, including for admin and ДСК. Add "'`manage.py personal_reminders` for a five-minute schedule. Send `PersonalEventReminder` once when `remind_at` is due, recording `reminded_at`.
+8. Build «Контакты» with «Сотрудники», «Департаменты», and «Важные номера» tabs, search by name, position, department, or phone, and `tel:`/`mailto:` links. List only active users.
+9. Tests. Unit-test every workflow transition, invalid transitions, comment rules, and the late flag. Feature-test ДСК-only status assignment, including direct POST by staff, department head, official, leadership, or observer returning 403 for a visible event. Cover responsible versus other staff, department head, official, and observer editing rights. Cover closed-period submission rejection, upload rejection for `.php`, `.html`, `.svg`, `.exe` and mismatched MIME such as text renamed `.pdf`, cross-department download denial, and evidence deletion after submit being forbidden. Cover chat read/post denial for non-participants and chat XSS escaping. Test that admin and ДСК cannot view or edit others'"' personal events. Verify notification dispatch by checking database rows and Django's test email outbox or mocking the notification boundary, with eager jobs, and verify the reminders command is idempotent.
+
+Extend "'`seed_demo` with reports in every state and execution status, small generated PDF attachments saved through `AttachmentStorage`, messages, personal events, and notifications. Finish with `.venv/bin/python manage.py test` green, `npm run build` successful, and `.venv/bin/python manage.py migrate && .venv/bin/python manage.py seed_demo --reset` working on a fresh local SQLite database.
+EOF' in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "cat > docs/tasks/phase3.md <<'EOF'
+Read AGENTS.md and docs/SPEC.md first and follow them strictly. Do not git commit/push. Do not launch a browser. At the end reply in <=40 lines: status, files changed, test summary, npm run build result, anything not done.
+
+# Phase 3 of 3 — Analytics, exports, imports, and scheduled notifications
+
+Read the phase 1–2 code and reuse the event visibility queryset, app permissions, "'`ReportWorkflow`, `DeadlineResolver`, `AttachmentStorage`, and shared components.
+
+1. Implement `ProgressCalculator`, `ExecutionIndex`, `Timeliness`, and `DashboardQuery` in `apps/analytics/` per SPEC §4. Filter by plan year, period, direction, department, and status. Restrict every aggregate to `visible_to(user)`. For per-department counts, include each event once for each assigned department. Use `select_related`, `prefetch_related`, or aggregate queries as appropriate to avoid N+1 queries. Support SQLite and PostgreSQL.
+2. Build the «Главная» dashboard with a GET filter bar persisted in the query string, the SPEC §5.1 KPI tiles, and Chart.js charts in `frontend/charts/dashboard.js`. Show the status doughnut, stacked bar by direction, horizontal execution-index department rating with an on-time percentage tooltip, and the execution-index line by period. Show «Горящие сроки» for the next 14 days with overdue items first. The department table shows assigned, done, partial, in progress, not done, not assessed, index percentage, on-time percentage, average delay days, and overdue count. Use an authorized JSON endpoint backed by the same `DashboardQuery`, or Django'"'s "'`json_script` filter on the page. Chart segments link to the events list using matching status, direction, or department parameters. Provide empty states and the same dashboard for every role, scoped by visibility.
+3. Build exports for ДСК and leadership per SPEC §5.8. Support any date range, including all reports of periods that overlap it, and filters for direction, department, and status. Generate `xlsx`, `docx`, and `zip` through `GenerateExportJob` on the DB queue (`JOBS_EAGER=True` in tests). Store artifacts privately under `exports/{user_id}/{uuid}.{ext}`. Scope the list and downloads to the owner and enforce role, visibility, and download permissions. Show the status and download link. Throttle requests to five per minute and audit `export`.
+   - `ExcelReportBuilder` uses openpyxl. «Сводка» contains KPIs, index, and per-direction data. «Мероприятия» contains code, direction, title, executors, target, actual, progress percentage, deadline, submission date, on-time flag, status, ДСК comment, and file count. «Департаменты» contains department analytics. «Доказательства» contains event code, filename, version, uploader, upload date, and SHA-256. Style the headers, freeze panes, set autofilter and widths, and use `SafeCell` for every text cell, including explicit string type and formula-injection escapes.
+   - `WordReportBuilder` uses python-docx. Produce a readable A4 report in Russian with a title page (university plan title, date range, generated date), summary KPIs and per-direction table, an event table with statuses and comments per direction, and evidence listed per event.
+   - `EvidenceZipBuilder` includes the Excel report and uses `<direction number>. <short title>/<event code>/<version>_<sanitised original name>` for evidence. Build it in a temporary directory, sanitize and length-limit name components, prevent traversal, and show a clear error if the 2 GiB configured size cap is exceeded.
+4. Build the ДСК-only `ImportBatch` flow per SPEC §5.9. Accept `.xlsx` and `.docx` with matching content and a 10 MB limit. Select the sheet or Word table via `SpreadsheetTableReader` (openpyxl) or `WordTableReader` (python-docx). Auto-detect the spreadsheet header as the first row with at least three non-empty cells. Map code, title, direction number, executors (comma- or semicolon-separated department short names, department names, or official names), target value, unit, deadline, actual value, status text, and comment. `ImportMapper` remembers the last mapping per header signature. `ImportPreview` shows parsed values, unknown direction/department/official, bad number/date, duplicate code within a file, and create/update/skip actions. Normalize statuses including «исполнено», «частично исполнено», «в работе», «не исполнено», «+», and «-». Commit events and assignees through `ImportCommitter` in a DB transaction. Create the selected period'"'s report for rows with actual values or status. Apply statuses through "'`ReportWorkflow` with comment «Импорт» only when ДСК checks «Применить статусы из файла». Otherwise preserve the status text in the executor comment. Limit imports to 5,000 rows, throttle to five requests per minute, and audit `import`. Generate sample XLSX and DOCX fixtures in the tests with openpyxl and python-docx.
+5. Implement `DeadlineLadder` and `manage.py deadline_reminders` for daily 09:00 Asia/Almaty, including notification deduplication through `notification_logs` and `DeadlineReminder` and `OverdueEscalation`. Mandatory sends ignore `mail_optional`. Implement `DigestBuilder`, `WeeklyDigest`, and `manage.py weekly_digest` for Mondays at 08:30. Send only to users with open items. Document cron for all three commands, including phase 2'"'s "'`personal_reminders` every five minutes. `run_scheduler` is optional for installations without cron.
+6. Write `README.md` in Russian with an overview, roles, project structure, local setup and demo logins, tests, worker, scheduler, and the `NotificationChannels` note from SPEC §6. Explain local setup with the existing `.venv` and npm dependencies, reproducible installation from `requirements.txt` and `npm ci` on a machine with network access, copying `.env.example`, setting a Django `SECRET_KEY`, running the build and migrations, and using `seed_demo`. Include SPEC §7.12 production setup. Use PostgreSQL, `DEBUG=False`, HTTPS, secure session and CSRF cookies, database sessions, and HSTS on production HTTPS. Gunicorn is not installed in the project environment. Document `pip install gunicorn` on the server and nginx serving collected `static/` only, with `storage/` private. Document `manage.py run_worker` under systemd, cron for the commands, daily DB and private storage backups, and hosting in Kazakhstan (Закон РК «О персональных данных и их защите»). Update `.env.example` with documented Django, database, queue (`JOBS_EAGER`), email, and production security settings, using placeholders for secrets.
+7. Tests. Unit-test the calculators, including index with and without partial, timeliness, and multi-department counting, along with `SafeCell`, import mapping and preview normalization, and ZIP-name sanitizing. Feature-test exact dashboard results for a known dataset, exclusion of other departments from a staff dashboard, export access limited to ДСК and leadership, owner-only export downloads, escaped formula text in Excel, Word and ZIP generation, full XLSX and DOCX import flows, rejection of imports by non-ДСК users, and statuses left unassigned without the checkbox. Test that the ladder sends the correct kinds once per day and escalates on overdue day 3.
+
+Finish with `.venv/bin/python manage.py test` green, `npm run build` successful, and `.venv/bin/python manage.py migrate && .venv/bin/python manage.py seed_demo --reset` working on a fresh local SQLite database.
+EOF
+cat > docs/tasks/phase4.md <<'"'EOF'
+Read AGENTS.md and docs/SPEC.md first and follow them strictly. Do not git commit/push. Do not launch a browser. At the end reply in <=40 lines: status, files changed, test summary, npm run build result, anything not done.
+
+# Phase 4 — Security review and acceptance
+
+1. Start with a read-only Codex review of the whole repository against SPEC §2 and all 13 requirements in §7. Cover IDOR, action permission gaps, visibility in dashboards, exports and JSON, uploads and downloads, XSS, mass assignment, CSRF, rate limits, formula injection, ZIP path traversal, personal-event isolation, and secrets. Report verified findings with "'`file:line` references and failing scenarios. In a subsequent fix run, address the findings, add a regression test per finding, and rerun the full Django test suite and frontend build. Verify `makemigrations --check` and `check --deploy` with production settings.
+2. Audit the pinned Python dependencies from `requirements.txt` with an available advisory checker such as `pip-audit` in an audit environment, and run `npm audit` for the locked frontend dependencies. Record clean results or document the findings. If tool or network availability prevents an audit in the sandbox, record the specific gap and verify it in a network-enabled audit environment when available. Keep the project dependency set fixed.
+3. The owner or coordinating reviewer performs browser acceptance with the seeded app. Sign in as every demo role, visit every screen, verify each role'"'s permissions, and check direct URLs so department A cannot open department B's event. Complete the full workflow: an executor fills a report and uploads evidence, submits it, receives a return from ДСК, fixes and resubmits it, and ДСК sets «Частично исполнено» with a comment. Confirm that notifications appear and dashboard figures change. Download and open Excel, Word, and ZIP exports for 01.01–30.09, import an XLSX report, and verify that ДСК cannot see another user's personal event. Capture screenshots of the dashboard, event card, and review panel. Codex records which checks the reviewer has verified and any outstanding acceptance results.
+4. Deliver a Russian summary of what was built, how to run it, demo logins, and recommended next steps. Include the v1 exclusions (Telegram, SSO/LDAP, 2FA, and ЭЦП) and follow the reporting format above.
+EOF" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+The six documents are drafted. I’ll now check all 13 security requirements, the phase prefixes, and the test lists against the source.
+hook: PreToolUse
+hook: PreToolUse
+hook: PreToolUse Completed
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc "rg -n 'class CompositePrimaryKey|field_names|get_field\\(' .venv/lib/python3.14/site-packages/django/db/models/fields/composite.py && rg -n 'def get_field\\(|class Options' .venv/lib/python3.14/site-packages/django/db/models/options.py && wc -l AGENTS.md docs/SPEC.md docs/tasks/phase[1-4].md" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+50:class CompositePrimaryKey(Field):
+75:        self.field_names = args
+81:        return name, path, self.field_names, kwargs
+86:        return tuple(meta.get_field(field_name) for field_name in self.field_names)
+104:        return len(self.field_names)
+90:class Options:
+662:    def get_field(self, field_name):
+      86 AGENTS.md
+     221 docs/SPEC.md
+      20 docs/tasks/phase1.md
+      17 docs/tasks/phase2.md
+      18 docs/tasks/phase3.md
+       8 docs/tasks/phase4.md
+     370 total
+
+hook: PostToolUse
+exec
+/bin/zsh -lc "rg -n 'Laravel|PHP|Blade|Eloquent|Composer|Vite|MySQL|php artisan|FormRequest|DatabaseSeeder|DemoSeeder|SESSION_ENCRYPT' AGENTS.md docs/SPEC.md docs/tasks/phase[1-4].md; rg -n '"'^## |''^### '"' docs/SPEC.md; git status --short --untracked-files=all" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+29:## 1. Domain glossary
+45:## 2. Roles (`Role`, stored in `users.role`)
+58:### 2.1 Event visibility
+69:### 2.2 Report editing and submission
+80:### 2.3 Execution status and workflow
+86:## 3. Django data model and migrations
+114:## 4. Calculations
+123:## 5. Screens
+127:### 5.1 Dashboard («Главная»)
+133:### 5.2 Events («Мероприятия»)
+137:### 5.3 Event card
+146:### 5.4 My tasks («Мои задачи»)
+150:### 5.5 Review («Проверка»)
+154:### 5.6 Calendar («Календарь»)
+158:### 5.7 Contacts («Контакты»)
+162:### 5.8 Reports and exports («Отчёты и выгрузка»)
+170:### 5.9 Import («Импорт»)
+176:### 5.10 Administration («Администрирование»)
+180:### 5.11 Visual design and forms
+184:## 6. Notifications and scheduling
+195:## 7. Security requirements
+213:## 8. Demo data
+?? .gitignore
+?? AGENTS.md
+?? docs/SPEC.md
+?? docs/reference/CRM_Stratplan_plan.pdf
+?? docs/reference/STRATMONITOR_SUPER_PROMPT.md
+?? "docs/reference/\320\244\320\276\321\200\320\274\320\260_\320\267\320\260\321\217\320\262\320\272\320\270_\320\241\321\202\321\200\320\260\321\202\320\234\320\276\320\275\320\270\321\202\320\276\321\200.xlsx"
+?? docs/tasks/phase0.md
+?? docs/tasks/phase1.md
+?? docs/tasks/phase2.md
+?? docs/tasks/phase3.md
+?? docs/tasks/phase4.md
+?? package-lock.json
+?? package.json
+?? requirements.txt
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc ".venv/bin/python -B - <<'PY'
+from pathlib import Path
+
+path = Path('docs/SPEC.md')
+content = path.read_text()
+changes = {
+    'nullable "'`DecimalField`), `actual_binary`'"': 'nullable "'`DecimalField(max_digits=18, decimal_places=2)`), `actual_binary`'"',
+    '"'`subject_id` (subject identifier)'"': '"'`subject_id` (`CharField`, subject identifier)'"',
+    'logs out users immediately on their next request after deactivation.': 'clears a deactivated user’s authenticated session on their next request, including when the Django backend already resolves "'`request.user` to anonymous.'"',
+    'Admin-created users receive a set-password link based on Django\\'s "'`PasswordResetTokenGenerator`.'"': 'Create admin-provisioned accounts with an unusable password and send a set-password link generated by Django\\'s "'`PasswordResetTokenGenerator`. The provisioned user can set their first password through this flow. Enforce the same password validators on set and reset.'"',
+    'Reject malformed content, type mismatches, and macro-enabled files': 'Reject invalid signatures, malformed required document structures, type mismatches, and macro-enabled files',
+}
+for old, new in changes.items():
+    assert content.count(old) == 1, old
+    content = content.replace(old, new)
+path.write_text(content)
+
+path = Path('docs/tasks/phase3.md')
+content = path.read_text()
+old = 'reproducible installation from "'`requirements.txt` and `npm ci` on a machine with network access'"'
+new = 'reproducible installation with "'`.venv/bin/python -m pip install -r requirements.txt` and `npm ci` on a machine with network access'"'
+assert content.count(old) == 1
+path.write_text(content.replace(old, new))
+PY" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc ".venv/bin/python -B - <<'PY'
+from pathlib import Path
+import re
+
+brief = Path('docs/reference/STRATMONITOR_SUPER_PROMPT.md').read_text()
+spec = Path('docs/SPEC.md').read_text()
+agent = Path('AGENTS.md').read_text()
+prefix = 'Read AGENTS.md and docs/SPEC.md first and follow them strictly. Do not git commit/push. Do not launch a browser. At the end reply in <=40 lines: status, files changed, test summary, npm run build result, anything not done.'
+phases = [Path(f'docs/tasks/phase{phase}.md').read_text() for phase in range(1, 5)]
+written = [spec, agent, *phases]
+phase_test_terms = [
+    ['department A versus B', 'official', 'observer', 'leadership', 'admin', 'registration route', 'inactive-user logout', 'security headers', 'admin-only', 'audit immutability', 'event CRUD', 'responsible-user validation', 'unit-test the event visibility'],
+    ['every workflow transition', 'invalid transitions', 'comment rules', 'late flag', 'direct post', 'responsible versus other staff', 'closed-period', '.php', '.html', '.svg', '.exe', 'mismatched mime', 'cross-department download denial', 'deletion after submit', 'chat read/post denial', 'xss escaping', 'personal events', 'notification dispatch', 'idempotent'],
+    ['with and without partial', 'timeliness', 'multi-department counting', 'safecell', 'preview normalization', 'zip-name sanitizing', 'known dataset', 'staff dashboard', 'owner-only export downloads', 'escaped formula text', 'word and zip generation', 'full xlsx and docx', 'non-дск', 'without the checkbox', 'once per day', 'overdue day 3'],
+    ['read-only', 'file:line', 'failing scenarios', 'regression test', 'npm audit', 'pip-audit', 'every demo role', 'department a cannot open department b', 'частично исполнено', '01.01–30.09', 'xlsx', 'personal event', 'telegram', 'sso/ldap', '2fa', 'эцп'],
+]
+for index, (phase, terms) in enumerate(zip(phases, phase_test_terms), 1):
+    assert phase.splitlines()[0] == prefix, index
+    assert all(term in phase.lower() for term in terms), [term for term in terms if term not in phase.lower()]
+
+source_model_section = brief.split('## 3. Data model', 1)[1].split('## 4. Calculations', 1)[0]
+model_section = spec.split('## 3. Django data model', 1)[1].split('## 4. Calculations', 1)[0]
+source_tables = set(re.findall(r'"'^- `([a-z_]+)`'"', source_model_section, re.M)) | {'notifications', 'jobs'}
+assert source_tables == set(re.findall(r'→ "'`([a-z_]+)`'"', model_section)), source_tables
+security = spec.split('## 7. Security requirements', 1)[1].split('## 8. Demo data', 1)[0]
+assert re.findall(r'"'^('"\\d+)\\. \\*\\*', security, re.M) == list(map(str, range(1, 14)))
+assert re.findall(r'"'^### 5'"\\.(\\d+) ', spec, re.M) == list(map(str, range(1, 12)))
+for doc in written:
+    assert doc.endswith('\\n')
+    assert all(line.rstrip() == line for line in doc.splitlines())
+    assert not re.search(r'\\b(?:Laravel|PHP|Blade|Eloquent|Vite|MySQL|FormRequest|DemoSeeder|DatabaseSeeder)\\b', doc)
+for setting in ('AUTH_USER_MODEL', 'STRATMONITOR', 'LANGUAGE_CODE', 'USE_TZ', 'JOBS_EAGER', 'STORAGE_PRIVATE_ROOT'):
+    assert setting in spec and setting in agent, setting
+for command in ('.venv/bin/python manage.py test', 'npm run build', '.venv/bin/python manage.py check --deploy', '.venv/bin/python manage.py makemigrations --check', '.venv/bin/python manage.py migrate && .venv/bin/python manage.py seed_demo --reset'):
+    assert command in agent, command
+print(f'Checked {len(written)} documents, {len(source_tables)} tables, 13 numbered security requirements, and all 4 phase prefixes and test lists.')
+PY" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ exited 1 in 0ms:
+Traceback (most recent call last):
+  File "<stdin>", line 18, in <module>
+AssertionError: ['department A versus B', 'event CRUD']
+
+hook: PostToolUse
+hook: PostToolUse Completed
+hook: PreToolUse
+hook: PreToolUse Completed
+exec
+/bin/zsh -lc ".venv/bin/python -B - <<'PY'
+from pathlib import Path
+import re
+
+brief = Path('docs/reference/STRATMONITOR_SUPER_PROMPT.md').read_text()
+spec = Path('docs/SPEC.md').read_text()
+agent = Path('AGENTS.md').read_text()
+prefix = 'Read AGENTS.md and docs/SPEC.md first and follow them strictly. Do not git commit/push. Do not launch a browser. At the end reply in <=40 lines: status, files changed, test summary, npm run build result, anything not done.'
+phases = [Path(f'docs/tasks/phase{index}.md').read_text() for index in range(1, 5)]
+written = [spec, agent, *phases]
+phase_terms = [
+    'department A versus B|official|observer|leadership|admin|registration route|inactive-user logout|security headers|admin-only|audit immutability|event CRUD|responsible-user validation|Unit-test the event visibility',
+    'every workflow transition|invalid transitions|comment rules|late flag|direct POST|responsible versus other staff|closed-period|.php|.html|.svg|.exe|mismatched MIME|cross-department download denial|deletion after submit|chat read/post denial|XSS escaping|personal events|notification dispatch|idempotent',
+    'with and without partial|timeliness|multi-department counting|SafeCell|preview normalization|ZIP-name sanitizing|known dataset|staff dashboard|owner-only export downloads|escaped formula text|Word and ZIP generation|full XLSX and DOCX|non-ДСК|without the checkbox|once per day|overdue day 3',
+    'read-only|file:line|failing scenarios|regression test|npm audit|pip-audit|every demo role|department A cannot open department B|частично исполнено|01.01–30.09|XLSX|personal event|Telegram|SSO/LDAP|2FA|ЭЦП',
+]
+for index, (phase, terms) in enumerate(zip(phases, phase_terms), 1):
+    assert phase.splitlines()[0] == prefix, index
+    missing = [term for term in terms.split('|') if term.casefold() not in phase.casefold()]
+    assert not missing, (index, missing)
+source_model_section = brief.split('## 3. Data model', 1)[1].split('## 4. Calculations', 1)[0]
+model_section = spec.split('## 3. Django data model', 1)[1].split('## 4. Calculations', 1)[0]
+source_tables = set(re.findall(r'"'^- `([a-z_]+)`'"', source_model_section, re.M)) | {'notifications', 'jobs'}
+assert source_tables == set(re.findall(r'→ "'`([a-z_]+)`'"', model_section))
+security = spec.split('## 7. Security requirements', 1)[1].split('## 8. Demo data', 1)[0]
+assert re.findall(r'"'^('"\\d+)\\. \\*\\*', security, re.M) == list(map(str, range(1, 14)))
+assert re.findall(r'"'^### 5'"\\.(\\d+) ', spec, re.M) == list(map(str, range(1, 12)))
+for doc in written:
+    assert doc.endswith('\\n')
+    assert all(line.rstrip() == line for line in doc.splitlines())
+    assert not re.search(r'\\b(?:Laravel|PHP|Blade|Eloquent|Vite|MySQL|FormRequest|DemoSeeder|DatabaseSeeder)\\b', doc)
+for setting in ('AUTH_USER_MODEL', 'STRATMONITOR', 'LANGUAGE_CODE', 'USE_TZ', 'JOBS_EAGER', 'STORAGE_PRIVATE_ROOT'):
+    assert setting in spec and setting in agent, setting
+for command in ('.venv/bin/python manage.py test', 'npm run build', '.venv/bin/python manage.py check --deploy', '.venv/bin/python manage.py makemigrations --check', '.venv/bin/python manage.py migrate && .venv/bin/python manage.py seed_demo --reset'):
+    assert command in agent, command
+print(f'Checked {len(written)} documents, {len(source_tables)} domain and service tables, 13 numbered security requirements, and all 4 phase prefixes and test lists.')
+PY" in /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor
+ succeeded in 0ms:
+Checked 6 documents, 21 domain and service tables, 13 numbered security requirements, and all 4 phase prefixes and test lists.
+
+hook: PostToolUse
+hook: PostToolUse Completed
+codex
+Wrote the six Phase 0 documents.
+
+- [docs/SPEC.md](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/docs/SPEC.md) defines the Django implementation, including all 13 security requirements and all 21 source tables.
+- [AGENTS.md](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/AGENTS.md) defines the project layout, implementation rules, and commands.
+- [Phase 1](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/docs/tasks/phase1.md), [Phase 2](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/docs/tasks/phase2.md), [Phase 3](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/docs/tasks/phase3.md), and [Phase 4](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/docs/tasks/phase4.md) preserve the original scope and test lists and use the exact requested prefix.
+
+All requirements were mapped. The spec uses a composite primary key for event observers and adds a plan foreign key to events so SQLite and PostgreSQL can both enforce event-code uniqueness per plan.
+hook: Stop
+hook: Stop Completed
+tokens used
+75,430
+Wrote the six Phase 0 documents.
+
+- [docs/SPEC.md](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/docs/SPEC.md) defines the Django implementation, including all 13 security requirements and all 21 source tables.
+- [AGENTS.md](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/AGENTS.md) defines the project layout, implementation rules, and commands.
+- [Phase 1](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/docs/tasks/phase1.md), [Phase 2](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/docs/tasks/phase2.md), [Phase 3](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/docs/tasks/phase3.md), and [Phase 4](/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/docs/tasks/phase4.md) preserve the original scope and test lists and use the exact requested prefix.
+
+All requirements were mapped. The spec uses a composite primary key for event observers and adds a plan foreign key to events so SQLite and PostgreSQL can both enforce event-code uniqueness per plan.

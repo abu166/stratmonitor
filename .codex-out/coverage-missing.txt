@@ -1,0 +1,65 @@
+Name                                                           Stmts   Miss  Cover   Missing
+--------------------------------------------------------------------------------------------
+apps/accounts/models.py                                           64      6    91%   40, 47-51
+apps/accounts/services.py                                         26      3    88%   21, 28, 30
+apps/accounts/views.py                                            71      2    97%   67-68
+apps/adminpanel/crud.py                                           85      2    98%   71, 90
+apps/adminpanel/forms.py                                          90      8    91%   40, 43, 45, 47-50, 103
+apps/adminpanel/services.py                                       67      9    87%   51, 62, 72, 81-86
+apps/adminpanel/views.py                                          69      2    97%   38-39
+apps/analytics/queries.py                                         92      1    99%   36
+apps/audit/models.py                                              48      1    98%   37
+apps/audit/presentation.py                                        30      2    93%   128-129
+apps/chat/permissions.py                                          18      1    94%   9
+apps/contacts/search.py                                           22      5    77%   25-28, 36-38
+apps/contacts/views.py                                            18      1    94%   18
+apps/core/authz.py                                                26      1    96%   22
+apps/core/demo.py                                                 76      1    99%   139
+apps/core/demo_reports.py                                         74      5    93%   32, 36, 39-40, 71
+apps/core/jobs.py                                                109     12    89%   57, 67, 81-86, 112, 120-121, 143
+apps/core/management/commands/run_worker.py                       24      1    96%   32
+apps/core/management/commands/seed_demo.py                        30      1    97%   24
+apps/core/ratelimit.py                                            56      3    95%   20, 23-24
+apps/core/templatetags/ui.py                                      72      2    97%   40, 73
+apps/exports/archive.py                                           68      4    94%   52-53, 77-78
+apps/exports/forms.py                                             19      1    95%   18
+apps/exports/jobs.py                                              75      8    89%   29, 33, 39, 59-61, 69, 71
+apps/exports/services.py                                          32      4    88%   29, 35-37
+apps/exports/views.py                                             51      2    96%   55-56
+apps/imports/commit.py                                            91      2    98%   39, 107
+apps/imports/forms.py                                             42      1    98%   54
+apps/imports/models.py                                            49      1    98%   48
+apps/imports/preview.py                                          170      7    96%   59-60, 70, 141, 173, 184, 195
+apps/imports/readers.py                                          184      8    96%   22, 24, 59, 170, 199, 208-209, 225
+apps/imports/services.py                                         108      9    92%   35, 45-47, 55, 89, 104, 106, 110
+apps/imports/views.py                                            100      9    91%   32-33, 47, 71-72, 92, 102, 111-113
+apps/notifications/management/commands/personal_reminders.py      18      1    94%   20
+apps/notifications/scheduled.py                                   80      4    95%   38, 41, 45, 50
+apps/notifications/services.py                                    62      1    98%   65
+apps/notifications/views.py                                       29      1    97%   16
+apps/plan/edit_views.py                                           90      4    96%   63-64, 104-105
+apps/plan/forms.py                                               106      1    99%   51
+apps/plan/models.py                                              164     13    92%   38, 46-48, 51-55, 135, 175, 206, 209, 211, 217
+apps/plan/permissions.py                                          28      1    96%   40
+apps/plan/queries.py                                              53      2    96%   51, 75
+apps/plan/services.py                                             83      2    98%   71, 75
+apps/plan/tasks.py                                                45      2    96%   38, 75
+apps/plan/views.py                                                76      1    99%   64
+apps/plan/visibility.py                                           40     10    75%   40-42, 45-53
+apps/reports/card.py                                              42      1    98%   28
+apps/reports/compound.py                                         154     37    76%   16, 19, 23, 33-38, 42, 46, 50, 61, 64, 79, 88, 93, 101, 105-111, 121, 125, 140, 144, 146, 148, 155, 158, 164, 166, 172-173
+apps/reports/deadlines.py                                         33      1    97%   32
+apps/reports/files.py                                            178     13    93%   51, 71, 77, 81, 158-160, 171, 188, 192, 209, 212-213
+apps/reports/forms.py                                             66      1    98%   53
+apps/reports/models.py                                            93      3    97%   40, 42, 58
+apps/reports/obligations.py                                       49      1    98%   47
+apps/reports/updates.py                                           33      2    94%   26, 37
+apps/reports/workflow.py                                         179      1    99%   177
+config/asgi.py                                                     4      4     0%   1-6
+config/env.py                                                     16      3    81%   6, 11, 13
+config/settings.py                                                75      1    99%   136
+config/wsgi.py                                                     4      4     0%   1-6
+--------------------------------------------------------------------------------------------
+TOTAL                                                           5322    240    95%
+
+94 files skipped due to complete coverage.
