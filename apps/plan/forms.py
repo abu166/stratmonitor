@@ -61,7 +61,8 @@ class AssignmentForm(forms.Form):
     responsible_user = forms.ModelChoiceField(
         queryset=User.objects.filter(role=Role.STAFF), required=False, label=_("Ответственный сотрудник"),
     )
-    is_lead = forms.BooleanField(required=False, label=_("Ведущий исполнитель"))
+    is_lead = forms.BooleanField(required=False, label=_("Главный исполнитель"),
+                                 help_text=_("Без отметки назначается соисполнитель."))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -91,7 +92,7 @@ class BaseAssignmentFormSet(forms.BaseFormSet):
             return
         selected = self.selection
         if sum(row["is_lead"] for row in selected) != 1:
-            raise forms.ValidationError(_("Укажите ровно одного ведущего исполнителя."))
+            raise forms.ValidationError(_("Укажите ровно одного главного исполнителя."))
         targets = {(bool(row["department"]), (row["department"] or row["official"]).pk) for row in selected}
         if len(targets) != len(selected):
             raise forms.ValidationError(_("Уберите повторяющихся исполнителей."))

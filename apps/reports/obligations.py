@@ -1,14 +1,17 @@
 from dataclasses import dataclass
 
-from django.db.models import Q
+from django.db.models import DateField, FilteredRelation, Q, Value
+from django.db.models.functions import Coalesce
 
 from apps.core.enums import ReportState
 from apps.plan.models import Event
 from apps.plan.permissions import executor_assignments
+from apps.plan.visibility import assignment_match
 
 from .deadlines import DeadlineResolver
 from .models import EventReport, ReportingPeriod
 
+UNASSESSED = "unassessed"
 OUTSTANDING_STATES = (ReportState.DRAFT, ReportState.RETURNED)
 
 
@@ -22,6 +25,29 @@ def applicable_periods(through):
     return ReportingPeriod.objects.filter(closed_at__isnull=True).filter(
         Q(starts_on__lte=through) | Q(submission_opens_on__lte=through),
     )
+
+
+def unassessed_filter(field):
+    return Q(**{f"{field}__isnull": True}) | Q(**{field: ""})
+
+
+def reporting_rows(events, period, *, status, through):
+    """One row per visible event for a period, including events without a report."""
+    rows = events.order_by().annotate(period_report=FilteredRelation(
+        "reports", condition=Q(reports__reporting_period=period),
+    ))
+    if status == UNASSESSED:
+        rows = rows.filter(unassessed_filter("period_report__execution_status"))
+    elif status:
+        rows = rows.filter(period_report__execution_status=status)
+
+    deadline = Coalesce("period_report__deadline_override", Value(
+        period.submission_deadline if period else None, output_field=DateField(),
+    ))
+    obligation = Q(pk__in=[])
+    if period and not period.closed_at and min(period.starts_on, period.submission_opens_on) <= through:
+        obligation = outstanding_filter("period_report__state") & Q(assignment_match(Q(pk__isnull=False)))
+    return rows.annotate(report_deadline=deadline), deadline, obligation
 
 
 def assigned_events(*, user=None, events=None):

@@ -145,6 +145,19 @@ class ReportWorkflow:
                                    reason=_("Импорт") if report.execution_status else "", importing=True)
         return report
 
+    @transaction.atomic
+    def edit_status_comment(self, report, comment):
+        report = lock_report(report)
+        self.authorize_review(report)
+        if not report.execution_status:
+            raise WorkflowError(_("Сначала присвойте статус исполнения."))
+        if report.execution_status in {ExecutionStatus.PARTIAL, ExecutionStatus.NOT_DONE} and not comment.strip():
+            raise WorkflowError(_("Для выбранного статуса укажите комментарий."))
+        changes = changes_between({"status_comment": report.status_comment}, {"status_comment": comment})
+        if changes:
+            self._save(report, status_comment=comment)
+            self._audit(AuditAction.UPDATE, report, changes)
+
     def _save_values(self, report, actual_value, actual_binary, executor_comment):
         if not report.event.is_binary and actual_value is not None and actual_value != report.actual_value:
             actual_value = EventReport._meta.get_field("actual_value").to_python(actual_value)

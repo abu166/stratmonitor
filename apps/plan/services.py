@@ -61,7 +61,7 @@ def save_assignments(request, event, assignments):
     event = for_update(Event.objects.all()).get(pk=event.pk)
     assignments = list(assignments)
     if sum(bool(row["is_lead"]) for row in assignments) != 1:
-        raise ValidationError(_("Укажите ровно одного ведущего исполнителя."))
+        raise ValidationError(_("Укажите ровно одного главного исполнителя."))
     previous = assignment_snapshot(event)
     department_type, user_type = assignment_types()
     department_ids = {row["department"].pk for row in assignments if row["department"]}
