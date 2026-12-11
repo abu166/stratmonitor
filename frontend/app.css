@@ -42,7 +42,7 @@
     .notification-menu summary::-webkit-details-marker { display: none; }
     .notification-popover { @apply absolute top-14 right-4 max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-auto rounded-xl border border-slate-200 bg-white text-sm shadow-lg md:right-8; }
     .calendar-table { @apply table-fixed; }
-    .calendar-table td { @apply h-24 border-r border-slate-200 px-1 py-2; }
+    .calendar-table td { @apply px-3 py-2 md:h-24 md:border-r md:border-slate-200 md:px-1; }
     .calendar-table th { @apply px-1; }
     .user-menu { @apply relative min-w-0; }
     .user-menu summary { @apply flex min-w-0 max-w-60 list-none items-center gap-2 text-sm font-semibold text-navy; }

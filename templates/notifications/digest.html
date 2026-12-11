@@ -1,0 +1,15 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Еженедельная сводка · СтратМонитор" %}{% endblock %}
+{% block content %}
+<h1>{% translate "Еженедельная сводка" %}</h1>
+<section class="surface">
+    <p>{{ notification.text|linebreaksbr }}</p>
+    <ul class="divide-y divide-slate-200">
+        {% for entry in page %}
+        <li class="py-2"><a href="{{ entry.target_url }}">{{ entry.text }}</a></li>
+        {% endfor %}
+    </ul>
+</section>
+{% include "components/pagination.html" %}
+{% endblock %}

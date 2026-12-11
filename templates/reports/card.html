@@ -1,19 +1,5 @@
 {% load i18n ui %}
-{% if periods %}
-<form class="surface actions" method="get" action="{% url 'plan:detail' event.pk %}">
-    {% if origin %}<input type="hidden" name="from" value="{{ origin }}">{% endif %}
-    <div class="field">
-        <label for="report-period">{% translate "Отчётный период" %}</label>
-        <select id="report-period" name="period">
-            {% if not period %}<option value="">{% translate "Выберите период" %}</option>{% endif %}
-            {% for option in periods %}
-            <option value="{{ option.pk }}" {% if option.pk == period.pk %}selected{% endif %}>{{ option }}</option>
-            {% endfor %}
-        </select>
-    </div>
-    <button type="submit" class="button self-end">{% translate "Показать" %}</button>
-</form>
-{% endif %}
+{% include "reports/period_selector.html" %}
 {% if period %}
 {% for error in report_errors %}<p class="flash error" role="alert">{{ error }}</p>{% endfor %}
 <section class="surface space-y-4">

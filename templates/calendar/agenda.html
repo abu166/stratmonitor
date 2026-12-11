@@ -1,0 +1,15 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{% translate "События дня · СтратМонитор" %}{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'calendar' %}?month={{ month }}">← {% translate "Календарь" %}</a>
+<h1>{% translate "События дня" %} · {{ day|date:"d.m.Y" }}</h1>
+{% if page.object_list %}
+<div class="surface">
+    {% include "calendar/entries.html" with entries=page %}
+</div>
+{% include "components/pagination.html" %}
+{% else %}
+    {% empty_state _("В этот день событий нет.") %}
+{% endif %}
+{% endblock %}

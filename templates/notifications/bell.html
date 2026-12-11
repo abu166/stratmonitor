@@ -21,6 +21,7 @@
                 <ul class="space-y-1 pl-3">
                     {% for entry in item.visible_digest_entries %}<li><a href="{{ entry.target_url }}">{{ entry.text }}</a></li>{% endfor %}
                 </ul>
+                <a href="{% url 'notifications:digest' item.pk %}">{% translate "Открыть всю сводку" %}</a>
                 {% endif %}
                 <p class="muted">{{ item.created_at|date:"d.m.Y H:i" }}</p>
                 {% if not item.read_at %}

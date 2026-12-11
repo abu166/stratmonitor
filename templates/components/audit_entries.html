@@ -1,10 +1,10 @@
 {% load i18n ui %}
-{% if page.object_list %}
+{% if page.entries %}
 <div class="surface table-wrap">
 <table>
     <thead><tr><th scope="col">{% translate "Дата и время" %}</th><th scope="col">{% translate "Пользователь" %}</th><th scope="col">{% translate "Действие" %}</th><th scope="col">{% translate "Запись" %}</th><th scope="col">{% translate "Изменения" %}</th></tr></thead>
     <tbody>
-    {% for entry in page %}
+    {% for entry in page.entries %}
         <tr><td class="whitespace-nowrap">{{ entry.created_at|date:"d.m.Y H:i" }}</td><td>{{ entry.user|default:"—" }}</td><td>{{ entry.get_action_display }}</td>
         <td>{{ entry.get_subject_type_display }} #{{ entry.subject_id }}</td>
         <td>
@@ -20,5 +20,10 @@
     </tbody>
 </table>
 </div>
-{% include "components/pagination.html" %}
+{% if page.newer_url or page.older_url %}
+<nav class="actions" aria-label="{% translate 'Страницы журнала' %}">
+    {% if page.newer_url %}<a class="button compact" href="{{ page.newer_url }}">{% translate "Новее" %}</a>{% endif %}
+    {% if page.older_url %}<a class="button compact" href="{{ page.older_url }}">{% translate "Старее" %}</a>{% endif %}
+</nav>
+{% endif %}
 {% else %}{% empty_state %}{% endif %}

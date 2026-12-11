@@ -14,27 +14,26 @@
     </nav>
     {{ month_form.month.errors }}
 </div>
-{% if not agenda %}{% empty_state _("В этом месяце событий нет.") %}{% endif %}
-<div class="surface hidden p-0 md:block md:p-0">
-    <table class="calendar-table">
-        <thead><tr>{% for day in weekdays %}<th scope="col">{{ day }}</th>{% endfor %}</tr></thead>
-        <tbody>
+{% if not has_entries %}{% empty_state _("В этом месяце событий нет.") %}{% endif %}
+<div class="md:bg-white md:rounded-lg">
+    <table class="calendar-table block md:table">
+        <thead class="hidden md:table-header-group"><tr>{% for weekday in weekdays %}<th scope="col">{{ weekday }}</th>{% endfor %}</tr></thead>
+        <tbody class="block space-y-3 md:table-row-group md:space-y-0">
         {% for week in weeks %}
-        <tr>{% for cell in week %}
-            <td>{% if cell.day %}<span class="font-semibold">{{ cell.day }}</span>
-                {% include "calendar/entries.html" with entries=cell.entries %}{% endif %}
+        <tr class="contents md:table-row">{% for cell in week %}
+            <td class="{% if cell.entries %}block rounded-lg bg-white md:table-cell{% else %}hidden md:table-cell{% endif %}">
+                {% if cell.day %}
+                <span class="font-semibold md:hidden">{{ cell.day|date:"d.m.Y" }}</span>
+                <span class="hidden font-semibold md:inline">{{ cell.day.day }}</span>
+                {% include "calendar/entries.html" with entries=cell.entries %}
+                {% if cell.remaining %}
+                <a class="text-sm text-navy hover:underline" href="{% url 'calendar_agenda' cell.day|date:'Y-m-d' %}">{% blocktranslate with count=cell.remaining %}ещё {{ count }}{% endblocktranslate %}</a>
+                {% endif %}
+                {% endif %}
             </td>
         {% endfor %}</tr>
         {% endfor %}
         </tbody>
     </table>
-</div>
-<div class="space-y-3 md:hidden">
-    {% for day, entries in agenda %}
-    <section class="surface">
-        <h3 class="font-semibold">{{ day|date:"d.m.Y" }}</h3>
-        {% include "calendar/entries.html" %}
-    </section>
-    {% endfor %}
 </div>
 {% endblock %}

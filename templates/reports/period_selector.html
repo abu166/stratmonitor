@@ -1,0 +1,17 @@
+{% load i18n %}
+{% if periods %}
+<form class="surface actions" method="get" action="{% url 'plan:detail' event.pk %}">
+    {% if tab == "documents" %}<input type="hidden" name="tab" value="documents">{% endif %}
+    {% if origin %}<input type="hidden" name="from" value="{{ origin }}">{% endif %}
+    <div class="field">
+        <label for="report-period">{% translate "Отчётный период" %}</label>
+        <select id="report-period" name="period">
+            {% if not period %}<option value="">{% translate "Выберите период" %}</option>{% endif %}
+            {% for option in periods %}
+            <option value="{{ option.pk }}" {% if option.pk == period.pk %}selected{% endif %}>{{ option }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <button type="submit" class="button self-end">{% translate "Показать" %}</button>
+</form>
+{% endif %}

@@ -7,3 +7,7 @@ Alpine.data("siteNavigation", siteNavigation);
 Alpine.start();
 setupAssignmentForms();
 setupEventChat();
+
+if (document.querySelector("[data-import-wait]")) {
+    window.setTimeout(() => window.location.reload(), 3000);
+}

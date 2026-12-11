@@ -1,7 +1,8 @@
 {% load i18n ui %}
-{% for evidence_period, can_delete, chains in evidence_groups %}
+{% include "reports/period_selector.html" %}
+{% if chains %}
 <section class="surface">
-    <h2>{{ evidence_period }}</h2>
+    <h2>{{ period }}</h2>
     <ul class="divide-y divide-slate-200">
     {% for chain in chains %}
         <li class="space-y-2 py-3">
@@ -21,6 +22,7 @@
     {% endfor %}
     </ul>
 </section>
-{% empty %}
+{% include "components/pagination.html" %}
+{% else %}
     {% empty_state _("Подтверждающих документов пока нет.") %}
-{% endfor %}
+{% endif %}

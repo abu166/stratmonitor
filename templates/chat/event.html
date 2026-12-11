@@ -1,9 +1,10 @@
 {% load i18n l10n ui %}
-{% if poll_chat %}{% url 'plan:chat:updates' event.pk as chat_url %}
-{{ chat_url|json_script:"chat-poll-url" }}{% endif %}
+{% if poll_chat %}{{ chat_config|json_script:"chat-poll-url" }}{% endif %}
 <section class="surface space-y-4">
     <h2>{% translate "Чат мероприятия" %}</h2>
-    {% if chat_older_url %}<a class="button" href="{{ chat_older_url }}">{% translate "Показать ранее" %}</a>{% endif %}
+    {% if chat_older_url or poll_chat %}
+    <a id="event-chat-older" class="button" href="{{ chat_older_url|default:chat_latest_url }}"{% if not chat_older_url %} hidden{% endif %}>{% translate "Показать ранее" %}</a>
+    {% endif %}
     {% if not poll_chat %}<a class="button" href="{{ chat_latest_url }}">{% translate "К последним сообщениям" %}</a>{% endif %}
     <ol id="event-chat" class="divide-y divide-slate-200" aria-live="polite">
         {% for entry in chat_messages %}

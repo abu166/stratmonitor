@@ -1,0 +1,20 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Обработка импорта · СтратМонитор" %}{% endblock %}
+{% block content %}
+<div class="surface">
+    <h1>{% if building %}{% translate "Подготовка предпросмотра" %}{% else %}{% translate "Применение импорта" %}{% endif %}</h1>
+    <p>{{ batch.original_name }}</p>
+    {% if pending %}
+        <p data-import-wait role="status">{{ job.get_status_display }}</p>
+        <a class="button" href="{% url 'import_wait' batch.pk %}">{% translate "Обновить статус" %}</a>
+    {% else %}
+        <p role="alert">{{ batch.summary.work_error|default:_("Не удалось обработать импорт. Повторите попытку.") }}</p>
+        {% if building %}
+            <a class="button" href="{% url 'import_mapping' batch.pk %}">{% translate "Вернуться к сопоставлению" %}</a>
+        {% else %}
+            <a class="button" href="{% url 'import_preview' batch.pk %}">{% translate "Вернуться к предпросмотру" %}</a>
+        {% endif %}
+    {% endif %}
+</div>
+{% endblock %}
