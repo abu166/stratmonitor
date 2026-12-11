@@ -113,16 +113,10 @@ class ImportantContactForm(forms.ModelForm):
 
 class AuditFilterForm(forms.Form):
     user = forms.ModelChoiceField(queryset=User.objects.all(), required=False, label=_("Пользователь"))
-    action = forms.ChoiceField(required=False, label=_("Действие"))
+    action = forms.ChoiceField(choices=[("", _("Все действия")), *AuditAction.choices],
+                               required=False, label=_("Действие"))
     date_from = forms.DateField(required=False, label=_("Дата с"), widget=DateInput)
     date_to = forms.DateField(required=False, label=_("Дата по"), widget=DateInput)
-
-    def __init__(self, *args, actions=(), **kwargs):
-        super().__init__(*args, **kwargs)
-        labels = dict(AuditAction.choices)
-        self.fields["action"].choices = [("", _("Все действия"))] + [
-            (action, labels.get(action, action)) for action in actions
-        ]
 
     def clean(self):
         cleaned = super().clean()

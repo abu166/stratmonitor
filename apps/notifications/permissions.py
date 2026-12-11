@@ -16,8 +16,14 @@ def visible_notifications(user, *, include_digest_entries=True):
     return notifications.prefetch_related(digest_entries(user)) if include_digest_entries else notifications
 
 
-def digest_entries(user):
-    entries = DigestEntry.objects.filter(event__in=Event.objects.visible_to(user))
+def visible_digest_entries(user):
+    return DigestEntry.objects.filter(event__in=Event.objects.visible_to(user))
+
+
+def digest_entries(user, *, limit=None):
+    entries = visible_digest_entries(user)
+    if limit is not None:
+        entries = entries[:limit]
     return Prefetch("digest_entries", queryset=entries, to_attr="visible_digest_entries")
 
 
@@ -25,7 +31,7 @@ def latest_notifications(user, notifications):
     latest = list(notifications[:10])
     digests = [item for item in latest if item.kind == WEEKLY_DIGEST]
     if digests:
-        prefetch_related_objects(digests, digest_entries(user))
+        prefetch_related_objects(digests, digest_entries(user, limit=3))
     return latest
 
 

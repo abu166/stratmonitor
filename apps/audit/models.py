@@ -58,6 +58,7 @@ class AuditLog(models.Model):
         indexes = [
             models.Index(fields=["subject_type", "subject_id", "-created_at"], name="audit_subject"),
             models.Index(fields=["-created_at", "-id"], name="audit_recent"),
+            models.Index(fields=["action", "-created_at", "-id"], name="audit_action_recent"),
         ]
 
     delete = immutable
@@ -82,3 +83,18 @@ class AuditLog(models.Model):
 
     def get_subject_type_display(self):
         return SUBJECT_LABELS.get(self.subject_type, _("Запись"))
+
+
+class EventAuditLink(models.Model):
+    event = models.ForeignKey("plan.Event", on_delete=models.CASCADE)
+    audit = models.ForeignKey(AuditLog, on_delete=models.PROTECT)
+    created_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "event_audit_links"
+        constraints = [
+            models.UniqueConstraint(fields=["event", "audit"], name="event_audit_unique"),
+        ]
+        indexes = [
+            models.Index(fields=["event", "-created_at", "-audit"], name="event_audit_recent"),
+        ]

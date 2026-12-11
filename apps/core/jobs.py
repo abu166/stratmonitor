@@ -18,7 +18,9 @@ logger = logging.getLogger(__name__)
 LEASE = timedelta(minutes=5)
 MAX_ATTEMPTS = 3
 MAIL_JOBS = {"send_mail", "send_password_link"}
-KNOWN_JOBS = MAIL_JOBS | {"generate_export"}
+EXPORT_JOBS = {"generate_export"}
+IMPORT_JOBS = {"build_import_preview", "commit_import"}
+KNOWN_JOBS = MAIL_JOBS | EXPORT_JOBS | IMPORT_JOBS
 TERMINAL_STATUSES = (JobStatus.DONE, JobStatus.FAILED)
 
 
@@ -37,6 +39,7 @@ class Job(models.Model):
         constraints = [models.CheckConstraint(condition=Q(status__in=JobStatus.values), name="job_valid_status")]
         indexes = [
             models.Index(fields=["status", "run_after"], name="job_queue_scan"),
+            models.Index(fields=["name", "status", "run_after"], name="job_named_queue_scan"),
             models.Index(fields=["status", "locked_until"], name="job_claim_scan"),
         ]
 
@@ -188,6 +191,10 @@ def dispatch(job):
         from apps.exports.jobs import GenerateExportJob
 
         return GenerateExportJob.run(**job.payload, job=job)
+    elif job.name in IMPORT_JOBS:
+        from apps.imports.jobs import run_import
+
+        return run_import(job)
     else:
         raise ValueError(f"Unknown job name: {job.name}")
 

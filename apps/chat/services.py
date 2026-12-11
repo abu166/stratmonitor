@@ -1,3 +1,4 @@
+from functools import partial
 from hashlib import sha256
 
 from django.db import transaction
@@ -16,13 +17,14 @@ from apps.plan.models import Event
 from apps.plan.recipients import executor_users
 
 from .models import EventMessage
-from .permissions import can_post_message
+from .permissions import can_post_message, with_chat_access
 
 
 @transaction.atomic
 def post_message(event, author, body, *, token=None):
-    event = get_object_or_404(for_update(Event.objects.visible_to(author)), pk=event.pk)
-    authorize(author, can_post_message, event)
+    visible = with_chat_access(Event.objects.visible_to(author), author)
+    event = get_object_or_404(for_update(visible), pk=event.pk)
+    authorize(author, partial(can_post_message, event_is_visible=True), event)
     submission = claim_submission(author, token, "chat_message")
     if submission is not None and submission.result_id is not None:
         return get_object_or_404(EventMessage, pk=submission.result_id, event=event, user=author)
@@ -48,7 +50,10 @@ def message_queryset(event):
     return event.messages.select_related("user").order_by("pk")
 
 
-def message_page(event, *, before=None, size=50):
+CHAT_PAGE_SIZE = 50
+
+
+def message_page(event, *, before=None, size=CHAT_PAGE_SIZE):
     messages = message_queryset(event)
     if before is not None:
         messages = messages.filter(pk__lt=before)

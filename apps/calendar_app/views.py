@@ -1,6 +1,9 @@
+from datetime import date
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -9,13 +12,14 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from apps.core.authz import authorize
 from apps.core.locking import for_update
+from apps.core.pagination import paginate
 from apps.core.revisions import RevisionConflict, check_revision, show_conflict
 from apps.core.submissions import claim_submission, remember_result
 
 from .forms import MonthForm, PersonalEventCreateForm, PersonalEventDeleteForm, PersonalEventEditForm
 from .models import PersonalEvent
 from .permissions import can_delete_personal_event, can_edit_personal_event, can_view_personal_event
-from .queries import month_context
+from .queries import calendar_entries, month_context, month_end
 
 
 @login_required
@@ -25,6 +29,22 @@ def index(request):
     form.is_valid()
     month = form.cleaned_data.get("month") or timezone.localdate().replace(day=1)
     return render(request, "calendar/index.html", month_context(request.user, month) | {"month_form": form})
+
+
+@login_required
+@require_safe
+def agenda(request, day):
+    try:
+        selected = date.fromisoformat(day)
+    except ValueError as error:
+        raise Http404 from error
+    if selected.isoformat() != day:
+        raise Http404
+    month = selected.replace(day=1)
+    entries = calendar_entries(request.user, selected, selected, through=month_end(month)).get(selected, [])
+    return render(request, "calendar/agenda.html", {
+        "day": selected, "month": month.isoformat()[:7], "page": paginate(request, entries),
+    })
 
 
 @login_required

@@ -1,3 +1,5 @@
+from datetime import date, datetime, time, timedelta
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -10,13 +12,13 @@ from django.views.decorators.http import require_POST, require_safe
 from apps.accounts.forms import PasswordLinkForm
 from apps.accounts.permissions import can_manage_user
 from apps.audit.models import AuditLog
+from apps.audit.pagination import audit_page
 from apps.audit.permissions import can_view_audit_log
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize, role_required
 from apps.core.enums import AuditAction, Role
 from apps.core.locking import for_update, lock_users
 from apps.core.revisions import RevisionConflict, check_revision, show_conflict
-from apps.core.pagination import paginate
 from apps.core.ratelimit import rate_limit
 from apps.reports.models import ReportingPeriod
 from apps.reports.permissions import can_manage_period
@@ -109,14 +111,16 @@ def period_state(request, pk, *, close):
 def audit_view(request):
     authorize(request.user, can_view_audit_log)
     entries = AuditLog.objects.select_related("user")
-    actions = entries.order_by("action").values_list("action", flat=True).distinct()
-    form = AuditFilterForm(request.GET, actions=actions)
+    form = AuditFilterForm(request.GET)
     if form.is_valid():
-        for field, lookup in (
-            ("user", "user"), ("action", "action"), ("date_from", "created_at__date__gte"),
-            ("date_to", "created_at__date__lte"),
-        ):
-            value = form.cleaned_data[field]
-            if value:
-                entries = entries.filter(**{lookup: value})
-    return render(request, "admin/audit.html", {"form": form, "page": paginate(request, entries)})
+        values = form.cleaned_data
+        for field in ("user", "action"):
+            if values[field]:
+                entries = entries.filter(**{field: values[field]})
+        zone = timezone.get_default_timezone()
+        if values["date_from"] and values["date_from"] > date.min:
+            entries = entries.filter(created_at__gte=datetime.combine(values["date_from"], time.min, zone))
+        if values["date_to"] and values["date_to"] < date.max:
+            end = values["date_to"] + timedelta(days=1)
+            entries = entries.filter(created_at__lt=datetime.combine(end, time.min, zone))
+    return render(request, "admin/audit.html", {"form": form, "page": audit_page(request, entries)})
