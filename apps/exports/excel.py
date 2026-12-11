@@ -10,20 +10,20 @@ from openpyxl.utils import get_column_letter
 
 from apps.core.private_files import open_private
 from apps.analytics.metrics import DEPARTMENT_HEADERS, STATUS_LABELS
-from apps.core.decimals import PORTABLE_DECIMAL_DIGITS
 from apps.reports.deadlines import DeadlineResolver
 
 from .data import date_label
 
+EXCEL_SIGNIFICANT_DIGITS = 15
 INVALID_XML = re.compile(r"[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]")
 
 
 class SafeCell:
     @staticmethod
     def set(cell, value):
-        if isinstance(value, Decimal) and len("".join(map(str, value.as_tuple().digits)).rstrip("0")) > PORTABLE_DECIMAL_DIGITS:
+        if isinstance(value, Decimal) and len("".join(map(str, value.as_tuple().digits)).rstrip("0")) > EXCEL_SIGNIFICANT_DIGITS:
             value = format(value, "f")
-        if isinstance(value, int) and not isinstance(value, bool) and len(str(abs(value)).rstrip("0")) > PORTABLE_DECIMAL_DIGITS:
+        if isinstance(value, int) and not isinstance(value, bool) and len(str(abs(value)).rstrip("0")) > EXCEL_SIGNIFICANT_DIGITS:
             value = str(value)
         if not isinstance(value, (str, Promise)):
             cell.value = value

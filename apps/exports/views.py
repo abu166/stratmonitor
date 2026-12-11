@@ -24,11 +24,12 @@ def index(request):
     form = ExportRequestForm(request.POST if request.method == "POST" else None,
                              events=Event.objects.visible_to(request.user))
     if request.method == "POST" and form.is_valid():
-        request_export(request, form.cleaned_data["format"], form.export_filters())
+        request_export(request, form.cleaned_data["format"], form.export_filters(), token=form.cleaned_data["token"])
         return redirect("exports")
     page = paginate(request, Export.objects.filter(user=request.user).order_by("-created_at", "-pk"))
     available = available_exports(request.user, page)
-    return render(request, "exports/index.html", {"form": form, "page": page, "available": available})
+    rows = [(export, RegenerateExportForm(prefix=f"export-{export.pk}")) for export in page]
+    return render(request, "exports/index.html", {"form": form, "page": page, "available": available, "rows": rows})
 
 
 @role_required(Role.DSK, Role.LEADERSHIP)
@@ -37,8 +38,9 @@ def index(request):
 def regenerate(request, pk):
     export = get_object_or_404(Export, pk=pk, user=request.user, status=JobStatus.DONE)
     authorize(request.user, can_export, export)
-    if RegenerateExportForm(request.POST).is_valid():
-        request_export(request, export.format, export.filters, previous=export)
+    form = RegenerateExportForm(request.POST, prefix=f"export-{pk}")
+    if form.is_valid():
+        request_export(request, export.format, export.filters, previous=export, token=form.cleaned_data["token"])
     return redirect("exports")
 
 

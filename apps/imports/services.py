@@ -11,6 +11,7 @@ from django.utils.translation import gettext as _
 
 from apps.core.authz import authorize
 from apps.core.enums import ImportStatus
+from apps.core.locking import for_update
 from apps.core.pagination import paginate
 from apps.core.private_files import open_private, private_directory
 from apps.plan.models import Event, StrategicPlan
@@ -50,7 +51,7 @@ def upload_batch(user, upload):
 
 @transaction.atomic
 def save_mapping(user, batch, headers, index, data, mapping):
-    batch = ImportBatch.objects.select_for_update().get(pk=batch.pk, user=user)
+    batch = for_update(ImportBatch.objects.all()).get(pk=batch.pk, user=user)
     authorize(user, can_import, batch)
     if batch.status == ImportStatus.COMMITTED:
         raise ValidationError(_("Этот импорт уже применён."))
@@ -100,7 +101,7 @@ def build_preview(user, batch, mapping_key):
 
 @transaction.atomic
 def _save_preview(user, mapped, table):
-    batch = ImportBatch.objects.select_for_update().get(pk=mapped.pk, user=user)
+    batch = for_update(ImportBatch.objects.all()).get(pk=mapped.pk, user=user)
     if batch.status != ImportStatus.MAPPED or batch.summary.get("mapping_key") != mapped.summary["mapping_key"]:
         raise ValidationError(_("Сопоставление изменилось. Откройте его заново."))
     if batch.headers != table.headers:
@@ -120,6 +121,7 @@ def _save_preview(user, mapped, table):
     batch.status = ImportStatus.PREVIEWED
     batch.summary |= {
         "preview_key": str(uuid4()),
+        "period_revision": period.revision,
         "unknown_status_rows": [row.row_number for row in rows if row.parsed.get("unknown_status")],
         **Counter(row.action for row in rows),
     }

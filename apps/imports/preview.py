@@ -78,13 +78,13 @@ def unavailable_row(number, raw):
 
 
 class ImportPreview:
-    def __init__(self, user, plan, period=None, *, lock=False):
+    def __init__(self, user, plan, period=None):
         self.plan = plan
         self.period = period
         self.directions = Direction.objects.filter(strategic_plan=plan).in_bulk()
         self.by_number = {direction.number: direction for direction in self.directions.values()}
         events = Event.objects.visible_to(user).filter(strategic_plan=plan)
-        self.events = events.select_for_update() if lock else events
+        self.events = events
         self.names = defaultdict(dict)
         for department in Department.objects.filter(is_active=True):
             for name in {department.name, department.short_name}:
@@ -107,9 +107,9 @@ class ImportPreview:
             unavailable.update(Event.objects.filter(strategic_plan=self.plan, code__in=selected - visible.keys())
                                .values_list("code", flat=True))
             if self.period and visible:
-                reports.update({event_id: (state, status) for event_id, state, status in EventReport.objects.filter(
+                reports.update({report.event_id: report for report in EventReport.objects.filter(
                     reporting_period=self.period, event_id__in=[event.pk for event in visible.values()],
-                ).values_list("event_id", "state", "execution_status")})
+                ).only("event", "state", "execution_status", "revision")})
         rows = []
         for number, raw in source_rows:
             code = raw.get("code", "")
@@ -150,7 +150,7 @@ class ImportPreview:
             errors.append(_("Укажите хотя бы одного исполнителя."))
         parsed.update(executors=executors, comment=values.get("comment", ""),
                       status_text=values.get("status", ""), event=event.pk if event else None,
-                      updated_at=event.updated_at.isoformat() if event else None)
+                      event_revision=event.revision if event else None)
         parsed["status"] = STATUSES.get(normalized(parsed["status_text"]).translate(STATUS_TRANSLATION))
         parsed["unknown_status"] = bool(parsed["status_text"] and not parsed["status"])
         self._values(raw, values, event, parsed, errors, unit)
@@ -159,9 +159,13 @@ class ImportPreview:
                 event.validate_target_type(previous_type=event.target_type, target_type=parsed["target_type"])
             except ValidationError as error:
                 errors.extend(error.messages)
-        if self.period and (raw.get("actual") or parsed["status_text"] or (report and parsed["comment"])):
-            report_state, execution_status = report or (None, None)
-            parsed.update(report_state=report_state, execution_status=execution_status)
+        if self.period:
+            parsed["report_version"] = {"pk": report.pk, "revision": report.revision} if report else "absent"
+            if self.period.closed_at:
+                errors.append(ReportWorkflow.editability_error(self.period, None))
+        if self.period and (raw.get("actual") or parsed["status_text"] or parsed["comment"]):
+            report_state = report.state if report else None
+            parsed["report_state"] = report_state
             review_only = (
                 report_state in ReportWorkflow.reviewed_states and parsed["status"]
                 and not raw.get("actual") and not parsed["comment"]
@@ -170,10 +174,8 @@ class ImportPreview:
                 parsed["review_only"] = True
                 if self._plan_changes(event, parsed):
                     errors.append(_("Строка изменения статуса отчёта не может изменять мероприятие или исполнителей."))
-            elif error := ReportWorkflow.editability_error(self.period, report_state):
+            elif not self.period.closed_at and (error := ReportWorkflow.editability_error(self.period, report_state)):
                 errors.append(error)
-        elif self.period and self.period.closed_at:
-            errors.append(ReportWorkflow.editability_error(self.period, None))
         action = ImportAction.SKIP if errors else ImportAction.UPDATE if event else ImportAction.CREATE
         return ImportRow(row_number=number, raw=raw, parsed=parsed, errors=errors, action=action)
 

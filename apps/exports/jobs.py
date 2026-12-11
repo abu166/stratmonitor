@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 from shutil import rmtree
 from uuid import uuid4
@@ -9,14 +10,18 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from apps.core.enums import ExportFormat, JobStatus
+from apps.core.jobs import fail_job, finish_job
+from apps.core.locking import for_update
 from apps.core.private_files import private_directory
 
 from .archive import EvidenceZipBuilder
 from .data import ExportData
 from .excel import ExcelReportBuilder
 from .models import Export
-from .permissions import can_export
 from .word import WordReportBuilder
+
+
+logger = logging.getLogger(__name__)
 
 
 class GenerateExportJob:
@@ -26,9 +31,9 @@ class GenerateExportJob:
     @classmethod
     @transaction.atomic
     def start(cls, export_id, job):
-        if job is not None and not job.claim().select_for_update().first():
+        if job is not None and not for_update(job.claim()).first():
             return None
-        export = Export.objects.select_for_update().filter(pk=export_id, status=JobStatus.QUEUED).first()
+        export = for_update(Export.objects.all()).filter(pk=export_id, status=JobStatus.QUEUED).first()
         if export is not None:
             export.status = JobStatus.RUNNING
             export.path = (Path("exports") / str(export.user_id) / f"{uuid4()}.{export.format}").as_posix()
@@ -37,9 +42,9 @@ class GenerateExportJob:
 
     @staticmethod
     def _lock_attempt(export, job):
-        if job is not None and not job.claim().select_for_update().first():
+        if job is not None and not for_update(job.claim()).first():
             return False
-        return Export.objects.select_for_update().filter(
+        return for_update(Export.objects.all()).filter(
             pk=export.pk, status=JobStatus.RUNNING, path=export.path,
         ).first() is not None
 
@@ -61,57 +66,70 @@ class GenerateExportJob:
     def run(cls, export_id, job=None):
         export = cls.start(export_id, job)
         if export is None:
-            return
+            return fail_job(job) if job is not None else "failed"
         try:
-            if not can_export(export.user, export):
-                raise ValidationError(_("Доступ к выгрузке отозван."))
             output = cls.prepare(export, job)
             if output is None:
-                return
+                return "lease_lost"
             cls._generate(export, output)
-            cls.finish(export, job, output=output)
+            return cls.finish(export, job, output=output)
         except Exception as error:
             export.error = " ".join(error.messages) if isinstance(error, ValidationError) else _(
                 "Не удалось сформировать выгрузку.",
             )
-            cls.finish(export, job)
-            raise
+            result = cls.finish(export, job)
+            if job is None:
+                raise
+            return result
 
     @classmethod
     @transaction.atomic
     def finish(cls, export, job, *, output=None):
         if not cls._lock_attempt(export, job):
-            return
+            return "lease_lost"
         destination, workspace = cls._paths(export)
         if output is not None:
             output.replace(destination)
-        else:
-            destination.unlink(missing_ok=True)
-        cls._remove_workspace(workspace)
         export.status = JobStatus.DONE if output is not None else JobStatus.FAILED
         if output is None:
             export.path, export.source_scope = "", {}
         export.finished_at = timezone.now()
         export.save(update_fields=["status", "path", "source_scope", "error", "finished_at", "updated_at"])
+        if job is not None:
+            if output is not None:
+                finish_job(job)
+            else:
+                fail_job(job)
+        cls.cleanup_after_commit(destination, workspace, discard_output=output is None)
+        return export.status
 
     @staticmethod
-    def _remove_workspace(workspace):
-        try:
-            rmtree(workspace)
-        except FileNotFoundError:
-            pass
+    def cleanup_after_commit(destination, workspace, *, discard_output):
+        def cleanup():
+            if discard_output:
+                try:
+                    destination.unlink(missing_ok=True)
+                except OSError:
+                    logger.warning("export_artifact_cleanup_failed")
+            try:
+                rmtree(workspace)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                logger.warning("export_workspace_cleanup_failed")
+
+        transaction.on_commit(cleanup, robust=True)
 
     @classmethod
     def recover(cls, export_id, status, error):
-        export = Export.objects.select_for_update().filter(pk=export_id).first()
+        export = for_update(Export.objects.all()).filter(pk=export_id).first()
         if export is None:
             return JobStatus.FAILED
         if export.status in {JobStatus.DONE, JobStatus.FAILED}:
             return export.status
         if export.path:
             destination, workspace = cls._paths(export)
-            destination.unlink(missing_ok=True)
-            cls._remove_workspace(workspace)
+            cls.cleanup_after_commit(destination, workspace, discard_output=True)
         export.path, export.source_scope = "", {}
         export.status = status
         export.error = error if status == JobStatus.FAILED else ""
@@ -121,7 +139,7 @@ class GenerateExportJob:
 
     @classmethod
     def _generate(cls, export, output):
-        data = ExportData(export.user, export.filters)
+        data = ExportData.materialize(export.user_id, export.filters)
         cls.builders[export.format]().build(data, output)
         export.source_scope = {
             "events": sorted({result.event.pk for result in data.results}),

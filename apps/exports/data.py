@@ -1,6 +1,8 @@
 from datetime import date
 
 from django.contrib.contenttypes.prefetch import GenericPrefetch
+from django.core.exceptions import ValidationError
+from django.db import connection, transaction
 from django.db.models import Prefetch
 from django.utils.translation import gettext as _
 
@@ -14,6 +16,9 @@ from apps.core.system_settings import current_settings
 from apps.plan.models import EventAssignee
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.models import Attachment, EventReport
+
+
+from .permissions import can_export
 
 
 def date_label(value):
@@ -32,6 +37,19 @@ def actual_and_target(event, report):
 
 
 class ExportData:
+    @classmethod
+    def materialize(cls, user_id, filters):
+        # Django TestCase can wrap work in a transaction. Production calls run at the outermost level.
+        already_atomic = connection.in_atomic_block
+        with transaction.atomic(durable=True):
+            if connection.vendor == "postgresql" and not already_atomic:
+                with connection.cursor() as cursor:
+                    cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            user = User.objects.get(pk=user_id)
+            if not can_export(user):
+                raise ValidationError(_("Доступ к выгрузке отозван."))
+            return cls(user, filters)
+
     def __init__(self, user, filters):
         self.start = date.fromisoformat(filters["start"])
         self.end = date.fromisoformat(filters["end"])

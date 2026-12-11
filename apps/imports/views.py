@@ -10,14 +10,15 @@ from apps.core.authz import authorize, role_required
 from apps.core.enums import ImportStatus, Role
 from apps.core.pagination import paginate
 from apps.core.ratelimit import rate_limit
+from apps.core.revisions import show_conflict
 
-from .commit import ImportCommitter
+from .commit import ImportCommitter, ImportPreviewConflict
 from .forms import BuildPreviewForm, ImportCommitForm, ImportMappingForm, ImportUploadForm, SelectTableForm
 from .mapping import ImportMapper
 from .models import ImportBatch
 from .permissions import can_import
 from .readers import batch_reader
-from .services import build_preview, owned_batch, preview_page, record_failure, save_mapping, upload_batch
+from .services import build_preview, owned_batch, preview_page, save_mapping, upload_batch
 
 
 @role_required(Role.DSK)
@@ -107,12 +108,12 @@ def preview(request, pk):
         if request.method == "POST" and form.is_valid():
             try:
                 ImportCommitter(request).commit(batch, **form.cleaned_data)
-            except IntegrityError:
-                record_failure(batch, ImportStatus.PREVIEWED, "preview_key", str(form.cleaned_data["preview_key"]),
-                               _("Данные изменились. Сформируйте предпросмотр заново."))
-                return redirect("import_mapping", pk=pk)
-            except ValidationError as error:
-                form.add_error(None, error)
+            except (IntegrityError, ValidationError) as error:
+                if isinstance(error, IntegrityError):
+                    error = ImportPreviewConflict()
+                response = show_conflict(request, form, error)
+                if response is not None:
+                    return response
             else:
                 messages.success(request, _("Импорт применён."))
                 return redirect("import_preview", pk=pk)

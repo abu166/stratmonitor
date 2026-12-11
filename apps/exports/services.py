@@ -2,18 +2,24 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 
 from apps.audit.services import AuditLogger
 from apps.core.enums import AuditAction
 from apps.core.jobs import enqueue, run_job
+from apps.core.submissions import claim_submission, remember_result
 
 from .models import Export
 from .permissions import exports_with_visible_sources
 
 
 @transaction.atomic
-def request_export(request, export_format, filters, *, previous=None):
+def request_export(request, export_format, filters, *, previous=None, token=None):
+    submission = claim_submission(request.user, token, "export")
+    if submission is not None and submission.result_id is not None:
+        return get_object_or_404(Export, pk=submission.result_id, user=request.user)
     export = Export.objects.create(user=request.user, format=export_format, filters=filters)
+    remember_result(submission, export.pk)
     changes = {"format": export.format, **export.filters}
     if previous is not None:
         changes["previous_export_id"] = previous.pk

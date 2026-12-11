@@ -3,22 +3,29 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.utils.translation import gettext as _
+from django.db.models import Q
+from django.utils.translation import gettext as _, gettext_lazy
 
 from apps.accounts.models import Department, User
 from apps.audit.services import AuditLogger, snapshot
 from apps.core.authz import authorize
-from apps.core.enums import AuditAction, ImportAction, ImportStatus, ReportState, TargetType
+from apps.core.enums import AuditAction, ImportAction, ImportStatus, ReportState, Role, TargetType
+from apps.core.locking import for_update, lock_rows, lock_users
+from apps.core.revisions import RevisionConflict
 from apps.plan.forms import EventForm
-from apps.plan.models import Event, StrategicPlan
+from apps.plan.models import Direction, Event, EventAssignee, StrategicPlan
 from apps.plan.services import notify_deadline, persist_event, save_assignments
 from apps.plan.visibility import assignment_types
-from apps.reports.models import ReportingPeriod
+from apps.reports.models import EventReport, ReportingPeriod
 from apps.reports.workflow import ReportWorkflow
 
 from .models import ImportBatch
 from .permissions import can_import
 from .preview import ImportPreview
+
+
+class ImportPreviewConflict(RevisionConflict):
+    message = gettext_lazy("Данные изменились после предпросмотра. Сформируйте предпросмотр заново.")
 
 
 class ImportCommitter:
@@ -29,22 +36,37 @@ class ImportCommitter:
 
     @transaction.atomic
     def commit(self, batch, *, apply_statuses, preview_key):
-        batch = ImportBatch.objects.select_for_update().get(pk=batch.pk, user=self.user)
+        batch = for_update(ImportBatch.objects.all()).get(pk=batch.pk, user=self.user)
         authorize(self.user, can_import, batch)
         if batch.status != ImportStatus.PREVIEWED or batch.summary.get("preview_key") != str(preview_key):
             raise ValidationError(_("Предпросмотр изменился. Откройте его заново."))
-        plan = StrategicPlan.objects.select_for_update().filter(pk=batch.summary["plan"]).first()
-        period = ReportingPeriod.objects.filter(pk=batch.summary["period"]).first()
-        if plan is None or period is None:
-            raise ValidationError(_("План или отчётный период больше недоступен."))
-
-        preview = ImportPreview(self.user, plan, period, lock=True)
         rows = list(batch.rows.exclude(action=ImportAction.SKIP))
+        plan_id, period_id = batch.summary["plan"], batch.summary["period"]
+        direction_ids = {row.parsed["direction"] for row in rows}
+        events = Event.objects.visible_to(self.user).filter(
+            strategic_plan_id=plan_id, code__in={row.parsed["code"] for row in rows},
+        )
+        locked = lock_rows(
+            StrategicPlan.objects.filter(pk=plan_id),
+            Direction.objects.filter(Q(pk__in=direction_ids) | Q(strategic_plan_id=plan_id)),
+            ReportingPeriod.objects.filter(pk=period_id),
+            events,
+            EventReport.objects.filter(event_id__in=events.values("pk"), reporting_period_id=period_id),
+        )
+        self._lock_actor_and_assignees(rows, locked[Event])
+        plan = locked[StrategicPlan].get(plan_id)
+        period = locked[ReportingPeriod].get(period_id)
+        directions = locked[Direction]
+        if (plan is None or period is None or period.closed_at
+                or period.revision != batch.summary.get("period_revision")
+                or any(pk not in directions or directions[pk].strategic_plan_id != plan_id for pk in direction_ids)):
+            raise ImportPreviewConflict
         if not rows:
             raise ValidationError(_("Нет строк для применения."))
-        current = preview.rows((row.row_number, row.raw) for row in rows)
+
+        current = ImportPreview(self.user, plan, period).rows((row.row_number, row.raw) for row in rows)
         if any(old.action != new.action or old.parsed != new.parsed for old, new in zip(rows, current, strict=True)):
-            raise ValidationError(_("Данные изменились. Сформируйте предпросмотр заново."))
+            raise ImportPreviewConflict
         applicable = [row for row in current if apply_statuses or not row.parsed.get("review_only")]
         if not applicable:
             raise ValidationError(_("Для обновления статусов отчётов отметьте «Применить статусы из файла»."))
@@ -55,6 +77,17 @@ class ImportCommitter:
         AuditLogger.record(AuditAction.IMPORT, batch, request=self.request,
                            changes={"plan": plan.pk, "period": period.pk, "rows": len(applicable),
                                     "apply_statuses": apply_statuses})
+
+    def _lock_actor_and_assignees(self, rows, events):
+        executors = [executor for row in rows for executor in row.parsed["executors"]]
+        departments = {executor["id"] for executor in executors if executor["kind"] == "department"}
+        officials = {executor["id"] for executor in executors if executor["kind"] == "official"}
+        responsible = EventAssignee.objects.filter(
+            event_id__in=events, assignable_id__in=departments, responsible_user__isnull=False,
+        ).values_list("responsible_user_id", flat=True)
+        self.user = lock_users(self.user, *(officials | set(responsible)), roles=(Role.DSK,))[self.user.pk]
+        self.workflow.actor = self.user
+        list(for_update(Department.objects.filter(pk__in=departments)))
 
     def _apply(self, values, period, apply_statuses):
         event_id = values["event"]
@@ -76,7 +109,9 @@ class ImportCommitter:
         event.target_type = values["target_type"]
         event.target_value = Decimal(values["target"]) if values["target"] is not None else None
         event.deadline = date.fromisoformat(values["deadline"])
-        changed_deadline = persist_event(self.request, event, before)
+        changed_deadline = persist_event(
+            self.request, event, before, fields=("direction", "code", "title", "unit", "target_type", "target_value", "deadline"),
+        )
         if values["executors"]:
             self._assign(event, values["executors"])
         if changed_deadline:
@@ -106,7 +141,7 @@ class ImportCommitter:
             department = executor["kind"] == "department"
             target = departments.get(pk) if department else officials.get(pk)
             if target is None:
-                raise ValidationError(_("Исполнитель больше недоступен. Сформируйте предпросмотр заново."))
+                raise ImportPreviewConflict
             old = previous.get(((department_type if department else user_type).pk, pk))
             responsible = old.responsible_user if old else None
             assignments.append({

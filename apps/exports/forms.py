@@ -3,10 +3,10 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.analytics.forms import ReportingFilters
 from apps.core.enums import ExportFormat
-from apps.core.forms import DateInput
+from apps.core.forms import DateInput, SubmissionForm
 
 
-class ExportRequestForm(ReportingFilters):
+class ExportRequestForm(ReportingFilters, SubmissionForm):
     format = forms.ChoiceField(choices=ExportFormat.choices, label=_("Формат"))
     start = forms.DateField(label=_("Начало диапазона"), widget=DateInput)
     end = forms.DateField(label=_("Конец диапазона"), widget=DateInput)
@@ -28,5 +28,5 @@ class ExportRequestForm(ReportingFilters):
         }
 
 
-class RegenerateExportForm(forms.Form):
+class RegenerateExportForm(SubmissionForm):
     """The owned source export supplies all parameters."""
