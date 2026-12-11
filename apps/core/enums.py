@@ -54,6 +54,10 @@ class Half(models.IntegerChoices):
     SECOND = 2, _("Второй период")
 
 
+PERIOD_MONTHS = {Half.FIRST: _("Январь — сентябрь"), Half.SECOND: _("Октябрь — декабрь")}
+UNASSESSED_LABEL = _("Не оценено")
+
+
 class JobStatus(models.TextChoices):
     QUEUED = "queued", _("В очереди")
     RUNNING = "running", _("Выполняется")

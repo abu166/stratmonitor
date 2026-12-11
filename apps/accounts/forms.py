@@ -3,7 +3,7 @@ from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.forms import ActionForm
-from apps.core.revisions import RevisionForm
+from apps.core.revisions import RevisionForm, RevisionModelForm
 from apps.core.system_settings import current_settings
 
 from .models import User, UserManager
@@ -55,7 +55,7 @@ class SignOutForm(ActionForm):
     pass
 
 
-class MailPreferenceForm(forms.ModelForm):
+class MailPreferenceForm(RevisionModelForm):
     mail_optional = forms.BooleanField(label=_("Получать необязательные письма"), required=False)
 
     def __init__(self, *args, **kwargs):
@@ -66,3 +66,9 @@ class MailPreferenceForm(forms.ModelForm):
     class Meta:
         model = User
         fields = ("mail_optional", "show_mobile_in_contacts")
+
+
+class PasswordLinkRequestForm(forms.Form):
+    email = forms.EmailField(
+        label=_("Электронная почта"), widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+    )

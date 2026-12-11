@@ -1,3 +1,5 @@
+from typing import ClassVar
+
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractUser
 from django.db import models
@@ -11,9 +13,9 @@ from apps.core.models import RevisionedModel, TimestampedModel
 class Department(TimestampedModel, RevisionedModel):
     name = models.CharField(_("Название"), max_length=255)
     short_name = models.CharField(_("Краткое название"), max_length=80)
-    landline = models.CharField(_("Городской телефон"), max_length=40, null=True, blank=True)
-    room = models.CharField(_("Кабинет"), max_length=40, null=True, blank=True)
-    email = models.EmailField(_("Электронная почта"), null=True, blank=True)
+    landline = models.CharField(_("Городской телефон"), max_length=40, null=True, blank=True)  # noqa: DJ001 - nullable per SPEC §3.
+    room = models.CharField(_("Кабинет"), max_length=40, null=True, blank=True)  # noqa: DJ001 - nullable per SPEC §3.
+    email = models.EmailField(_("Электронная почта"), null=True, blank=True)  # noqa: DJ001 - nullable per SPEC §3.
     head_user = models.ForeignKey(
         "accounts.User", on_delete=models.SET_NULL, null=True, blank=True,
         related_name="headed_departments", verbose_name=_("Руководитель"),
@@ -71,7 +73,7 @@ class User(AbstractUser, TimestampedModel, RevisionedModel):
 
     objects = UserManager()
     USERNAME_FIELD = "email"
-    REQUIRED_FIELDS = []
+    REQUIRED_FIELDS: ClassVar[list[str]] = []
 
     class Meta:
         db_table = "users"

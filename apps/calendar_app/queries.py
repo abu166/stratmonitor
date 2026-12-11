@@ -8,12 +8,13 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.utils.translation import gettext as _, gettext_lazy
 
-from apps.core.enums import ExecutionStatus, ReportState
+from apps.core.enums import UNASSESSED_LABEL, ExecutionStatus, ReportState
 from apps.plan.models import Event
+from apps.plan.navigation import card_url
 from apps.plan.queries import annotate_reporting
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.models import EventReport, ReportingPeriod
-from apps.reports.obligations import Obligation, outstanding_obligations
+from apps.reports.obligations import Obligation, effective_deadline_expression, outstanding_obligations
 
 DAY_PREVIEW_SIZE = 4
 
@@ -27,36 +28,35 @@ def deadline_entry(label, url, *, status=None, show_status=False):
     status = ExecutionStatus(status) if status else None
     return {
         "label": label, "url": url, "color": status.color if status else "bg-slate-100 text-slate-700",
-        "status_label": (status.label if status else _("Не оценено")) if show_status else None,
+        "status_label": (status.label if status else UNASSESSED_LABEL) if show_status else None,
     }
 
 
-def calendar_entries(user, start, end, *, through=None):
+def calendar_entries(user, start, end, *, through=None, origin=""):
     days = defaultdict(list)
     period = DeadlineResolver.current_period()
     events = Event.objects.visible_to(user)
     for event in annotate_reporting(events.filter(deadline__range=(start, end)), period):
         days[event.deadline].append(deadline_entry(
             _("%(code)s · %(title)s") % {"code": event.code, "title": event.title},
-            reverse_lazy("plan:detail", args=[event.pk]), status=event.current_status, show_status=True,
+            card_url(event.pk, origin=origin), status=event.current_status, show_status=True,
         ))
     if period:
         outstanding = outstanding_obligations(events=events, period=period, through=through or end, due_range=(start, end))
-        reports = EventReport.objects.filter(event__in=events, reporting_period=period).filter(
-            Q(deadline_override__range=(start, end))
-            | Q(deadline_override__isnull=True, reporting_period__submission_deadline__range=(start, end)),
-        ).select_related("event", "reporting_period")
+        reports = EventReport.objects.filter(event__in=events, reporting_period=period).alias(
+            effective_deadline=effective_deadline_expression(),
+        ).filter(effective_deadline__range=(start, end)).select_related("event", "reporting_period")
         if not period.closed_at:
             reports = reports.filter(state__in=[ReportState.SUBMITTED, ReportState.ACCEPTED])
         for item in chain(outstanding, (Obligation(report.event, period, report) for report in reports)):
             days[item.deadline].append(deadline_entry(
                 _("Отчёт · %(code)s") % {"code": item.event.code},
-                reverse_lazy("plan:detail", args=[item.event.pk], query={"period": period.pk}),
+                card_url(item.event.pk, period.pk, origin=origin),
                 status=item.report.execution_status if item.report else None, show_status=True,
             ))
     for reporting_period in ReportingPeriod.objects.filter(submission_deadline__range=(start, end)):
         days[reporting_period.submission_deadline].append(deadline_entry(
-            _("Приём отчётов · %(period)s") % {"period": reporting_period}, reverse_lazy("plan:index", query={"period": reporting_period.pk}),
+            reporting_period.option_label, reverse_lazy("plan:index", query={"period": reporting_period.pk}),
         ))
     zone = timezone.get_default_timezone()
     personal = user.personal_events.all()
@@ -83,10 +83,10 @@ def month_end(month):
     return month.replace(day=monthrange(month.year, month.month)[1])
 
 
-def month_context(user, month):
+def month_context(user, month, *, origin=""):
     year, number = month.year, month.month
     end = month_end(month)
-    days = calendar_entries(user, month, end)
+    days = calendar_entries(user, month, end, origin=origin)
     def cell(number):
         if not number:
             return {}

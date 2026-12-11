@@ -66,6 +66,6 @@ def bootstrap(email, name, send_email):
     user = User.objects.create_user(email, first_name=name, role=Role.ADMIN, is_active=True)
     AuditLogger.record(AuditAction.CREATE, user, changes={"role": Role.ADMIN, "source": "bootstrap_admin"})
     if send_email:
-        queue_password_link(user)
+        queue_password_link(user, origin="bootstrap_admin")
     AuditLogger.record(AuditAction.PASSWORD_LINK, user, changes={"delivery": "email" if send_email else "terminal"})
     return user

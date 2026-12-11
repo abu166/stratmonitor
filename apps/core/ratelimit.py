@@ -6,10 +6,11 @@ from time import time
 
 from django.conf import settings
 from django.db import transaction
-from django.http import HttpResponse
+from django.shortcuts import render
+from django.urls import reverse
 from django.utils import timezone
-from django.utils.translation import gettext as _
 
+from .locking import for_update
 from .models import RateLimitBucket
 
 
@@ -50,7 +51,7 @@ def retry_after(key, limit, seconds):
 @transaction.atomic
 def consume(key, units, limit, seconds):
     # PostgreSQL locks the bucket row; SQLite starts an IMMEDIATE transaction.
-    bucket, _created = RateLimitBucket.objects.select_for_update().get_or_create(
+    bucket, _created = for_update(RateLimitBucket.objects.all()).get_or_create(
         pk=key, defaults={"expires_at": timezone.now},
     )
     now = time()
@@ -68,14 +69,35 @@ def prune_expired_buckets():
     RateLimitBucket.objects.filter(expires_at__lte=timezone.now()).delete()
 
 
-def rate_limited_response(wait=None):
-    response = HttpResponse(_("Слишком много запросов. Повторите попытку позже."), status=429)
+def rate_limited_response(wait=None, *, request, action):
+    from apps.plan.navigation import report_post_back_url
+
+    match = request.resolver_match
+    retry_url = report_post_back_url(request, match)
+    if action.startswith("import") and match:
+        if match.url_name == "import_generate_preview":
+            retry_url = reverse("import_mapping", args=[match.kwargs["pk"]])
+        else:
+            retry_url = request.get_full_path()
+    elif action == "login":
+        retry_url = reverse("accounts:login")
+    elif action in {"password-link-request", "set-password"}:
+        retry_url = reverse("accounts:password_request")
+    elif action == "password-reset" and match:
+        retry_url = reverse("adminpanel:users_edit", args=[match.kwargs["pk"]])
+    elif action == "exports":
+        retry_url = reverse("exports")
+    if retry_url is None and request.method in {"GET", "HEAD"}:
+        retry_url = request.get_full_path()
+    response = render(request, "429.html", {
+        "retry_after": wait, "retry_url": retry_url, "choose_file": action in {"imports", "uploads"},
+    }, status=429)
     if wait is not None:
         response["Retry-After"] = str(wait)
     return response
 
 
-def rate_limit(action, limit, seconds, *, identity=None, cost=None,
+def rate_limit(action, *, identity=None, cost=None,
                methods=("POST", "PUT", "PATCH", "DELETE")):
     def decorator(view):
         @wraps(view)
@@ -86,11 +108,12 @@ def rate_limit(action, limit, seconds, *, identity=None, cost=None,
             if not units:
                 return view(request, *args, **kwargs)
             actor = identity(request) if identity else request.user.pk or client_ip(request)
+            limit, seconds = settings.STRATMONITOR["rate_limits"][action]
             if units > limit:
-                return rate_limited_response()
+                return rate_limited_response(request=request, action=action)
             wait = consume(bucket_key(action, actor), units, limit, seconds)
             if wait is not None:
-                return rate_limited_response(wait)
+                return rate_limited_response(wait, request=request, action=action)
             return view(request, *args, **kwargs)
         return limited
     return decorator

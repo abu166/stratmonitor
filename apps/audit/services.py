@@ -1,5 +1,6 @@
 from django.db import transaction
 
+from apps.accounts.models import User
 from apps.core.ratelimit import client_ip
 
 from apps.plan.models import Event
@@ -13,12 +14,20 @@ class AuditLogger:
     def record(action, subject, *, request=None, actor=None, changes=None):
         if actor is None and request is not None and request.user.is_authenticated:
             actor = request.user
+        changes = changes if changes is not None else {}
+        if isinstance(subject, User) and "phone_mobile" in changes:
+            changes = changes.copy()
+            mobile = changes.pop("phone_mobile")
+            changes["phone_mobile_changed"] = (
+                (mobile.get("before") or "") != (mobile.get("after") or "")
+                if isinstance(mobile, dict) else bool(mobile)
+            )
         entry = AuditLog.objects.create(
             user=actor,
             action=action,
             subject_type=subject._meta.model_name,
-            subject_id=str(subject.pk),
-            changes=changes if changes is not None else {},
+            subject_id=str(subject.pk) if subject.pk is not None else "",
+            changes=changes,
             ip=client_ip(request) if request is not None else None,
             user_agent=request.headers.get("User-Agent", "")[:1000] if request is not None else "",
         )

@@ -10,11 +10,11 @@ from apps.reports.files import AttachmentStorage
 
 
 class Command(BaseCommand):
-    help = "Создаёт демонстрационные данные СтратМонитора."
+    help = _("Создаёт демонстрационные данные СтратМонитора.")
 
     def add_arguments(self, parser):
-        parser.add_argument("--force", action="store_true", help="Разрешить запуск с DEBUG=False.")
-        parser.add_argument("--reset", action="store_true", help="Восстановить исходные значения демонстрационных записей.")
+        parser.add_argument("--force", action="store_true", help=_("Разрешить запуск с DEBUG=False."))
+        parser.add_argument("--reset", action="store_true", help=_("Восстановить исходные значения демонстрационных записей."))
 
     def handle(self, *args, **options):
         if not settings.DEBUG and not options["force"]:

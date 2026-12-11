@@ -11,7 +11,7 @@ from apps.plan.recipients import executor_users
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.models import ReportingPeriod
 from apps.reports.obligations import OUTSTANDING_STATES, outstanding_obligations
-from apps.reports.workflow import ReportWorkflow, lock_report_scope
+from apps.reports.workflow import ReportWorkflow, _lock_report_scope
 
 from .models import WEEKLY_DIGEST, NotificationLog, WeeklyDigestMarker
 from .services import enqueue_pending_mail, notify
@@ -33,7 +33,7 @@ class DeadlineLadder:
     @transaction.atomic
     def _send(self, item, dsk):
         try:
-            event, period, report = lock_report_scope(item.event.pk, item.period.pk)
+            event, period, report = _lock_report_scope(item.event.pk, item.period.pk)
         except (Event.DoesNotExist, ReportingPeriod.DoesNotExist):
             return
         if event.deleted_at or period.closed_at:
@@ -77,7 +77,8 @@ class DigestBuilder:
 
     def items(self):
         # The report date defines the horizon, including overdue items still requiring action.
-        limit = self.today + timedelta(days=14)
+        horizon = settings.STRATMONITOR["deadline_horizon_days"]
+        limit = self.today + timedelta(days=horizon)
         users = User.objects.filter(is_active=True, role__in=[Role.DEPT_HEAD, Role.STAFF, Role.OFFICIAL])
         for user in users.iterator():
             items = [
@@ -101,10 +102,12 @@ class WeeklyDigest:
 
     def run(self):
         today = self.builder.today
+        horizon = settings.STRATMONITOR["deadline_horizon_days"]
         week_start = today - timedelta(days=today.weekday())
         for user, items in self.builder.items():
             with transaction.atomic():
                 _marker, created = WeeklyDigestMarker.objects.get_or_create(user=user, week_start=week_start)
                 if created:
-                    notify([user], WEEKLY_DIGEST, None, _("Открытые задачи и сроки на ближайшие 14 дней"),
+                    title = _("Открытые задачи и сроки на ближайшие %(horizon)s дней") % {"horizon": horizon}
+                    notify([user], WEEKLY_DIGEST, None, title,
                            mail=True, digest_entries=list(self.builder.entries(items)))

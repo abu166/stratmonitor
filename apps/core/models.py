@@ -58,6 +58,9 @@ class SystemSettings(RevisionedModel):
             models.CheckConstraint(condition=models.Q(max_upload_mb__gte=1), name="system_settings_upload_limit"),
         ]
 
+    def __str__(self):
+        return self.organization_name or str(_("Системные настройки"))
+
 
 class RateLimitBucket(models.Model):
     key = models.CharField(max_length=64, primary_key=True)
@@ -66,6 +69,9 @@ class RateLimitBucket(models.Model):
 
     class Meta:
         db_table = "rate_limit_buckets"
+
+    def __str__(self):
+        return _("Лимит запросов (%(key)s)") % {"key": self.key}
 
 
 class SubmissionToken(models.Model):
@@ -78,6 +84,9 @@ class SubmissionToken(models.Model):
         db_table = "submission_tokens"
         constraints = [models.UniqueConstraint(fields=["actor", "token"], name="submission_actor_token_unique")]
 
+    def __str__(self):
+        return _("Одноразовый запрос №%(id)s (%(action)s)") % {"id": self.pk, "action": self.action}
+
 
 class PrivateFileDeletion(models.Model):
     path = models.CharField(max_length=255, unique=True)
@@ -86,5 +95,8 @@ class PrivateFileDeletion(models.Model):
     class Meta:
         db_table = "private_file_deletions"
 
+    def __str__(self):
+        return _("Удаление закрытого файла №%(id)s") % {"id": self.pk}
 
-from .jobs import Job  # noqa: E402,F401 - register the queue model
+
+from .jobs import Job as Job  # noqa: E402 - register the queue model

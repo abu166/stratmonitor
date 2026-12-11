@@ -14,12 +14,15 @@ from django.views.decorators.http import require_POST, require_http_methods
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize
 from apps.core.enums import AuditAction
-from apps.core.locking import for_update
+from apps.core.locking import for_update, lock_users
 from apps.core.ratelimit import bucket_key, client_ip, consume, rate_limit, rate_limited_response, retry_after
+from apps.core.revisions import RevisionConflict, check_revision, show_conflict
 
 from .credentials import credential_token_generator
-from .forms import EmailLoginForm, MailPreferenceForm, PasswordSetupForm, SignOutForm
+from .forms import EmailLoginForm, MailPreferenceForm, PasswordLinkRequestForm, PasswordSetupForm, SignOutForm
+from .models import User, UserManager
 from .permissions import can_view_profile
+from .services import queue_password_link
 
 
 class EmailLoginView(LoginView):
@@ -30,23 +33,24 @@ class EmailLoginView(LoginView):
     def post(self, request, *args, **kwargs):
         ip = client_ip(request)
         email = request.POST.get("username", "").strip().lower()
+        pair_limit, self.failure_window = settings.STRATMONITOR["rate_limits"]["login-failures"]
         self.failure_limits = (
             (bucket_key("login-ip-failures", ip), settings.LOGIN_IP_FAILURE_LIMIT),
-            (bucket_key("login-failures", (email, ip)), 5),
+            (bucket_key("login-failures", (email, ip)), pair_limit),
         )
         for key, limit in self.failure_limits:
-            wait = retry_after(key, limit, 60)
+            wait = retry_after(key, limit, self.failure_window)
             if wait is not None:
-                return rate_limited_response(wait)
+                return rate_limited_response(wait, request=request, action="login")
         return super().post(request, *args, **kwargs)
 
     def form_invalid(self, form):
         with transaction.atomic():
             # Recheck under lock, starting with the IP to bound email bucket creation.
             for key, limit in self.failure_limits:
-                wait = consume(key, 1, limit, 60)
+                wait = consume(key, 1, limit, self.failure_window)
                 if wait is not None:
-                    return rate_limited_response(wait)
+                    return rate_limited_response(wait, request=self.request, action="login")
         return super().form_invalid(form)
 
     @transaction.atomic
@@ -59,7 +63,22 @@ class EmailLoginView(LoginView):
         return response
 
 
-@method_decorator(rate_limit("set-password", 5, 60, identity=client_ip), name="dispatch")
+@require_http_methods(["GET", "HEAD", "POST"])
+@rate_limit("password-link-request", identity=client_ip)
+def password_request(request):
+    form = PasswordLinkRequestForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        email = UserManager.normalize_email(form.cleaned_data["email"])
+        with transaction.atomic():
+            user = User.objects.filter(email=email, is_active=True).first() or User()
+            AuditLogger.record(AuditAction.PASSWORD_LINK, user, request=request, changes={"origin": "self_service"})
+            if settings.PUBLIC_BASE_URL:
+                queue_password_link(user, origin="self_service")
+        return redirect("accounts:password_requested")
+    return render(request, "accounts/password_request.html", {"form": form})
+
+
+@method_decorator(rate_limit("set-password", identity=client_ip), name="dispatch")
 class PasswordSetupView(PasswordResetConfirmView):
     template_name = "accounts/set_password.html"
     form_class = PasswordSetupForm
@@ -78,8 +97,6 @@ class PasswordSetupView(PasswordResetConfirmView):
     @transaction.atomic
     def post(self, request, *args, **kwargs):
         # Re-check the token after serializing concurrent password submissions.
-        from .models import User
-
         if self.user is not None:
             self.user = for_update(User.objects.filter(pk=self.user.pk)).first()
         session_token = request.session.get(INTERNAL_RESET_SESSION_TOKEN)
@@ -103,8 +120,19 @@ def profile(request):
     authorize(request.user, can_view_profile, request.user)
     form = MailPreferenceForm(request.POST if request.method == "POST" else None, instance=request.user)
     if request.method == "POST" and form.is_valid():
-        user = form.save(commit=False)
-        user.save(update_fields=[*form.Meta.fields, "updated_at"])
-        messages.success(request, _("Настройки профиля сохранены."))
-        return redirect("accounts:profile")
+        try:
+            with transaction.atomic():
+                user = lock_users(request.user, roles=(request.user.role,))[request.user.pk]
+                authorize(user, can_view_profile, user)
+                check_revision(user, form.cleaned_data["revision"])
+                for field in form.Meta.fields:
+                    setattr(user, field, form.cleaned_data[field])
+                user.save(update_fields=[*form.Meta.fields, "updated_at"])
+        except RevisionConflict as error:
+            response = show_conflict(request, form, error)
+            if response is not None:
+                return response
+        else:
+            messages.success(request, _("Настройки профиля сохранены."))
+            return redirect("accounts:profile")
     return render(request, "accounts/profile.html", {"form": form})

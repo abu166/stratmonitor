@@ -1,5 +1,6 @@
 from django.db import models
 from django.urls import reverse
+from django.utils.translation import gettext as _
 
 from apps.core.models import TimestampedModel
 from apps.plan.navigation import card_url
@@ -17,6 +18,9 @@ class NotificationLog(models.Model):
     class Meta:
         db_table = "notification_logs"
         constraints = [models.UniqueConstraint(fields=["user", "event_report", "kind"], name="notification_log_unique")]
+
+    def __str__(self):
+        return _("Уведомление по отчёту №%(report)s") % {"report": self.event_report_id}
 
 
 class Notification(TimestampedModel):
@@ -38,6 +42,9 @@ class Notification(TimestampedModel):
             models.Index(fields=["user", "-created_at", "-id"], name="notification_recent"),
         ]
 
+    def __str__(self):
+        return _("Уведомление №%(id)s") % {"id": self.pk}
+
     @property
     def target_url(self):
         if self.personal_event_id:
@@ -46,10 +53,6 @@ class Notification(TimestampedModel):
             return card_url(self.event_id, self.period_id, fragment="review" if self.kind == "ReportSubmitted" else "")
         return ""
 
-    @property
-    def display_text(self):
-        return "\n".join([self.text, *(entry.text for entry in getattr(self, "visible_digest_entries", ()))])
-
 
 class DigestEntry(models.Model):
     notification = models.ForeignKey(Notification, on_delete=models.CASCADE, related_name="digest_entries")
@@ -57,13 +60,16 @@ class DigestEntry(models.Model):
     period = models.ForeignKey("reports.ReportingPeriod", on_delete=models.SET_NULL, null=True, blank=True)
     text = models.TextField()
 
-    @property
-    def target_url(self):
-        return card_url(self.event_id, self.period_id)
-
     class Meta:
         db_table = "notification_digest_entries"
         ordering = ("pk",)
+
+    def __str__(self):
+        return _("Строка сводки по мероприятию №%(event)s") % {"event": self.event_id}
+
+    @property
+    def target_url(self):
+        return card_url(self.event_id, self.period_id)
 
 
 class WeeklyDigestMarker(models.Model):
@@ -73,3 +79,9 @@ class WeeklyDigestMarker(models.Model):
     class Meta:
         db_table = "weekly_digest_markers"
         constraints = [models.UniqueConstraint(fields=["user", "week_start"], name="weekly_digest_user_week_unique")]
+
+    def __str__(self):
+        return _("Еженедельная сводка от %(date)s для пользователя №%(user)s") % {
+            "date": self.week_start.strftime("%d.%m.%Y") if self.week_start else "—",
+            "user": self.user_id,
+        }

@@ -5,15 +5,18 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST, require_safe
 
 from apps.accounts.forms import PasswordLinkForm
+from apps.accounts.models import User
 from apps.accounts.permissions import can_manage_user
 from apps.audit.models import AuditLog
 from apps.audit.pagination import audit_page
 from apps.audit.permissions import can_view_audit_log
+from apps.audit.presentation import audit_entry
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize, role_required
 from apps.core.enums import AuditAction, Role
@@ -28,8 +31,23 @@ from .services import revoke_sessions, send_password_link
 
 
 @role_required(Role.ADMIN)
+@require_safe
+def confirm_user_action(request, pk, *, password):
+    user = get_object_or_404(User, pk=pk)
+    authorize(request.user, can_manage_user, user)
+    if password and not user.is_active:
+        raise Http404
+    route = "adminpanel:password_link" if password else "adminpanel:end_sessions"
+    form_type = PasswordLinkForm if password else RevokeSessionsForm
+    return render(request, "admin/confirm_user_action.html", {
+        "target": user, "password": password, "form": form_type(revision=user.revision),
+        "action_url": reverse(route, args=[pk]), "cancel_url": reverse("adminpanel:users_edit", args=[pk]),
+    })
+
+
+@role_required(Role.ADMIN)
 @require_POST
-@rate_limit("password-reset", 5, 60)
+@rate_limit("password-reset")
 def password_link(request, pk):
     return user_action(request, pk, PasswordLinkForm, send_password_link,
                        _("Ссылка «Установить пароль» поставлена в очередь на отправку."))
@@ -123,4 +141,9 @@ def audit_view(request):
         if values["date_to"] and values["date_to"] < date.max:
             end = values["date_to"] + timedelta(days=1)
             entries = entries.filter(created_at__lt=datetime.combine(end, time.min, zone))
-    return render(request, "admin/audit.html", {"form": form, "page": audit_page(request, entries)})
+    page = audit_page(request, entries)
+    page["entries"] = [
+        audit_entry(entry, include_request=True, include_mobile=request.user.role == Role.ADMIN)
+        for entry in page["entries"]
+    ]
+    return render(request, "admin/audit.html", {"form": form, "page": page})

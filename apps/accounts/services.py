@@ -14,21 +14,30 @@ from apps.core.jobs import enqueue, run_job
 
 from .credentials import credential_token_generator
 from .models import User
+from .permissions import can_manage_user
 
 
-def queue_password_link(user):
+def queue_password_link(user, *, origin, actor=None):
     if not settings.PUBLIC_BASE_URL:
         raise ValidationError(_("Для отправки ссылки настройте PUBLIC_BASE_URL."))
     job = enqueue("send_password_link", {
-        "user_id": user.pk, "credential_version": user.credential_version,
+        "user_id": user.pk, "credential_version": user.credential_version if user.pk else None,
+        "origin": origin, "actor_id": actor.pk if actor is not None else None,
     }, eager=False)
     if settings.JOBS_EAGER:
         transaction.on_commit(partial(run_job, job.pk), robust=True)
 
 
-def send_password_link_mail(user_id, credential_version=0):
-    user = User.objects.filter(pk=user_id, is_active=True, credential_version=credential_version).first()
-    if user is None:
+def send_password_link_mail(user_id, credential_version=0, *, origin=None, actor_id=None):
+    users = User.objects.in_bulk({pk for pk in (user_id, actor_id) if pk is not None})
+    user = users.get(user_id)
+    if user is None or not user.is_active or user.credential_version != credential_version:
+        return
+    if origin == "web":
+        actor = users.get(actor_id)
+        if actor is None or not can_manage_user(actor, user):
+            return
+    elif origin not in {"bootstrap_admin", "self_service"} or actor_id is not None:
         return
     if not settings.PUBLIC_BASE_URL:
         raise ValueError("PUBLIC_BASE_URL is required to send a password link.")

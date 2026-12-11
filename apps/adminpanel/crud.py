@@ -59,7 +59,7 @@ class Resource:
 class ResourceView(RoleRequiredMixin, View):
     resource = None
     action = "list"
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ("get", "post", "head", "options")
 
     @property
     def roles(self):

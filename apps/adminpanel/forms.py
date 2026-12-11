@@ -5,7 +5,7 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.models import Department, User
 from apps.contacts.models import ImportantContact
-from apps.core.enums import AuditAction, Role
+from apps.core.enums import PERIOD_MONTHS, AuditAction, Role
 from apps.core.forms import DateInput, LocalizedDecimalField
 from apps.core.models import SystemSettings
 from apps.core.revisions import RevisionForm, RevisionModelForm
@@ -43,7 +43,10 @@ class UserForm(RevisionModelForm):
         if role == Role.STAFF and department:
             responsible = responsible.exclude(assignable_id=department.pk)
         if responsible.exists():
-            self.add_error("department", _("Сначала смените ответственного в назначенных мероприятиях."))
+            self.show_responsible_guidance = True
+            self.add_error("department", _(
+                "Сначала смените ответственного в назначенных мероприятиях. Это может сделать руководитель департамента или ДСК."
+            ))
         for headed in self.instance.headed_departments.all():
             if role != Role.DEPT_HEAD or headed != department or not cleaned.get("is_active"):
                 self.add_error("department", _("Сначала смените руководителя в карточке департамента."))
@@ -77,6 +80,7 @@ class PeriodForm(RevisionModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["half"].choices = [("", _("Выберите период")), *PERIOD_MONTHS.items()]
         if self.instance.pk:
             for field in ("year", "half"):
                 self.fields[field].disabled = True
@@ -137,4 +141,7 @@ class SystemSettingsForm(RevisionModelForm):
         field = self.fields["max_upload_mb"]
         field.max_value = limit
         field.validators.append(MaxValueValidator(limit))
-        field.help_text = _("Верхняя граница: %(limit)s МБ.") % {"limit": limit}
+        field.help_text = _("Верхняя граница: %(limit)s МБ.") % {"limit": limit}
+        self.fields["partial_weight"].help_text = _(
+            "При весе 0,5 частично исполненное мероприятие учитывается как половина исполненного."
+        )

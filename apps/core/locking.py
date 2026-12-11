@@ -1,6 +1,7 @@
 from django.core.exceptions import PermissionDenied
 from django.db import connections
 from django.db.models import Q
+from django.http import Http404
 
 
 DOMAIN_ORDER = {
@@ -29,6 +30,7 @@ def lock_rows(*querysets):
 
 
 def lock_users(actor, *target_ids, roles, include_admins=False, department_id=None, delete=False):
+    """Lock users by PK after any domain rows and before department rows."""
     from apps.accounts.models import User
     from apps.core.enums import Role
 
@@ -42,4 +44,14 @@ def lock_users(actor, *target_ids, roles, include_admins=False, department_id=No
     if (current is None or not current.is_active or current.role not in roles
             or current.role != actor.role or current.credential_version != actor.credential_version):
         raise PermissionDenied
+    return users
+
+
+def lock_event_actor(actor, event, *target_ids):
+    """Reload the actor and recheck visibility after locking the event scope."""
+    from apps.plan.models import Event
+
+    users = lock_users(actor, *target_ids, roles=(actor.role,))
+    if not Event.objects.visible_to(users[actor.pk]).filter(pk=event.pk).exists():
+        raise Http404
     return users

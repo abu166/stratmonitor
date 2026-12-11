@@ -54,9 +54,9 @@ def save_record(request, form, before):
         AuditLogger.record(AuditAction.ROLE_CHANGED, instance, request=request, changes={"role": changes["role"]})
     if not creating and isinstance(instance, ReportingPeriod) and "submission_deadline" in changes:
         notify_period_deadline(instance)
-    if isinstance(instance, User) and instance.is_active and not instance.has_usable_password():
-        if creating or "is_active" in changes:
-            send_password_link(request, instance)
+    if (isinstance(instance, User) and instance.is_active and not instance.has_usable_password()
+            and (creating or "is_active" in changes)):
+        send_password_link(request, instance)
     return instance
 
 
@@ -76,7 +76,7 @@ def send_password_link(request, user):
     if not user.is_active:
         raise ValidationError(_("Активируйте учётную запись перед отправкой ссылки."))
     advance_credential_version(user)
-    queue_password_link(user)
+    queue_password_link(user, origin="web", actor=request.user)
     AuditLogger.record(AuditAction.PASSWORD_LINK, user, request=request)
 
 

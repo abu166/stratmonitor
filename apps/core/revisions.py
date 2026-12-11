@@ -3,6 +3,7 @@ from django.core.exceptions import ValidationError
 from django.http import JsonResponse
 from django.utils.translation import gettext_lazy as _
 
+from .forms import HiddenValue
 
 class RevisionConflict(ValidationError):
     message = _("Запись изменилась, пока вы её редактировали. Обновите страницу и проверьте актуальные данные.")
@@ -12,7 +13,7 @@ class RevisionConflict(ValidationError):
 
 
 class RevisionForm(forms.Form):
-    revision = forms.IntegerField(min_value=0, max_value=2**31 - 1, widget=forms.HiddenInput(attrs={"id": None}), label=_("Версия записи"))
+    revision = forms.IntegerField(min_value=0, max_value=2**31 - 1, widget=HiddenValue, label=_("Версия записи"))
 
     def __init__(self, *args, revision=0, **kwargs):
         super().__init__(*args, **kwargs)

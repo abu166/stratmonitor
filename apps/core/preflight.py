@@ -18,7 +18,7 @@ def valid_public_origin():
         url = urlsplit(settings.PUBLIC_BASE_URL)
         origin = f"https://{url.netloc}"
         return (url.scheme == "https" and url.hostname in settings.ALLOWED_HOSTS
-                and settings.PUBLIC_BASE_URL == origin and origin in settings.CSRF_TRUSTED_ORIGINS
+                and origin == settings.PUBLIC_BASE_URL and origin in settings.CSRF_TRUSTED_ORIGINS
                 and not url.username and "@" not in url.netloc
                 and (url.port is None or url.port > 0))
     except ValueError:

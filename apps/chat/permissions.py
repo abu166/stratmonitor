@@ -24,9 +24,5 @@ def can_read_chat(user, event, *, event_is_visible=False):
     return with_chat_access(Event.objects.visible_to(user), user).filter(pk=event.pk, chat_participant=True).exists()
 
 
-def can_view_message(user, message):
-    return can_read_chat(user, message.event)
-
-
 def can_post_message(user, event, *, chat_is_readable=False, event_is_visible=False):
     return not has_role(user, Role.ADMIN) and (chat_is_readable or can_read_chat(user, event, event_is_visible=event_is_visible))

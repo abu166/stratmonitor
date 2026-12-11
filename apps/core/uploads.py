@@ -1,17 +1,25 @@
+from urllib.parse import urlsplit
+
 from django.conf import settings
 from django.core.exceptions import RequestDataTooBig, TooManyFilesSent
 from django.core.files.uploadhandler import FileUploadHandler, StopUpload
-from django.http import HttpResponse
+from django.http import HttpResponse, QueryDict
 from django.template.loader import render_to_string
+from django.urls import Resolver404, resolve, reverse
 from django.utils.translation import gettext as _
+from django.views.decorators.http import require_safe
+
+from .typography import russian_count
 
 
 MIB = 1024**2
 
 
 def upload_limits_hint():
-    return _("На запрос: до %(count)s файлов общим размером до %(size)s МБ.") % {
-        "count": settings.DATA_UPLOAD_MAX_NUMBER_FILES, "size": settings.STRATMONITOR["upload_total_mb"],
+    count = settings.DATA_UPLOAD_MAX_NUMBER_FILES
+    return _("На запрос: до %(files)s общим размером до %(size)s МБ.") % {
+        "files": russian_count(count, _("файла"), _("файлов"), _("файлов")),
+        "size": settings.STRATMONITOR["upload_total_mb"],
     }
 
 
@@ -43,19 +51,41 @@ class UploadLimitsMiddleware:
                 length = 0
             budget = settings.STRATMONITOR["upload_total_mb"] * MIB + settings.DATA_UPLOAD_MAX_MEMORY_SIZE
             if length > budget:
-                return too_large()
+                return too_large(request)
             if request.content_type == "multipart/form-data":
                 aggregate = AggregateUploadLimit(request)
                 request.upload_handlers.insert(0, aggregate)
                 try:
                     # Parse before CSRF so an oversized submission produces the same 413 in development.
-                    request.POST
+                    _ = request.POST
                 except (RequestDataTooBig, TooManyFilesSent):
-                    return too_large()
+                    return too_large(request)
                 if aggregate.received > aggregate.limit:
-                    return too_large()
+                    return too_large(request)
         return self.get_response(request)
 
 
-def too_large():
-    return HttpResponse(render_to_string("413.html", {"upload_limits": upload_limits_hint()}), status=413)
+@require_safe
+def edge_too_large(request):
+    try:
+        source = urlsplit(request.headers.get("X-Upload-Source", ""))
+    except ValueError:
+        return too_large(request)
+    if source.scheme or source.netloc or not source.path.startswith("/"):
+        return too_large(request)
+    return too_large(request, path=source.path, query=QueryDict(source.query))
+
+
+def too_large(request, *, path=None, query=None):
+    from apps.plan.navigation import report_post_back_url
+
+    try:
+        match = resolve(path or request.path_info)
+    except Resolver404:
+        match = None
+    back_url = report_post_back_url(request, match, query=query)
+    if match and match.url_name == "imports":
+        back_url = reverse("imports")
+    return HttpResponse(render_to_string("413.html", {
+        "upload_limits": upload_limits_hint(), "back_url": back_url or reverse("home"),
+    }), status=413)

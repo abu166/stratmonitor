@@ -38,5 +38,12 @@ class SearchForm(forms.Form):
     q = forms.CharField(label=_("Поиск"), max_length=200, required=False)
 
 
+class HiddenValue(forms.HiddenInput):
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        context["widget"]["attrs"].pop("id", None)
+        return context
+
+
 class SubmissionForm(forms.Form):
-    token = forms.UUIDField(widget=forms.HiddenInput(attrs={"id": None}), initial=uuid4, label=_("Ключ отправки"))
+    token = forms.UUIDField(widget=HiddenValue, initial=uuid4, label=_("Ключ отправки"))

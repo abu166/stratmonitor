@@ -43,6 +43,9 @@ class Job(models.Model):
             models.Index(fields=["status", "locked_until"], name="job_claim_scan"),
         ]
 
+    def __str__(self):
+        return _("Задача №%(id)s — %(status)s") % {"id": self.pk, "status": self.get_status_display()}
+
     def claim(self):
         return Job.objects.filter(pk=self.pk, status=JobStatus.RUNNING, attempts=self.attempts)
 

@@ -28,7 +28,8 @@ def index(request):
     form = MonthForm(request.GET)
     form.is_valid()
     month = form.cleaned_data.get("month") or timezone.localdate().replace(day=1)
-    return render(request, "calendar/index.html", month_context(request.user, month) | {"month_form": form})
+    context = month_context(request.user, month, origin=request.get_full_path())
+    return render(request, "calendar/index.html", context | {"month_form": form})
 
 
 @login_required
@@ -41,7 +42,9 @@ def agenda(request, day):
     if selected.isoformat() != day:
         raise Http404
     month = selected.replace(day=1)
-    entries = calendar_entries(request.user, selected, selected, through=month_end(month)).get(selected, [])
+    entries = calendar_entries(
+        request.user, selected, selected, through=month_end(month), origin=request.get_full_path(),
+    ).get(selected, [])
     return render(request, "calendar/agenda.html", {
         "day": selected, "month": month.isoformat()[:7], "page": paginate(request, entries),
     })

@@ -2,7 +2,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from django.utils.translation import gettext_lazy as _
 
-from apps.core.enums import ExecutionStatus, ExportFormat, Half, ReportState, Role, TargetType
+from apps.core.enums import PERIOD_MONTHS, UNASSESSED_LABEL, ExecutionStatus, ExportFormat, ReportState, Role, TargetType
 
 
 FIELD_LABELS = {
@@ -48,12 +48,14 @@ FIELD_LABELS = {
     "number": _("Номер"),
     "observers": _("Наблюдатели"),
     "organization_name": _("Название организации"),
+    "origin": _("Источник"),
     "partial_weight": _("Вес частичного исполнения"),
     "patronymic": _("Отчество"),
     "period": _("Отчётный период"),
     "phone": _("Телефон"),
     "phone_internal": _("Внутренний номер"),
     "phone_mobile": _("Мобильный телефон"),
+    "phone_mobile_changed": _("Мобильный телефон изменён"),
     "plan": _("Стратегический план"),
     "plan_year": _("Год плана"),
     "position": _("Должность"),
@@ -90,15 +92,39 @@ FIELD_LABELS = {
     "year_from": _("Начальный год"),
     "year_to": _("Конечный год"),
 }
-STATUS_LABELS = dict(ExecutionStatus.choices) | {"unassessed": _("Не оценено")}
+STATUS_LABELS = dict(ExecutionStatus.choices) | {"unassessed": UNASSESSED_LABEL}
 ENUM_LABELS = dict.fromkeys(("status", "from_status", "to_status", "execution_status"), STATUS_LABELS) | {
     "role": dict(Role.choices), "state": dict(ReportState.choices), "target_type": dict(TargetType.choices),
-    "half": dict(Half.choices), "format": dict(ExportFormat.choices),
+    "half": PERIOD_MONTHS, "format": dict(ExportFormat.choices),
+    "origin": {"self_service": _("Самостоятельный запрос пользователя")},
 }
 DATE_FIELDS = {
     "approved_at", "closed_at", "date_from", "date_to", "deadline", "deadline_override", "deleted_at",
     "returned_at", "status_set_at", "submission_deadline", "submission_opens_on", "submitted_at", "submitted_deadline",
 }
+
+
+def without_mobile(value):
+    if isinstance(value, dict):
+        redacted = {key: without_mobile(item) for key, item in value.items() if key != "phone_mobile"}
+        if "phone_mobile" in value:
+            redacted["phone_mobile_changed"] = True
+        return redacted
+    if isinstance(value, list):
+        return [without_mobile(item) for item in value]
+    return value
+
+
+def audit_entry(entry, *, include_request=False, include_mobile=False):
+    changes = entry.changes if include_mobile else without_mobile(entry.changes)
+    result = {
+        "pk": entry.pk, "created_at": entry.created_at, "user": entry.user, "subject_id": entry.subject_id,
+        "get_action_display": entry.get_action_display(), "get_subject_type_display": entry.get_subject_type_display(),
+        "changes": changes, "localized_changes": audit_value(changes),
+    }
+    if include_request:
+        result.update(ip=entry.ip, user_agent=entry.user_agent)
+    return result
 
 
 def audit_value(value, field=None):

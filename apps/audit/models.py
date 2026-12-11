@@ -63,6 +63,9 @@ class AuditLog(models.Model):
 
     delete = immutable
 
+    def __str__(self):
+        return _("Запись журнала №%(id)s — %(action)s") % {"id": self.pk, "action": self.get_action_display()}
+
     def save(self, *args, **kwargs):
         if not self._state.adding or kwargs.get("force_update") or kwargs.get("update_fields") is not None:
             immutable()
@@ -98,3 +101,8 @@ class EventAuditLink(models.Model):
         indexes = [
             models.Index(fields=["event", "-created_at", "-audit"], name="event_audit_recent"),
         ]
+
+    def __str__(self):
+        return _("Мероприятие №%(event)s · запись журнала №%(audit)s") % {
+            "event": self.event_id, "audit": self.audit_id,
+        }

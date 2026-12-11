@@ -46,7 +46,7 @@ def post(request, pk):
     return save_message(request, event)
 
 
-@rate_limit("chat", 20, 60)
+@rate_limit("chat")
 def save_message(request, event):
     form = MessageForm(request.POST)
     if not form.is_valid():

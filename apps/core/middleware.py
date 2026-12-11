@@ -1,6 +1,7 @@
 import logging
 import re
 from time import monotonic
+from typing import ClassVar
 from uuid import uuid4
 
 from django.conf import settings
@@ -31,7 +32,7 @@ class EnsureUserIsActive:
 
 
 class SecurityHeadersMiddleware:
-    headers = {
+    headers: ClassVar[dict[str, str]] = {
         "Content-Security-Policy": (
             "default-src 'self'; script-src 'self' 'unsafe-eval'; "
             "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "

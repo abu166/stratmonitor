@@ -13,7 +13,7 @@ from apps.reports.models import Attachment
 
 from .enums import JobStatus
 from .models import PrivateFileDeletion
-from .private_files import artifact_path, remove_artifact
+from .private_files import remove_artifact
 
 logger = logging.getLogger(__name__)
 
@@ -85,8 +85,4 @@ def remove_orphan(relative):
     if any(model.objects.filter(path=relative).exists()
            for model in (Attachment, Export, ImportBatch, PrivateFileDeletion)):
         return False
-    path = artifact_path(relative, Path(relative).parent)
-    if not old_regular_file(path, orphan_cutoff()):
-        return False
-    path.unlink(missing_ok=True)
-    return True
+    return remove_artifact(relative, Path(relative).parent, older_than=orphan_cutoff())

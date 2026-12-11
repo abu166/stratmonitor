@@ -10,6 +10,7 @@ from django.utils.translation import gettext as _
 
 from apps.accounts.models import User
 from apps.core.jobs import enqueue, run_job
+from apps.core.locking import for_update
 from apps.core.system_settings import current_settings
 
 from .models import DigestEntry, Notification
@@ -58,9 +59,9 @@ def enqueue_pending_mail(ids=None):
 
 @transaction.atomic
 def enqueue_notification_mail(pk):
-    notification = Notification.objects.select_for_update().filter(
+    notification = for_update(Notification.objects.filter(
         pk=pk, mail_mandatory__isnull=False, mail_job__isnull=True,
-    ).first()
+    )).first()
     if notification is None:
         return None
     job = enqueue("send_mail", {
