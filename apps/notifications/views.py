@@ -1,4 +1,5 @@
 from django.contrib.auth.decorators import login_required
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -7,6 +8,7 @@ from django.views.decorators.http import require_POST
 from apps.core.authz import authorize
 
 from .forms import MarkAllReadForm, MarkReadForm
+from .models import Notification
 from .permissions import can_mark_all_read, can_mark_read, visible_notifications
 
 
@@ -24,7 +26,7 @@ def mark_read(request, pk):
     item = get_object_or_404(items, pk=pk)
     authorize(request.user, can_mark_read, item)
     if MarkReadForm(request.POST).is_valid():
-        items.filter(pk=item.pk, read_at__isnull=True).update(read_at=timezone.now())
+        unread_visible(request.user).filter(pk=item.pk).update(read_at=timezone.now())
     return back(request)
 
 
@@ -33,5 +35,10 @@ def mark_read(request, pk):
 def mark_all_read(request):
     authorize(request.user, can_mark_all_read)
     if MarkAllReadForm(request.POST).is_valid():
-        visible_notifications(request.user).filter(read_at__isnull=True).update(read_at=timezone.now())
+        unread_visible(request.user).update(read_at=timezone.now())
     return back(request)
+
+
+def unread_visible(user):
+    visible = visible_notifications(user, include_digest_entries=False).filter(pk=OuterRef("pk"))
+    return Notification.objects.filter(Exists(visible), user_id=user.pk, read_at__isnull=True)

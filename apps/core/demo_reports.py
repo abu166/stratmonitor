@@ -93,6 +93,10 @@ def reset_demo_report(report):
         path = (root / stored).resolve()
         if path.is_relative_to(directory):
             transaction.on_commit(partial(path.unlink, missing_ok=True), robust=True)
+    # Explicit demo reset removes the generated children before the protected parent.
+    for attachment in report.attachments.order_by("-version", "-pk"):
+        attachment.delete()
+    report.status_history.all().delete()
     report.delete()
 
 

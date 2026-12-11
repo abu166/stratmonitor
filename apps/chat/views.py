@@ -44,6 +44,6 @@ def save_message(request, event):
         from apps.plan.views import render_card
 
         return render_card(request, event, tab="chat", forms={"chat": form})
-    post_message(event, request.user, form.cleaned_data["body"])
+    post_message(event, request.user, form.cleaned_data["body"], token=form.cleaned_data["token"])
     return redirect(card_url(event.pk, request.GET.get("period"), tab="chat",
                              origin=card_origin(request), fragment="chat-end"))

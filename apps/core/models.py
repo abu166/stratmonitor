@@ -1,7 +1,8 @@
 from decimal import Decimal
 
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, router, transaction
+from django.db.models import F
 from django.utils.translation import gettext_lazy as _
 
 
@@ -13,7 +14,32 @@ class TimestampedModel(models.Model):
         abstract = True
 
 
-class SystemSettings(models.Model):
+class RevisionedModel(models.Model):
+    revision = models.PositiveIntegerField(default=1, editable=False)
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get("update_fields")
+        if self._state.adding or (fields is not None and not fields):
+            return super().save(*args, **kwargs)
+        if fields is not None:
+            kwargs["update_fields"] = {*fields, "revision"}
+        using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
+        previous_revision = self.revision
+        # Advance from the stored value even for callers holding an older instance.
+        self.revision = F("revision") + 1
+        try:
+            with transaction.atomic(using=using):
+                super().save(*args, **kwargs)
+                self.refresh_from_db(using=using, fields=["revision"])
+        except Exception:
+            self.revision = previous_revision
+            raise
+
+
+class SystemSettings(RevisionedModel):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     organization_name = models.CharField(_("Название организации"), max_length=200)
     partial_weight = models.DecimalField(
@@ -40,6 +66,25 @@ class RateLimitBucket(models.Model):
 
     class Meta:
         db_table = "rate_limit_buckets"
+
+
+class SubmissionToken(models.Model):
+    actor = models.ForeignKey("accounts.User", on_delete=models.CASCADE)
+    token = models.UUIDField()
+    action = models.CharField(max_length=40)
+    result_id = models.PositiveBigIntegerField(null=True)
+
+    class Meta:
+        db_table = "submission_tokens"
+        constraints = [models.UniqueConstraint(fields=["actor", "token"], name="submission_actor_token_unique")]
+
+
+class PrivateFileDeletion(models.Model):
+    path = models.CharField(max_length=255, unique=True)
+    directory = models.CharField(max_length=255)
+
+    class Meta:
+        db_table = "private_file_deletions"
 
 
 from .jobs import Job  # noqa: E402,F401 - register the queue model

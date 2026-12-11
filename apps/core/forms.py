@@ -1,4 +1,5 @@
 import re
+from uuid import uuid4
 
 from django import forms
 from django.utils.formats import get_format
@@ -35,3 +36,7 @@ class DateInput(forms.DateInput):
 
 class SearchForm(forms.Form):
     q = forms.CharField(label=_("Поиск"), max_length=200, required=False)
+
+
+class SubmissionForm(forms.Form):
+    token = forms.UUIDField(widget=forms.HiddenInput(attrs={"id": None}), initial=uuid4, label=_("Ключ отправки"))

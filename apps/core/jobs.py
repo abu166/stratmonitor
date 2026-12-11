@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from .enums import JobStatus
+from .locking import for_update
 
 logger = logging.getLogger(__name__)
 LEASE = timedelta(minutes=5)
@@ -63,7 +64,7 @@ def expired_jobs(now=None):
 
 @transaction.atomic
 def recover_job(pk):
-    job = expired_jobs().select_for_update().filter(pk=pk).first()
+    job = for_update(expired_jobs()).filter(pk=pk).first()
     if job is None:
         return
     job.status = JobStatus.FAILED if job.attempts >= MAX_ATTEMPTS else JobStatus.QUEUED
@@ -130,13 +131,13 @@ def run_job(pk, *, renew_lease=False):
     started = monotonic()
     with heartbeat(job, renew_lease):
         try:
-            dispatch(job)
+            result = dispatch(job)
         except Exception:
             outcome = fail_job(job)
             log_attempt(job, outcome, started, level=logging.ERROR)
         else:
-            outcome = "done" if finish_job(job) else "lease_lost"
-            log_attempt(job, outcome, started, level=logging.INFO)
+            outcome = result if result is not None else ("done" if finish_job(job) else "lease_lost")
+            log_attempt(job, outcome, started, level=logging.ERROR if outcome == JobStatus.FAILED else logging.INFO)
 
 
 def log_attempt(job, outcome, started, *, level):
@@ -152,6 +153,15 @@ def fail_job(job):
     retry = job.name in MAIL_JOBS and job.attempts < MAX_ATTEMPTS
     status = JobStatus.QUEUED if retry else JobStatus.FAILED
     code = "mail_delivery_failed" if job.name in MAIL_JOBS else "handler_failed"
+    if job.name == "generate_export":
+        from apps.exports.jobs import GenerateExportJob
+
+        if not for_update(job.claim()).exists():
+            return "lease_lost"
+        status = GenerateExportJob.recover(job.payload.get("export_id"), status, _("Не удалось сформировать выгрузку."))
+        if status == JobStatus.DONE:
+            return "done" if finish_job(job) else "lease_lost"
+
     updated = job.claim().update(
         status=status, error=code, locked_until=None, finished_at=None if retry else now,
         run_after=now + timedelta(minutes=job.attempts) if retry else job.run_after,
@@ -177,7 +187,7 @@ def dispatch(job):
     elif job.name == "generate_export":
         from apps.exports.jobs import GenerateExportJob
 
-        GenerateExportJob.run(**job.payload, job=job)
+        return GenerateExportJob.run(**job.payload, job=job)
     else:
         raise ValueError(f"Unknown job name: {job.name}")
 

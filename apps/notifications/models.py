@@ -64,3 +64,12 @@ class DigestEntry(models.Model):
     class Meta:
         db_table = "notification_digest_entries"
         ordering = ("pk",)
+
+
+class WeeklyDigestMarker(models.Model):
+    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE)
+    week_start = models.DateField()
+
+    class Meta:
+        db_table = "weekly_digest_markers"
+        constraints = [models.UniqueConstraint(fields=["user", "week_start"], name="weekly_digest_user_week_unique")]

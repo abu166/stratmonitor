@@ -1,13 +1,16 @@
 from django.core.exceptions import ValidationError
-from django.db import connection, transaction
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import F, Q
+from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from apps.accounts.models import Department, User
 from apps.accounts.services import queue_password_link
 from apps.audit.services import AuditLogger, changes_between, snapshot
 from apps.core.enums import AuditAction, Role
+from apps.core.locking import for_update, lock_users
 from apps.core.models import SystemSettings
+from apps.core.revisions import check_revision
 from apps.notifications.services import notify
 from apps.plan.models import Event, EventAssignee, EventObserver
 from apps.plan.recipients import executor_users
@@ -20,6 +23,17 @@ from apps.reports.obligations import outstanding_obligations
 def save_record(request, form, before):
     creating = form.instance.pk is None
     instance = form.save(commit=False)
+    fields = set(form.Meta.fields)
+    if isinstance(instance, ReportingPeriod):
+        fields -= {"year", "half"}
+    if isinstance(instance, Department) and instance.head_user_id:
+        from .forms import INELIGIBLE_HEAD
+
+        head = for_update(User.objects.filter(pk=instance.head_user_id)).first()
+        if not head or not head.is_active or head.role != Role.DEPT_HEAD or head.department_id != instance.pk:
+            raise ValidationError(INELIGIBLE_HEAD)
+    if hasattr(instance, "updated_at"):
+        fields.add("updated_at")
     if isinstance(instance, User):
         if creating:
             instance.set_unusable_password()
@@ -31,7 +45,8 @@ def save_record(request, form, before):
                 require_another_admin(instance)
             if deactivated or role_changed:
                 instance.credential_version += 1
-    instance.save()
+                fields.add("credential_version")
+    instance.save(update_fields=None if creating else fields)
     changes = changes_between(before, snapshot(instance, form.Meta.fields))
     if creating or changes:
         AuditLogger.record(AuditAction.CREATE if creating else AuditAction.UPDATE, instance, request=request, changes=changes)
@@ -79,12 +94,6 @@ def active_admins():
     return User.objects.filter(role=Role.ADMIN, is_active=True)
 
 
-def lock_active_admins():
-    # Use the same lock order even when administrators are editing each other.
-    admins = active_admins().order_by("pk")
-    list(admins.select_for_update(no_key=connection.features.has_select_for_no_key_update).values_list("pk", flat=True))
-
-
 def require_another_admin(user):
     if not active_admins().exclude(pk=user.pk).exists():
         raise ValidationError(_("Нельзя деактивировать, удалить или изменить роль последнего активного администратора."))
@@ -113,15 +122,28 @@ def check_deletable(request, instance):
         raise ValidationError(_("Сначала удалите назначения в мероприятиях."))
 
 
+def clear_department_links(instance):
+    # Django's SET_NULL collector does not advance linked records' revisions.
+    metadata = {"updated_at": timezone.now(), "revision": F("revision") + 1}
+    if isinstance(instance, User):
+        instance.headed_departments.update(head_user=None, **metadata)
+    elif isinstance(instance, Department):
+        instance.users.update(department=None, **metadata)
+
+
 @transaction.atomic
 def save_system_settings(request, data):
-    values, created = SystemSettings.objects.select_for_update().get_or_create(pk=1, defaults=data)
+    lock_users(request.user, roles=(Role.ADMIN,))
+    values_data = data.copy()
+    expected = values_data.pop("revision")
+    values, created = for_update(SystemSettings.objects.all()).get_or_create(pk=1, defaults=values_data)
+    check_revision(None if created else values, expected)
     if created:
-        AuditLogger.record(AuditAction.CREATE, values, request=request, changes=data)
+        AuditLogger.record(AuditAction.CREATE, values, request=request, changes=values_data)
         return
-    changes = changes_between(snapshot(values, data), data)
+    changes = changes_between(snapshot(values, values_data), values_data)
     if changes:
-        for field, value in data.items():
+        for field, value in values_data.items():
             setattr(values, field, value)
-        values.save(update_fields=data.keys())
+        values.save(update_fields=values_data.keys())
         AuditLogger.record(AuditAction.UPDATE, values, request=request, changes=changes)

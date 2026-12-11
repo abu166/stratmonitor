@@ -1,10 +1,10 @@
 from django.db import models
 from django.db.models import F, Q
 
-from apps.core.models import TimestampedModel
+from apps.core.models import RevisionedModel, TimestampedModel
 
 
-class PersonalEvent(TimestampedModel):
+class PersonalEvent(TimestampedModel, RevisionedModel):
     user = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="personal_events")
     title = models.CharField(max_length=255)
     notes = models.TextField(blank=True)

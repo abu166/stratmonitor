@@ -8,8 +8,11 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_http_methods, require_safe
 
 from apps.core.authz import authorize
+from apps.core.locking import for_update
+from apps.core.revisions import RevisionConflict, check_revision, show_conflict
+from apps.core.submissions import claim_submission, remember_result
 
-from .forms import MonthForm, PersonalEventDeleteForm, PersonalEventForm
+from .forms import MonthForm, PersonalEventCreateForm, PersonalEventDeleteForm, PersonalEventEditForm
 from .models import PersonalEvent
 from .permissions import can_delete_personal_event, can_edit_personal_event, can_view_personal_event
 from .queries import month_context
@@ -40,17 +43,32 @@ def edit(request, pk=None):
     if pk is not None:
         events = request.user.personal_events.all()
         if request.method == "POST":
-            events = events.select_for_update()
+            events = for_update(events)
         event = get_object_or_404(events, pk=pk)
     authorize(request.user, can_edit_personal_event, event)
     previous_reminder = event.remind_at
-    form = PersonalEventForm(request.POST if request.method == "POST" else None, instance=event)
+    form_type = PersonalEventCreateForm if pk is None else PersonalEventEditForm
+    form = form_type(request.POST if request.method == "POST" else None, instance=event)
     if request.method == "POST" and form.is_valid():
-        saved = form.save(commit=False)
-        if saved.remind_at != previous_reminder:
-            saved.reminded_at = None
-        saved.save()
-        return redirect("personal:detail", pk=saved.pk)
+        if pk is None:
+            submission = claim_submission(request.user, form.cleaned_data["token"], "personal_event")
+            if submission.result_id is None:
+                remember_result(submission, form.save().pk)
+            return redirect("personal:detail", pk=submission.result_id)
+        try:
+            check_revision(event, form.cleaned_data["revision"])
+        except RevisionConflict as error:
+            response = show_conflict(request, form, error)
+            if response is not None:
+                return response
+        else:
+            saved = form.save(commit=False)
+            fields = [*form.Meta.fields, "updated_at"]
+            if saved.remind_at != previous_reminder:
+                saved.reminded_at = None
+                fields.append("reminded_at")
+            saved.save(update_fields=fields)
+            return redirect("personal:detail", pk=saved.pk)
     return render(request, "calendar/personal_form.html", {"event": event, "form": form})
 
 
@@ -60,12 +78,20 @@ def edit(request, pk=None):
 def delete(request, pk):
     events = request.user.personal_events.all()
     if request.method == "POST":
-        events = events.select_for_update()
+        events = for_update(events, delete=True)
     event = get_object_or_404(events, pk=pk)
     authorize(request.user, can_delete_personal_event, event)
-    if request.method == "POST" and PersonalEventDeleteForm(request.POST).is_valid():
-        month = timezone.localtime(event.starts_at).strftime("%Y-%m")
-        event.delete()
-        messages.success(request, _("Личное событие удалено."))
-        return redirect(reverse("calendar", query={"month": month}))
-    return render(request, "calendar/personal_delete.html", {"event": event})
+    form = PersonalEventDeleteForm(request.POST if request.method == "POST" else None, revision=event.revision)
+    if request.method == "POST" and form.is_valid():
+        try:
+            check_revision(event, form.cleaned_data["revision"])
+        except RevisionConflict as error:
+            response = show_conflict(request, form, error)
+            if response is not None:
+                return response
+        else:
+            month = timezone.localtime(event.starts_at).strftime("%Y-%m")
+            event.delete()
+            messages.success(request, _("Личное событие удалено."))
+            return redirect(reverse("calendar", query={"month": month}))
+    return render(request, "calendar/personal_delete.html", {"event": event, "form": form})

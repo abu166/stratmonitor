@@ -3,7 +3,8 @@ from datetime import date
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from apps.core.forms import ActionForm
+from apps.core.forms import SubmissionForm
+from apps.core.revisions import RevisionForm, RevisionModelForm
 
 from .models import PersonalEvent
 
@@ -46,5 +47,13 @@ class PersonalEventForm(forms.ModelForm):
         return values
 
 
-class PersonalEventDeleteForm(ActionForm):
+class PersonalEventCreateForm(PersonalEventForm):
+    token = SubmissionForm.base_fields["token"]
+
+
+class PersonalEventEditForm(PersonalEventForm, RevisionModelForm):
+    pass
+
+
+class PersonalEventDeleteForm(RevisionForm):
     pass

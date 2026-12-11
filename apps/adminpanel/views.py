@@ -1,19 +1,21 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST, require_safe
 
 from apps.accounts.forms import PasswordLinkForm
-from apps.accounts.models import User
 from apps.accounts.permissions import can_manage_user
 from apps.audit.models import AuditLog
 from apps.audit.permissions import can_view_audit_log
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize, role_required
 from apps.core.enums import AuditAction, Role
+from apps.core.locking import for_update, lock_users
+from apps.core.revisions import RevisionConflict, check_revision, show_conflict
 from apps.core.pagination import paginate
 from apps.core.ratelimit import rate_limit
 from apps.reports.models import ReportingPeriod
@@ -27,28 +29,38 @@ from .services import revoke_sessions, send_password_link
 @require_POST
 @rate_limit("password-reset", 5, 60)
 def password_link(request, pk):
-    form = PasswordLinkForm(request.POST)
-    try:
-        with transaction.atomic():
-            user = get_object_or_404(User.objects.select_for_update(), pk=pk)
-            authorize(request.user, can_manage_user, user)
-            if form.is_valid():
-                send_password_link(request, user)
-            messages.success(request, _("Ссылка «Установить пароль» поставлена в очередь на отправку."))
-    except ValidationError as error:
-        messages.error(request, error.messages[0])
-    return redirect("adminpanel:users_edit", pk=pk)
+    return user_action(request, pk, PasswordLinkForm, send_password_link,
+                       _("Ссылка «Установить пароль» поставлена в очередь на отправку."))
 
 
 @role_required(Role.ADMIN)
 @require_POST
-@transaction.atomic
 def end_sessions(request, pk):
-    user = get_object_or_404(User.objects.select_for_update(), pk=pk)
-    authorize(request.user, can_manage_user, user)
-    if RevokeSessionsForm(request.POST).is_valid():
-        revoke_sessions(request, user)
-        messages.success(request, _("Все сеансы пользователя завершены."))
+    return user_action(request, pk, RevokeSessionsForm, revoke_sessions, _("Все сеансы пользователя завершены."))
+
+
+def user_action(request, pk, form_class, action, success):
+    form = form_class(request.POST)
+    try:
+        with transaction.atomic():
+            users = lock_users(request.user, pk, roles=(Role.ADMIN,))
+            user = users.get(pk)
+            if user is None:
+                raise Http404
+            authorize(request.user, can_manage_user, user)
+            if form.is_valid():
+                check_revision(user, form.cleaned_data["revision"])
+                action(request, user)
+                messages.success(request, success)
+            else:
+                messages.error(request, form.errors["revision"][0])
+    except RevisionConflict as error:
+        response = show_conflict(request, form, error)
+        if response is not None:
+            return response
+        messages.error(request, error.messages[0])
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
     return redirect("adminpanel:users_edit", pk=pk)
 
 
@@ -57,17 +69,30 @@ def end_sessions(request, pk):
 def confirm_period_state(request, pk, *, close):
     period = get_object_or_404(ReportingPeriod, pk=pk)
     authorize(request.user, can_manage_period, period)
-    return render(request, "admin/confirm_period.html", {"period": period, "close": close})
+    form_type = ClosePeriodForm if close else ReopenPeriodForm
+    return render(request, "admin/confirm_period.html", {
+        "period": period, "close": close, "form": form_type(revision=period.revision),
+    })
 
 
 @role_required(Role.ADMIN, Role.DSK)
 @require_POST
 @transaction.atomic
 def period_state(request, pk, *, close):
-    period = get_object_or_404(ReportingPeriod.objects.select_for_update(), pk=pk)
-    authorize(request.user, can_manage_period, period)
+    period = get_object_or_404(for_update(ReportingPeriod.objects.all()), pk=pk)
+    actor = lock_users(request.user, roles=(Role.ADMIN, Role.DSK))[request.user.pk]
+    authorize(actor, can_manage_period, period)
     form_type = ClosePeriodForm if close else ReopenPeriodForm
-    if form_type(request.POST).is_valid() and close != bool(period.closed_at):
+    form = form_type(request.POST)
+    if not form.is_valid():
+        return render(request, "admin/confirm_period.html", {"period": period, "close": close, "form": form})
+    try:
+        check_revision(period, form.cleaned_data["revision"])
+    except RevisionConflict as error:
+        return show_conflict(request, form, error) or render(
+            request, "admin/confirm_period.html", {"period": period, "close": close, "form": form},
+        )
+    if close != bool(period.closed_at):
         before = period.closed_at
         period.closed_at = timezone.now() if close else None
         period.save(update_fields=["closed_at"])

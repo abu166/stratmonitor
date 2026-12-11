@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST, require_http_methods
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize
 from apps.core.enums import AuditAction
+from apps.core.locking import for_update
 from apps.core.ratelimit import bucket_key, client_ip, consume, rate_limit, rate_limited_response, retry_after
 
 from .credentials import credential_token_generator
@@ -80,7 +81,7 @@ class PasswordSetupView(PasswordResetConfirmView):
         from .models import User
 
         if self.user is not None:
-            self.user = User.objects.select_for_update().filter(pk=self.user.pk).first()
+            self.user = for_update(User.objects.filter(pk=self.user.pk)).first()
         session_token = request.session.get(INTERNAL_RESET_SESSION_TOKEN)
         if not self.user or not self.user.is_active or not self.token_generator.check_token(self.user, session_token):
             self.validlink = False

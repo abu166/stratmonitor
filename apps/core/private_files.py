@@ -34,12 +34,16 @@ def open_private(path, mode="xb"):
     return open(path, mode, opener=opener)
 
 
-def remove_artifact(relative, directory):
-    if not relative:
-        return
+def artifact_path(relative, directory):
     root = settings.STORAGE_PRIVATE_ROOT.resolve()
     path = Path(relative)
-    if path.parent != directory or (root / directory).resolve() != root / directory:
+    if (path.is_absolute() or ".." in path.parts or path.parent != directory
+            or (root / directory).resolve() != root / directory):
         raise ValueError("Invalid private artifact path.")
-    # Unlink the artifact itself even if it is a symlink. Never follow a link outside its directory.
-    (root / path).unlink(missing_ok=True)
+    return root / path
+
+
+def remove_artifact(relative, directory):
+    if relative:
+        # Unlink the artifact itself without following any file symlink.
+        artifact_path(relative, directory).unlink(missing_ok=True)

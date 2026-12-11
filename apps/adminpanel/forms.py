@@ -6,14 +6,15 @@ from django.utils.translation import gettext_lazy as _
 from apps.accounts.models import Department, User
 from apps.contacts.models import ImportantContact
 from apps.core.enums import AuditAction, Role
-from apps.core.forms import ActionForm, DateInput, LocalizedDecimalField
+from apps.core.forms import DateInput, LocalizedDecimalField
 from apps.core.models import SystemSettings
+from apps.core.revisions import RevisionForm, RevisionModelForm
 from apps.plan.models import EventAssignee
 from apps.plan.visibility import assignment_types
-from apps.reports.models import ReportingPeriod
+from apps.reports.models import IMMUTABLE_PERIOD, ReportingPeriod
 
 
-class UserForm(forms.ModelForm):
+class UserForm(RevisionModelForm):
     class Meta:
         model = User
         fields = ("email", "last_name", "first_name", "patronymic", "role", "department",
@@ -44,13 +45,16 @@ class UserForm(forms.ModelForm):
         if responsible.exists():
             self.add_error("department", _("Сначала смените ответственного в назначенных мероприятиях."))
         for headed in self.instance.headed_departments.all():
-            if role != Role.DEPT_HEAD or headed != department:
+            if role != Role.DEPT_HEAD or headed != department or not cleaned.get("is_active"):
                 self.add_error("department", _("Сначала смените руководителя в карточке департамента."))
                 break
         return cleaned
 
 
-class DepartmentForm(forms.ModelForm):
+INELIGIBLE_HEAD = _("Пользователь больше не может быть руководителем этого департамента")
+
+
+class DepartmentForm(RevisionModelForm):
     class Meta:
         model = Department
         fields = ("name", "short_name", "landline", "room", "email", "head_user", "is_active")
@@ -58,27 +62,46 @@ class DepartmentForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["head_user"].queryset = User.objects.filter(
-            role=Role.DEPT_HEAD, department_id=self.instance.pk,
+            role=Role.DEPT_HEAD, department_id=self.instance.pk, is_active=True,
         ) if self.instance.pk else User.objects.none()
+        self.fields["head_user"].error_messages["invalid_choice"] = INELIGIBLE_HEAD
         self.fields["head_user"].help_text = _("Выберите руководителя из пользователей этого департамента.")
 
 
-class PeriodForm(forms.ModelForm):
+class PeriodForm(RevisionModelForm):
     class Meta:
         model = ReportingPeriod
         fields = ("year", "half", "submission_opens_on", "submission_deadline")
         widgets = {"submission_opens_on": DateInput, "submission_deadline": DateInput}
 
 
-class ClosePeriodForm(ActionForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            for field in ("year", "half"):
+                self.fields[field].disabled = True
+                self.fields[field].help_text = IMMUTABLE_PERIOD
+
+    def clean(self):
+        cleaned = super().clean()
+        if self.instance.pk and any(
+            self.add_prefix(field) in self.data
+            and self.data[self.add_prefix(field)] != str(getattr(self.instance, field))
+            for field in ("year", "half")
+        ):
+            raise forms.ValidationError(IMMUTABLE_PERIOD)
+        return cleaned
+
+
+class ClosePeriodForm(RevisionForm):
     pass
 
 
-class ReopenPeriodForm(ActionForm):
+class ReopenPeriodForm(RevisionForm):
     pass
 
 
-class RevokeSessionsForm(ActionForm):
+class RevokeSessionsForm(RevisionForm):
     pass
 
 
@@ -108,7 +131,7 @@ class AuditFilterForm(forms.Form):
         return cleaned
 
 
-class SystemSettingsForm(forms.ModelForm):
+class SystemSettingsForm(RevisionModelForm):
     class Meta:
         model = SystemSettings
         fields = ("organization_name", "partial_weight", "mail_optional_default", "max_upload_mb")

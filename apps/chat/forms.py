@@ -2,7 +2,10 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 
-class MessageForm(forms.Form):
+from apps.core.forms import SubmissionForm
+
+
+class MessageForm(SubmissionForm):
     body = forms.CharField(label=_("Сообщение"), max_length=4000, widget=forms.Textarea(attrs={"rows": 3}))
 
 

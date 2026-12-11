@@ -5,10 +5,10 @@ from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.enums import Role
-from apps.core.models import TimestampedModel
+from apps.core.models import RevisionedModel, TimestampedModel
 
 
-class Department(TimestampedModel):
+class Department(TimestampedModel, RevisionedModel):
     name = models.CharField(_("Название"), max_length=255)
     short_name = models.CharField(_("Краткое название"), max_length=80)
     landline = models.CharField(_("Городской телефон"), max_length=40, null=True, blank=True)
@@ -51,7 +51,7 @@ class UserManager(BaseUserManager):
         return self.create_user(email, password, **extra_fields)
 
 
-class User(AbstractUser, TimestampedModel):
+class User(AbstractUser, TimestampedModel, RevisionedModel):
     username = None
     email = models.EmailField(_("Электронная почта"), unique=True)
     patronymic = models.CharField(_("Отчество"), max_length=150, blank=True)

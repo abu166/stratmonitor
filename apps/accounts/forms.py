@@ -3,6 +3,7 @@ from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.forms import ActionForm
+from apps.core.revisions import RevisionForm
 from apps.core.system_settings import current_settings
 
 from .models import User, UserManager
@@ -39,7 +40,14 @@ class PasswordSetupForm(SetPasswordForm):
         self.fields["new_password1"].help_text = password_validators_help_text_html()
 
 
-class PasswordLinkForm(ActionForm):
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        if commit:
+            user.save(update_fields=["password", "updated_at"])
+        return user
+
+
+class PasswordLinkForm(RevisionForm):
     pass
 
 

@@ -2,11 +2,14 @@ from hashlib import sha256
 
 from django.db import transaction
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext as _
 
 from apps.accounts.models import User
 from apps.core.authz import authorize
 from apps.core.enums import Role
+from apps.core.locking import for_update
+from apps.core.submissions import claim_submission, remember_result
 from apps.core.ratelimit import consume
 from apps.notifications.services import notify
 from apps.plan.models import Event
@@ -17,11 +20,15 @@ from .permissions import can_post_message
 
 
 @transaction.atomic
-def post_message(event, author, body):
-    event = Event.objects.select_for_update().get(pk=event.pk)
+def post_message(event, author, body, *, token=None):
+    event = get_object_or_404(for_update(Event.objects.visible_to(author)), pk=event.pk)
     authorize(author, can_post_message, event)
+    submission = claim_submission(author, token, "chat_message")
+    if submission is not None and submission.result_id is not None:
+        return get_object_or_404(EventMessage, pk=submission.result_id, event=event, user=author)
     message = EventMessage.objects.create(event=event, user=author, body=body)
-    transaction.on_commit(lambda: notify_participants(event, author))
+    remember_result(submission, message.pk)
+    notify_participants(event, author)
     return message
 
 

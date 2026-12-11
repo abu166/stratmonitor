@@ -9,11 +9,11 @@ from apps.core.enums import Role
 from apps.plan.models import Event
 from apps.plan.recipients import executor_users
 from apps.reports.deadlines import DeadlineResolver
-from apps.reports.models import EventReport, ReportingPeriod
+from apps.reports.models import ReportingPeriod
 from apps.reports.obligations import OUTSTANDING_STATES, outstanding_obligations
-from apps.reports.workflow import ReportWorkflow
+from apps.reports.workflow import ReportWorkflow, lock_report_scope
 
-from .models import WEEKLY_DIGEST, NotificationLog
+from .models import WEEKLY_DIGEST, NotificationLog, WeeklyDigestMarker
 from .services import enqueue_pending_mail, notify
 
 
@@ -32,11 +32,12 @@ class DeadlineLadder:
 
     @transaction.atomic
     def _send(self, item, dsk):
-        event = Event.objects.select_for_update().filter(pk=item.event.pk, deleted_at__isnull=True).first()
-        period = ReportingPeriod.objects.select_for_update().get(pk=item.period.pk)
-        if event is None or period.closed_at:
+        try:
+            event, period, report = lock_report_scope(item.event.pk, item.period.pk)
+        except (Event.DoesNotExist, ReportingPeriod.DoesNotExist):
             return
-        report = EventReport.objects.select_for_update().filter(event=event, reporting_period=period).first()
+        if event.deleted_at or period.closed_at:
+            return
         if report and report.state not in OUTSTANDING_STATES:
             return
         deadline = DeadlineResolver.effective_deadline(period, report)
@@ -99,6 +100,11 @@ class WeeklyDigest:
         self.builder = DigestBuilder(today)
 
     def run(self):
+        today = self.builder.today
+        week_start = today - timedelta(days=today.weekday())
         for user, items in self.builder.items():
-            notify([user], WEEKLY_DIGEST, None, _("Открытые задачи и сроки на ближайшие 14 дней"),
-                   mail=True, digest_entries=list(self.builder.entries(items)))
+            with transaction.atomic():
+                _marker, created = WeeklyDigestMarker.objects.get_or_create(user=user, week_start=week_start)
+                if created:
+                    notify([user], WEEKLY_DIGEST, None, _("Открытые задачи и сроки на ближайшие 14 дней"),
+                           mail=True, digest_entries=list(self.builder.entries(items)))
