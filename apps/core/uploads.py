@@ -83,7 +83,8 @@ def too_large(request, *, path=None, query=None):
         match = resolve(path or request.path_info)
     except Resolver404:
         match = None
-    back_url = report_post_back_url(request, match, query=query)
+    # The upload body may have been rejected before its form fields were parsed.
+    back_url = report_post_back_url(request, match, query=request.GET if query is None else query)
     if match and match.url_name == "imports":
         back_url = reverse("imports")
     return HttpResponse(render_to_string("413.html", {
