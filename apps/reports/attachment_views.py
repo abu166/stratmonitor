@@ -47,6 +47,7 @@ def confirm_attachment_delete(request, event, attachment_id):
 def render_confirmation(request, event, attachment, form):
     return render(request, "reports/confirm_delete.html", {
         "event": event, "attachment": attachment, "cancel_url": document_url(request, attachment), "form": form,
+        "origin": card_origin(request),
     })
 
 

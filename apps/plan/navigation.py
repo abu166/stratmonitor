@@ -14,7 +14,9 @@ def origin_labels():
 
 
 def card_origin(request, *, query=None):
-    target = (request.GET if query is None else query).get("from", "")
+    if query is None:
+        query = request.POST if request.method == "POST" and "from" in request.POST else request.GET
+    target = query.get("from", "")
     if origin_label(target) and url_has_allowed_host_and_scheme(target, allowed_hosts=set()):
         return target
     return ""
