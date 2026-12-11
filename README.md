@@ -80,11 +80,13 @@ TEST_DB=postgres POSTGRES_DB=stratmonitor_dev .venv/bin/python manage.py test
 
 ## Очередь и расписание
 
-Для выгрузок и отправки почты запустите рабочий процесс отдельно от веб-приложения:
+Для локальной обработки почты, выгрузок и импорта запустите общий рабочий процесс:
 
 ```sh
 .venv/bin/python manage.py run_worker
 ```
+
+В рабочей среде запускайте отдельные процессы с `--queue mail`, `--queue exports` и `--queue imports`. Предпросмотр и применение импорта для таблиц с более чем 200 строками выполняются в очереди `imports`. Ход обработки отображается на странице импорта. `EXPORT_ZIP_MAX_BYTES` задаёт лимит выгрузки ZIP в байтах, по умолчанию 2 ГиБ.
 
 Тесты используют `JOBS_EAGER=True`. Для локальной разработки этот режим можно включить в `.env`. В рабочей среде оставьте `JOBS_EAGER=False`.
 
@@ -135,16 +137,16 @@ TEST_DB=postgres POSTGRES_DB=stratmonitor_dev .venv/bin/python manage.py test
    sudo -u stratmonitor deploy/bin/manage migrate --noinput
    ```
 
-   При обновлении подготовьте статику заранее. Django использует `ManifestStaticFilesStorage`, а nginx кэширует файлы с хешем имени. Сохраните манифест, статику и код предыдущего релиза для отката. Выполните миграцию с остановленными веб-процессом и worker и заблокированным cron, затем перезапустите сервисы. Порядок выпуска: `npm ci → npm run build → collectstatic → проверки → migrate → restart`.
+   При обновлении подготовьте статику заранее. Django использует `ManifestStaticFilesStorage`, а nginx кэширует файлы с хешем имени. Сохраните манифест, статику и код предыдущего релиза для отката. Выполните миграцию с остановленными веб-сервисом и всеми обработчиками очередей и заблокированным cron, затем перезапустите сервисы. Порядок выпуска: `npm ci → npm run build → collectstatic → проверки → migrate → restart`.
 
-4. Установите [веб-сервис](deploy/systemd/stratmonitor-web.service) и [worker](deploy/systemd/stratmonitor-worker.service). Оба используют отдельного пользователя, `EnvironmentFile`, `UMask=0077` и journald. [Конфигурация Gunicorn](deploy/gunicorn.conf.py) привязывает сервер к loopback и задаёт тайм-ауты.
+4. Установите [веб-сервис](deploy/systemd/stratmonitor-web.service) и рабочие процессы для [почты](deploy/systemd/stratmonitor-worker.service), [выгрузок](deploy/systemd/stratmonitor-exports.service) и [импорта](deploy/systemd/stratmonitor-imports.service). Сервисы используют отдельного пользователя, `EnvironmentFile`, `UMask=0077` и journald. [Конфигурация Gunicorn](deploy/gunicorn.conf.py) привязывает сервер к loopback и задаёт тайм-ауты.
 
    ```sh
-   sudo install -m 0644 deploy/systemd/stratmonitor-{web,worker}.service /etc/systemd/system/
+   sudo install -m 0644 deploy/systemd/stratmonitor-{web,worker,exports,imports}.service /etc/systemd/system/
    sudo systemctl daemon-reload
-   sudo systemctl enable --now stratmonitor-web stratmonitor-worker
+   sudo systemctl enable --now stratmonitor-web stratmonitor-worker stratmonitor-exports stratmonitor-imports
    # Для следующего выпуска
-   sudo systemctl restart stratmonitor-web stratmonitor-worker
+   sudo systemctl restart stratmonitor-web stratmonitor-worker stratmonitor-exports stratmonitor-imports
    ```
 
 5. Установите [конфигурацию nginx](deploy/nginx/stratmonitor.conf) в каталог, подключаемый из блока `http`. Замените домен и пути сертификатов, удалите конфликтующий стандартный сайт, включите `TRUST_PROXY_HTTPS=True` и `TRUST_PROXY_CLIENT_IP=True` за этим прокси. Оставьте Gunicorn на `127.0.0.1:8000`. nginx перезаписывает `Host`, `X-Forwarded-Proto`, `X-Real-IP`, `X-Forwarded-For` и идентификатор запроса. Django использует `X-Real-IP` или крайний правый адрес в `X-Forwarded-For`. Команда `preflight` предупреждает, если доверие к заголовкам прокси отключено в рабочей среде. nginx отдаёт только `STATIC_ROOT` по `/static/` и запрещает доступ к `/storage/`. Приватные файлы выдаёт Django после проверки прав. Для HTTPS Django включает `SESSION_COOKIE_SECURE=True`, `CSRF_COOKIE_SECURE=True` и HSTS. Если политика университета требует HSTS для поддоменов или preload, согласуйте флаги Django и значение заголовка в nginx.
@@ -186,11 +188,11 @@ TEST_DB=postgres POSTGRES_DB=stratmonitor_dev .venv/bin/python manage.py test
 
 Перед обновлением сделайте согласованную пару копий БД и файлов. Запланируйте окно обслуживания для миграций данных и выполните пробный запуск на изолированной копии с соответствующей версией PostgreSQL. Проверьте исходные значения, время выполнения и блокировки. В старых миграциях `reports.0003` и `notifications.0004–0005` есть заполнение данных. Номера и порядок уже выпущенных миграций сохранены. Для новых больших обновлений переносите заполнение данных в отдельные миграции с пакетной обработкой.
 
-Перед `migrate` остановите web и worker и держите эксклюзивную блокировку `/var/lib/stratmonitor/locks/writers.lock` до завершения обновления. Для команды миграции установите `PGOPTIONS='-c lock_timeout=5s -c statement_timeout=15min'` с помощью `sudo -u stratmonitor env PGOPTIONS=…`. Проверьте план через `migrate --plan`. В случае отката после изменения данных используйте код, статический манифест и проверенную пару БД и файлов одного выпуска.
+Перед `migrate` остановите веб-сервис и все обработчики очередей и держите эксклюзивную блокировку `/var/lib/stratmonitor/locks/writers.lock` до завершения обновления. Для команды миграции установите `PGOPTIONS='-c lock_timeout=5s -c statement_timeout=15min'` с помощью `sudo -u stratmonitor env PGOPTIONS=…`. Проверьте план через `migrate --plan`. В случае отката после изменения данных используйте код, статический манифест и проверенную пару БД и файлов одного выпуска.
 
 ### Резервное копирование и проверка восстановления
 
-[Сценарий резервного копирования](deploy/backup/stratmonitor-backup.sh) берёт общую блокировку с cron, останавливает web и worker, сохраняет `pg_dump -Fc` и архив `storage/private/`, затем возвращает ранее работавшие сервисы. Остановите любые внешние процессы записи на время копирования. Пара и SHA-256 публикуются в каталоге с одним UTC-штампом. По умолчанию локальные пары хранятся 14 дней. Укажите `BACKUP_DIR` на зашифрованном томе, перенесите копии на отдельный защищённый носитель в Казахстане и проверяйте возраст последней пары.
+[Сценарий резервного копирования](deploy/backup/stratmonitor-backup.sh) берёт общую блокировку с cron, останавливает веб-сервис и все обработчики очередей, сохраняет `pg_dump -Fc` и архив `storage/private/`, затем возвращает ранее работавшие сервисы. Остановите любые внешние процессы записи на время копирования. Пара и SHA-256 публикуются в каталоге с одним UTC-штампом. По умолчанию локальные пары хранятся 14 дней. Укажите `BACKUP_DIR` на зашифрованном томе, перенесите копии на отдельный защищённый носитель в Казахстане и проверяйте возраст последней пары.
 
 Для учения по восстановлению используйте отдельную установку той же версии, отдельного пользователя PostgreSQL и пустую БД с именем, оканчивающимся на `_restore`. Укажите новый абсолютный `RESTORE_STORAGE_DIR`, например `/srv/stratmonitor-restore/storage`. Ограничьте доступ к стенду и заблокируйте исходящий SMTP на уровне сети. Для тестового Django можно выбрать `django.core.mail.backends.dummy.EmailBackend` и запустить в изолированной среде без штатных производственных сервисов и cron.
 
