@@ -151,14 +151,18 @@ class Event(TimestampedModel, RevisionedModel):
 
         self.validate_target_type()
 
-    def validate_target_type(self, using=None, *, previous_type=None, target_type=None):
+    def validate_target_type(self, using=None, *, previous_type=None, target_type=None, has_actual=None):
         if not self.pk:
             return
         if previous_type is None:
             previous_type = type(self).objects.using(using).filter(pk=self.pk).values_list("target_type", flat=True).first()
-        if previous_type != (target_type or self.target_type) and self.reports.using(using).filter(
-            Q(actual_value__isnull=False) | Q(actual_binary__isnull=False),
-        ).exists():
+        if previous_type == (target_type or self.target_type):
+            return
+        if has_actual is None:
+            has_actual = self.reports.using(using).filter(
+                Q(actual_value__isnull=False) | Q(actual_binary__isnull=False),
+            ).exists()
+        if has_actual:
             raise ValidationError({"target_type": _("Тип цели нельзя изменить после ввода фактических значений.")})
 
     def save(self, *args, **kwargs):

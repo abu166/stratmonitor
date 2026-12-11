@@ -6,6 +6,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404
 
 from apps.core.enums import ReportState
+from apps.core.pagination import paginate
 from apps.analytics.progress import ProgressCalculator
 
 from .deadlines import DeadlineResolver
@@ -69,15 +70,15 @@ def period_history(event):
     ), to_attr="event_reports"))
 
 
-def evidence_groups(event, *, can_edit_event):
-    files = Attachment.objects.filter(deleted_at__isnull=True).select_related("uploaded_by").order_by(
-        "original_name", "-version",
+def documents_context(request, event, period, *, can_edit_event):
+    report = report_for(event, period) if period is not None else None
+    files = Attachment.objects.filter(event_report=report, deleted_at__isnull=True) if report and report.pk else Attachment.objects.none()
+    page = paginate(request, files.order_by("original_name").values_list("original_name", flat=True).distinct())
+    versions = files.filter(original_name__in=list(page)).select_related("uploaded_by").order_by(
+        "original_name", "-version", "-pk",
     )
-    reports = event.reports.select_related("reporting_period").prefetch_related(
-        Prefetch("attachments", queryset=files, to_attr="evidence"),
-    ).order_by("-reporting_period__year", "-reporting_period__half")
-    return [
-        (report.reporting_period, can_edit_event and report_is_editable(report),
-         [list(chain) for _, chain in groupby(report.evidence, key=attrgetter("original_name"))])
-        for report in reports if report.evidence
-    ]
+    return {
+        "period": period, "periods": ReportingPeriod.objects.all(), "page": page,
+        "can_delete": bool(report and can_edit_event and report_is_editable(report)),
+        "chains": [list(chain) for _, chain in groupby(versions, key=attrgetter("original_name"))],
+    }

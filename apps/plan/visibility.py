@@ -12,6 +12,15 @@ def assignment_types():
     return types[Department], types[User]
 
 
+def assignment_match(conditions, *, observer=None):
+    from .models import EventAssignee, EventObserver
+
+    match = Exists(EventAssignee.objects.filter(conditions, event_id=OuterRef("pk")))
+    if observer is not None:
+        match |= Exists(EventObserver.objects.filter(user=observer, event_id=OuterRef("pk")))
+    return match
+
+
 class EventQuerySet(models.QuerySet):
     def visible_to(self, user):
         if not user.is_authenticated or not user.is_active:
@@ -29,12 +38,7 @@ class EventQuerySet(models.QuerySet):
         return self.filter(strategic_plan__year_from__lte=year, strategic_plan__year_to__gte=year)
 
     def match_assignments(self, conditions, *, observer=None):
-        from .models import EventAssignee, EventObserver
-
-        match = Exists(EventAssignee.objects.filter(conditions, event_id=OuterRef("pk")))
-        if observer is not None:
-            match |= Exists(EventObserver.objects.filter(user=observer, event_id=OuterRef("pk")))
-        return self.filter(match)
+        return self.filter(assignment_match(conditions, observer=observer))
 
     def update(self, **kwargs):
         if {"direction", "direction_id", "strategic_plan", "strategic_plan_id"} & kwargs.keys():

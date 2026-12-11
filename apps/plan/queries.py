@@ -4,7 +4,7 @@ from django.db.models import DateField, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from apps.audit.models import AuditLog
+from apps.audit.models import EventAuditLink
 from apps.core.search import FoldedText
 from apps.reports.models import EventReport
 from apps.reports.obligations import outstanding_filter
@@ -65,9 +65,7 @@ def event_list(events, form, current_period):
 
 
 def event_audit(event):
-    return AuditLog.objects.filter(
-        Q(subject_type="event", subject_id=str(event.pk)) | Q(changes__event_id=event.pk),
-    ).select_related("user")
+    return EventAuditLink.objects.filter(event=event).select_related("audit__user")
 
 
 def search_events(events, query):
