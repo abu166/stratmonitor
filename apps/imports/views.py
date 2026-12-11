@@ -53,35 +53,47 @@ def mapping(request, pk):
     context = {"batch": batch, "error": batch.summary.get("error")}
     if batch.status == ImportStatus.MAPPED:
         context["preview_form"] = BuildPreviewForm(initial={"mapping_key": batch.summary["mapping_key"]})
+    if batch.summary.get("exchange"):
+        return render(request, "imports/mapping.html", context)
     queue_preview = None
     try:
         with batch_reader(batch) as (reader, source):
-            context["select"] = select = SelectTableForm(request.GET or None, choices=reader.choices(source))
+            selection = request.GET or ({"table": batch.summary["table"], "header_row": batch.summary.get("header_row")}
+                                        if "table" in batch.summary else None)
+            context["select"] = select = SelectTableForm(selection, choices=reader.choices(source))
             if select.is_bound and select.is_valid():
                 index = select.cleaned_data["table"]
+                header_row = select.cleaned_data.get("header_row")
+                options = {"header_row": header_row}
                 if request.method == "POST":
                     try:
-                        table = reader.table(source, index, stop_after=SYNC_ROWS + 1)
+                        table = reader.table(source, index, stop_after=SYNC_ROWS + 1, **options)
                         queue_preview = len(table.rows) > SYNC_ROWS
                     except ValidationError:
-                        table = reader.table(source, index, headers_only=True)
+                        table = reader.table(source, index, headers_only=True, **options)
                 else:
-                    table = reader.table(source, index, headers_only=True)
+                    try:
+                        table = reader.table(source, index, stop_after=25, **options)
+                    except ValidationError:
+                        table = reader.table(source, index, headers_only=True, **options)
     except ValidationError as error:
         context["error"] = " ".join(error.messages)
         return render(request, "imports/mapping.html", context)
     if select.is_bound and select.is_valid():
-        initial = ImportMapper(table.headers).initial(request.user)
+        initial = ImportMapper(table.headers).initial(request.user, table.rows)
         if batch.headers == table.headers and batch.summary.get("table") == index:
             initial = batch.mapping | {"plan": batch.summary.get("plan"), "period": batch.summary.get("period")}
         context["form"] = form = ImportMappingForm(
             request.POST if request.method == "POST" else None, headers=table.headers, initial=initial,
         )
-        context["mapping_url"] = f"{reverse('import_mapping', args=[pk])}?table={index}"
+        query = {"table": index}
+        if header_row is not None:
+            query["header_row"] = header_row
+        context["mapping_url"] = reverse("import_mapping", args=[pk], query=query)
         if request.method == "POST" and form.is_valid():
             try:
                 save_mapping(request.user, batch, table.headers, index, form.cleaned_data, form.mapping,
-                             queue_preview=queue_preview)
+                             queue_preview=queue_preview, header_row=table.header_row)
             except ValidationError as error:
                 form.add_error(None, error)
             else:

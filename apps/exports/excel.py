@@ -1,4 +1,4 @@
-import re
+from copy import copy
 from decimal import Decimal
 
 from django.utils.functional import Promise
@@ -8,19 +8,23 @@ from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Alignment, Font, NamedStyle, PatternFill
 from openpyxl.utils import get_column_letter
 
+from apps.core.office_text import excel_text
 from apps.core.private_files import open_private
 from apps.analytics.metrics import DEPARTMENT_HEADERS, STATUS_LABELS
 from apps.reports.deadlines import DeadlineResolver
+from apps.reports.exchange import COLUMNS, SHEET_NAME
 
 from .data import date_label
 
 EXCEL_SIGNIFICANT_DIGITS = 15
-INVALID_XML = re.compile(r"[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\U00010000-\U0010FFFF]")
 
 
 class SafeCell:
     @staticmethod
-    def set(cell, value):
+    def set(cell, value, *, exchange=False):
+        if exchange:
+            cell._style = copy(cell._style)
+            cell.quotePrefix = False
         if isinstance(value, Decimal):
             digits = value.as_tuple().digits
             significant = len(digits)
@@ -34,9 +38,11 @@ class SafeCell:
         if not isinstance(value, (str, Promise)):
             cell.value = value
             return
-        cleaned = INVALID_XML.sub("", str(value))
-        if cleaned.startswith(("=", "+", "-", "@", "\t", "\r")):
+        cleaned, escaped = excel_text(str(value))
+        if escaped:
             cleaned = "'" + cleaned
+            if exchange:
+                cell.quotePrefix = True
         cell.value = cleaned
         cell.data_type = "s"
 
@@ -54,19 +60,19 @@ class ExcelReportBuilder:
         return cells
 
     @staticmethod
-    def _row(sheet, cells, values):
+    def _row(sheet, cells, values, *, exchange=False):
         for cell, value in zip(cells, values, strict=True):
-            SafeCell.set(cell, value)
+            SafeCell.set(cell, value, exchange=exchange)
         sheet.append(cells)
 
-    def _table(self, sheet, headers, rows, widths, *, first_row=1):
+    def _table(self, sheet, headers, rows, widths, *, first_row=1, exchange=False):
         if first_row == 1:
             self._layout(sheet, widths, first_row=first_row)
         self._row(sheet, self._cells(sheet, len(headers), HEADER_STYLE), headers)
         cells = self._cells(sheet, len(headers), BODY_STYLE)
         last_row = first_row
         for last_row, values in enumerate(rows, first_row + 1):
-            self._row(sheet, cells, values)
+            self._row(sheet, cells, values, exchange=exchange)
         sheet.auto_filter.ref = f"A{first_row}:{get_column_letter(len(headers))}{last_row}"
 
     @staticmethod
@@ -116,5 +122,7 @@ class ExcelReportBuilder:
             + ([evidence_paths[file.pk]] if evidence_paths is not None else [])
             for file in data.evidence()
         ), widths)
+        self._table(book.create_sheet(SHEET_NAME), COLUMNS.values(), data.exchange_rows(),
+                    [14, 16, 18, 18, 30, 22, 22, 22, 20, 22, 45, 45, 26], exchange=True)
         with open_private(destination, "wb") as output:
             book.save(output)

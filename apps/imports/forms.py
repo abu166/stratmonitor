@@ -8,6 +8,7 @@ from apps.reports.files import AttachmentStorage
 from apps.reports.models import ReportingPeriod
 
 from .mapping import FIELDS
+from .readers import HEADER_SCAN_ROWS
 
 
 class ImportUploadForm(forms.Form):
@@ -32,6 +33,10 @@ class SelectTableForm(forms.Form):
     def __init__(self, *args, choices, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["table"].choices = choices
+        self.fields["header_row"] = forms.IntegerField(
+            min_value=1, max_value=HEADER_SCAN_ROWS, required=False, label=_("Строка заголовков"),
+            help_text=_("Укажите номер первой строки заголовков или оставьте поле пустым для автоопределения."),
+        )
 
 
 class ImportMappingForm(forms.Form):

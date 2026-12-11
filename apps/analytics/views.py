@@ -53,9 +53,11 @@ def dashboard(request):
     context = {"form": form}
     if form.is_valid():
         dashboard_query = DashboardQuery(request.user, form.cleaned_data)
-        data = dashboard_query.run(weight=current_settings(request=request).partial_weight)
+        weight = current_settings(request=request).partial_weight
+        data = dashboard_query.run(weight=weight)
         context |= data | {
             "active_period": dashboard_query.period,
+            "partial_weight": weight,
             "charts": chart_data(data, form.cleaned_data | {"period": dashboard_query.period}),
             "timeline_assessed": any(index is not None for _, index in data["periods"]),
             "department_headers": DEPARTMENT_HEADERS,

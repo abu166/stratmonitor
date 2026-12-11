@@ -1,18 +1,18 @@
 from datetime import timedelta
+from heapq import nsmallest
 
-from django.db.models import DateField, FilteredRelation, Q, Value
-from django.db.models.functions import Coalesce
+from django.db.models import Q
 
-from apps.accounts.models import Department
 from apps.core.system_settings import current_settings
-from apps.plan.models import Direction, Event
-from apps.plan.visibility import assignment_match, assignment_types
+from apps.plan.models import Event
+from apps.plan.visibility import assignment_types
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.models import EventReport, ReportingPeriod
-from apps.reports.obligations import outstanding_filter
+from apps.reports.obligations import applicable_periods, reporting_rows, unassessed_filter
 
-from .aggregates import execution_counts, execution_index, ranked_departments, summary, summary_counts, with_timing
+from .aggregates import execution_counts, execution_index
 from .metrics import UNASSESSED
+from .reporting import reporting_summaries
 
 
 def filtered_events(user, filters):
@@ -32,7 +32,7 @@ def filtered_events(user, filters):
 
 def filtered_reports(reports, status):
     if status == UNASSESSED:
-        return reports.filter(Q(execution_status__isnull=True) | Q(execution_status=""))
+        return reports.filter(unassessed_filter("execution_status"))
     return reports.filter(execution_status=status) if status else reports
 
 
@@ -47,55 +47,34 @@ class DashboardQuery:
     def run(self, *, weight=None):
         if weight is None:
             weight = current_settings().partial_weight
-        events = self.events.order_by().annotate(period_report=FilteredRelation(
-            "reports", condition=Q(reports__reporting_period=self.period),
-        ))
+        total, directions, departments = reporting_summaries(
+            self.events, [self.period], filters=self.filters, today=self.today, weight=weight,
+        )
         status = self.filters.get("status")
-        if status == UNASSESSED:
-            events = events.filter(Q(period_report__execution_status__isnull=True) | Q(period_report__execution_status=""))
-        elif status:
-            events = events.filter(period_report__execution_status=status)
-
-        limit = self.today + timedelta(days=14)
-        deadline = Coalesce(
-            "period_report__deadline_override",
-            Value(self.period.submission_deadline if self.period else None, output_field=DateField()),
-        )
-        events = events.annotate(report_deadline=deadline)
-        eligible = bool(self.period and not self.period.closed_at and
-                        min(self.period.starts_on, self.period.submission_opens_on) <= limit)
-        obligation = (
-            outstanding_filter("period_report__state") & Q(assignment_match(Q(pk__isnull=False)))
-            if eligible else Q(pk__in=[])
-        )
-        counts = summary_counts(prefix="period_report__", overdue=obligation & Q(report_deadline__lt=self.today))
-        timed = with_timing(events, prefix="period_report__", effective_deadline=deadline)
-        directions = {row["direction_id"]: summary(row, weight)
-                      for row in timed.values("direction_id").annotate(**counts)}
-        departments = self._departments(timed, counts, weight)
-        urgent = events.filter(obligation, report_deadline__lte=limit).only("code", "title").order_by(
-            "report_deadline", "code", "pk",
-        )[:25]
         return {
-            "summary": summary(timed.aggregate(**counts), weight),
-            "directions": [(direction, directions[direction.pk])
-                           for direction in Direction.objects.filter(pk__in=directions).order_by("number", "pk")],
+            "summary": total,
+            "directions": directions,
             "departments": departments,
             "periods": self._timeline(status, weight),
-            "urgent": [(event, event.report_deadline) for event in urgent],
+            "urgent": self._urgent(status),
         }
 
-    def _departments(self, events, counts, weight):
-        department_type, _ = assignment_types()
-        conditions = {"assignees__assignable_type": department_type}
-        if department := self.filters.get("department"):
-            conditions["assignees__assignable_id"] = getattr(department, "pk", department)
-        rows = {row["assignees__assignable_id"]: summary(row, weight) for row in events.filter(
-            **conditions,
-        ).values("assignees__assignable_id").annotate(**counts)}
-        return ranked_departments([
-            (department, rows[department.pk]) for department in Department.objects.filter(pk__in=rows)
-        ])
+    def _urgent(self, status):
+        limit = self.today + timedelta(days=14)
+        periods = applicable_periods(limit)
+        if self.filters.get("period"):
+            periods = periods.filter(pk=self.period.pk)
+
+        def candidates():
+            for period in periods:
+                rows, _, obligation = reporting_rows(self.events, period, status=status, through=limit)
+                soon = rows.filter(obligation, report_deadline__lte=limit).only("code", "title").order_by(
+                    "report_deadline", "code", "pk",
+                )[:25]
+                for event in soon:
+                    yield event, event.report_deadline, period
+
+        return nsmallest(25, candidates(), key=lambda item: (item[1], item[0].code, item[0].pk, item[2].starts_on))
 
     def _timeline(self, status, weight):
         reports = filtered_reports(EventReport.objects.filter(event__in=self.events), status)

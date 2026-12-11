@@ -1,26 +1,24 @@
 from contextlib import contextmanager
-from datetime import date, timedelta
+from datetime import date
 from itertools import groupby
 from operator import attrgetter, itemgetter
 
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
 from django.db.models import Case, Count, OuterRef, Q, Subquery, When
-from django.db.models.functions import Coalesce
 from django.utils.translation import gettext as _
 from psycopg import IsolationLevel
 
 from apps.accounts.models import Department, User
-from apps.analytics.aggregates import ranked_departments, summary, summary_counts, with_timing
+from apps.analytics.reporting import matching_events, reporting_summaries
 from apps.analytics.metrics import STATUS_LABELS, UNASSESSED
 from apps.analytics.progress import ProgressCalculator
 from apps.analytics.queries import filtered_events, filtered_reports
 from apps.core.system_settings import current_settings
-from apps.plan.models import Direction
 from apps.plan.visibility import assignment_types
 from apps.reports.deadlines import DeadlineResolver
-from apps.reports.models import Attachment, EventReport
-from apps.reports.obligations import OUTSTANDING_STATES
+from apps.reports.exchange import period_key
+from apps.reports.models import Attachment, EventReport, ReportingPeriod
 
 from .permissions import can_export
 
@@ -68,15 +66,22 @@ class ExportData:
         self.start = date.fromisoformat(filters["start"])
         self.end = date.fromisoformat(filters["end"])
         self.today = DeadlineResolver.local_date()
+        self.filters = filters
         self.events = filtered_events(user, filters).order_by()
+        self.periods = list(ReportingPeriod.objects.filter(
+            starts_on__lte=self.end, ends_on__gte=self.start,
+        ).order_by("starts_on"))
+        self.summary_events = matching_events(self.events, self.periods, filters.get("status"))
         self.reports = filtered_reports(EventReport.objects.filter(
             event_id__in=self.events.values("pk"),
-            reporting_period__starts_on__lte=self.end, reporting_period__ends_on__gte=self.start,
+            reporting_period__in=self.periods,
         ).order_by(), filters.get("status"))
         self.attachments = Attachment.objects.filter(
             event_report_id__in=self.reports.values("pk"), deleted_at__isnull=True,
         ).order_by()
         self.department = filters.get("department")
+        self.department_name = (Department.objects.filter(pk=self.department).values_list("name", flat=True).first()
+                                if self.department else _("Все подразделения"))
         self.weight = current_settings().partial_weight
 
     @property
@@ -84,42 +89,18 @@ class ExportData:
         return f"{date_label(self.start)} – {date_label(self.end)}"
 
     def summaries(self):
-        deadline = Coalesce("deadline_override", "reporting_period__submission_deadline")
-        reports = with_timing(self.reports.alias(effective_deadline=deadline), prefix="", effective_deadline=deadline)
-        counts = summary_counts(assigned_field="event_id", overdue=Q(
-            effective_deadline__lt=self.today, state__in=OUTSTANDING_STATES, reporting_period__closed_at__isnull=True,
-        ))
-        directions = list(reports.values("event__direction_id", "event__direction__number", "event__direction__title")
-                          .annotate(**counts).order_by("event__direction__number", "event__direction_id"))
-        # Each event belongs to one direction, so the direction totals (including distinct events) are additive.
-        totals = {key: sum((row[key] for row in directions if row[key] is not None),
-                           timedelta() if key == "total_delay" else 0)
-                  for key in counts}
-        dept_type, _ = assignment_types()
-        conditions = {"event__assignees__assignable_type": dept_type}
-        field = "event__assignees__assignable_id"
-        if self.department:
-            conditions[field] = self.department
-        department_name = Department.objects.filter(pk=OuterRef(field)).order_by().values("short_name")
-        departments = reports.filter(**conditions).values(field).annotate(
-            **counts, short_name=Subquery(department_name),
-        )
-        return (
-            summary(totals, self.weight),
-            [(Direction(pk=row["event__direction_id"], number=row["event__direction__number"],
-                        title=row["event__direction__title"]), summary(row, self.weight)) for row in directions],
-            ranked_departments([
-                (Department(pk=row[field], short_name=row["short_name"]), summary(row, self.weight))
-                for row in departments if row["short_name"] is not None
-            ]),
+        return reporting_summaries(
+            self.events, self.periods, filters=self.filters, today=self.today, weight=self.weight,
         )
 
     def plan_titles(self):
-        return list(self.reports.values_list("event__strategic_plan__title", flat=True).distinct())
+        return list(self.summary_events.values_list("strategic_plan__title", flat=True).order_by(
+            "strategic_plan__title",
+        ).distinct())
 
     def source_ids(self):
         return (
-            list(self.reports.values_list("event_id", flat=True).distinct().iterator(chunk_size=500)),
+            list(self.summary_events.values_list("pk", flat=True).iterator(chunk_size=500)),
             list(self.attachments.values_list("pk", flat=True).iterator(chunk_size=500)),
         )
 
@@ -132,7 +113,10 @@ class ExportData:
     def archive_names(self):
         return self.attachments.order_by(
             *(f"event_report__{field}" for field in REPORT_ORDER), "original_name", "version", "pk",
-        ).values_list("pk", "event_report__event_id", "version", "original_name", "size").iterator(chunk_size=500)
+        ).values_list(
+            "pk", "event_report__event_id", "event_report__reporting_period__year",
+            "event_report__reporting_period__half", "version", "original_name", "size",
+        ).iterator(chunk_size=500)
 
     def archive_sources(self):
         return self.attachments.only("event_report", "path", "size").iterator(chunk_size=500)
@@ -200,3 +184,14 @@ class ExportData:
                     event_status(report), report.status_comment, report.file_count, str(report.reporting_period),
                     event.unit, max(delay, 0) if delay is not None else None,
                 ]
+
+    def exchange_rows(self):
+        for report in self.report_rows().iterator(chunk_size=500):
+            event, period = report.event, report.reporting_period
+            actual, _ = actual_and_target(event, report)
+            yield [
+                str(event.strategic_plan_id), event.code, period_key(period), event.direction.number,
+                event.get_target_type_display(), event.target_value, actual, event.unit,
+                date_label(event.deadline), date_label(DeadlineResolver.effective_deadline(period, report)),
+                report.executor_comment, report.status_comment, event_status(report),
+            ]

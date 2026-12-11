@@ -10,18 +10,20 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from apps.core.authz import authorize
-from apps.core.enums import ImportStatus, Role
+from apps.core.enums import ImportSource, ImportStatus, Role
 from apps.core.locking import for_update, lock_users
 from apps.core.pagination import paginate
 from apps.core.private_files import open_private, private_directory
 from apps.plan.models import Event, StrategicPlan
+from apps.reports.exchange import COLUMNS
 from apps.reports.models import ReportingPeriod
 
-from .mapping import ImportMapper
+from .exchange import ExchangePreview, exchange_sheet
+from .mapping import ImportMapper, serial_column
 from .models import ImportBatch, ImportRow
 from .permissions import can_import
 from .preview import ImportPreview, unavailable_row
-from .readers import PercentageCell, batch_reader, open_reader
+from .readers import GeneralNumber, PercentageCell, batch_reader, open_reader
 
 
 def owned_batch(request, pk):
@@ -33,7 +35,11 @@ def owned_batch(request, pk):
 def upload_batch(user, upload):
     authorize(user, can_import)
     with open_reader(upload.file, upload.extension) as (reader, source):
-        if not reader.choices(source):
+        index = exchange_sheet(reader, source)
+        choices = reader.choices(source)
+        if index is None and application_form(upload.name, choices):
+            raise ValidationError(_("Этот файл — форма заявки, а не реестр мероприятий"))
+        if not choices:
             raise ValidationError(_("В документе нет листов или таблиц."))
     relative = Path("imports") / str(user.pk) / f"{uuid4()}.{upload.extension}"
     path = settings.STORAGE_PRIVATE_ROOT / relative
@@ -42,15 +48,29 @@ def upload_batch(user, upload):
         with open_private(path) as output:
             for chunk in upload.file.chunks():
                 output.write(chunk)
-        return ImportBatch.objects.create(user=user, original_name=upload.name, path=relative.as_posix(),
-                                          source_type=upload.extension)
+        exchange = index is not None
+        return ImportBatch.objects.create(
+            user=user, original_name=upload.name, path=relative.as_posix(), source_type=upload.extension,
+            status=ImportStatus.MAPPED if exchange else ImportStatus.UPLOADED,
+            headers=list(map(str, COLUMNS.values())) if exchange else [],
+            mapping={field: column for column, field in enumerate(COLUMNS)} if exchange else {},
+            summary={"exchange": True, "table": index, "mapping_key": str(uuid4()), "header_row": 1} if exchange else {},
+        )
     except Exception:
         path.unlink(missing_ok=True)
         raise
 
 
+def application_form(filename, choices):
+    stem = Path(filename).stem.casefold().replace("_", " ")
+    known_sheets = ("общие сведения", "декомпозиция процесса", "требования к модулю")
+    return stem.startswith("форма заявки") or all(
+        any(label in str(title).casefold() for _, title in choices) for label in known_sheets
+    )
+
+
 @transaction.atomic
-def save_mapping(user, batch, headers, index, data, mapping, *, queue_preview=None):
+def save_mapping(user, batch, headers, index, data, mapping, *, queue_preview=None, header_row=None):
     batch = for_update(ImportBatch.objects.all()).get(pk=batch.pk, user=user)
     authorize(user, can_import, batch)
     if batch.status == ImportStatus.COMMITTED:
@@ -61,22 +81,28 @@ def save_mapping(user, batch, headers, index, data, mapping, *, queue_preview=No
     batch.summary = {
         "plan": data["plan"].pk, "period": data["period"].pk, "table": index, "mapping_key": str(uuid4()),
     }
+    if header_row is not None:
+        batch.summary["header_row"] = header_row
     if queue_preview is not None:
         batch.summary["queue_preview"] = queue_preview
     batch.save(update_fields=["headers", "mapping", "status", "summary", "updated_at"])
     ImportMapper(headers).remember(user, mapping)
 
 
-def mapped_row(values, mapping):
+def mapped_row(values, mapping, *, serial_code=False):
     raw, percentage_fields = {}, []
     for field, column in mapping.items():
         value = values[column] if column < len(values) else ""
         if isinstance(value, PercentageCell):
             percentage_fields.append(field)
             value = value.value
+        if isinstance(value, GeneralNumber):
+            value = value.date if field in {"deadline", "report_deadline"} else value.value
         raw[field] = value
     if percentage_fields:
         raw["_excel_percent"] = percentage_fields
+    if serial_code:
+        raw["_serial_code"] = True
     return raw
 
 
@@ -95,7 +121,10 @@ def check_mapping(user, batch, mapping_key):
 
 def read_preview_table(batch, *, stop_after=None):
     with batch_reader(batch) as (reader, source):
-        return reader.table(source, batch.summary["table"], stop_after=stop_after)
+        options = {"header_row": batch.summary.get("header_row")}
+        if batch.source_type == ImportSource.XLSX:
+            options["exchange"] = batch.summary.get("exchange", False)
+        return reader.table(source, batch.summary["table"], stop_after=stop_after, **options)
 
 
 def preview_failure(batch, mapping_key, error):
@@ -119,13 +148,20 @@ def _save_preview(user, mapped, table):
     check_mapping(user, batch, mapped.summary["mapping_key"])
     if batch.headers != table.headers:
         raise ValidationError(_("Заголовки изменились. Сопоставьте столбцы заново."))
-    plan = StrategicPlan.objects.filter(pk=batch.summary["plan"]).first()
-    period = ReportingPeriod.objects.filter(pk=batch.summary["period"]).first()
-    if plan is None or period is None:
-        raise ValidationError(_("План или отчётный период больше недоступен."))
-    source_rows = ((number, mapped_row(values, batch.mapping)) for number, values in table.rows)
-    rows = ImportPreview(user, plan, period).rows(source_rows)
-    if not rows:
+    extra_summary = {}
+    if batch.summary.get("exchange"):
+        rows = ExchangePreview(user).rows((number, mapped_row(values, batch.mapping)) for number, values in table.rows)
+    else:
+        plan = StrategicPlan.objects.filter(pk=batch.summary["plan"]).first()
+        period = ReportingPeriod.objects.filter(pk=batch.summary["period"]).first()
+        if plan is None or period is None:
+            raise ValidationError(_("План или отчётный период больше недоступен."))
+        serial_code = serial_column(batch.headers[batch.mapping["code"]])
+        source_rows = ((number, mapped_row(values, batch.mapping, serial_code=serial_code))
+                       for number, values in table.rows)
+        rows = ImportPreview(user, plan, period).rows(source_rows)
+        extra_summary["period_revision"] = period.revision
+    if not rows and not batch.summary.get("exchange"):
         raise ValidationError(_("Выбранная таблица не содержит строк данных."))
     batch.rows.all().delete()
     for row in rows:
@@ -135,7 +171,7 @@ def _save_preview(user, mapped, table):
     batch.summary |= {
         "preview_key": str(uuid4()),
         "row_count": len(rows),
-        "period_revision": period.revision,
+        **extra_summary,
         "unknown_status_rows": [row.row_number for row in rows if row.parsed.get("unknown_status")],
         **Counter(row.action for row in rows),
     }

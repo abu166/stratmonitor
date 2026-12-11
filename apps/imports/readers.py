@@ -2,6 +2,7 @@ import re
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
+from itertools import chain
 from zipfile import ZipFile
 
 from django.conf import settings
@@ -10,8 +11,10 @@ from django.utils.translation import gettext as _
 from docx import Document
 from openpyxl import load_workbook
 from openpyxl.utils.cell import coordinate_to_tuple, range_boundaries
+from openpyxl.utils.datetime import from_excel
 
 from apps.core.enums import ImportSource
+from apps.core.office_text import FORMULA_PREFIXES
 from apps.reports.files import MAX_XML_BYTES, read_xml
 
 
@@ -29,6 +32,7 @@ def cell_text(value):
 class SourceTable:
     headers: list
     rows: list
+    header_row: int = 1
 
 
 HEADER_SCAN_ROWS = 5000
@@ -41,35 +45,80 @@ class PercentageCell:
     value: str
 
 
+@dataclass(frozen=True)
+class GeneralNumber:
+    value: str
+    date: str
+
+
 def read_table(rows):
     return _read_table((cells, None) for cells in rows)
 
 
-def _read_table(rows, *, headers_only=False, stop_after=None):
+def _read_table(rows, *, headers_only=False, stop_after=None, header_row=None, merges=None, exchange=False):
     limit = settings.STRATMONITOR["import_max_rows"]
     headers, data = [], []
-    for number, (cells, filled) in enumerate(rows, 1):
-        if not headers and number > HEADER_SCAN_ROWS:
+    numbered = enumerate(rows, 1)
+    while candidate := next(numbered, None):
+        number, (cells, filled) = candidate
+        if number > HEADER_SCAN_ROWS:
             break
-        values = [cell if isinstance(cell, PercentageCell) else cell_text(cell) for cell in cells]
-        if not headers:
-            if (filled if filled is not None else sum(map(bool, values))) >= 3:
-                if filled is None:
-                    while not values[-1]:
-                        values.pop()
-                headers = [value.value if isinstance(value, PercentageCell) else value for value in values]
-                if headers_only:
-                    break
+        if header_row and number != header_row:
             continue
-        if any(values):
-            if len(data) == limit:
-                raise ValidationError(_("Таблица должна содержать не более %(limit)s строк данных.") % {"limit": limit})
-            data.append((number, values[:len(headers)]))
-            if stop_after is not None and len(data) >= stop_after:
-                break
-    if not headers:
+        values = [cell if exchange and isinstance(cell, str) else header_text(cell) for cell in cells]
+        count = filled if filled is not None else sum(map(bool, values))
+        selected = merges.get(number, ()) if merges and not exchange else ()
+        if selected and (header_row or count >= 2):
+            second = next(numbered, None)
+            if second:
+                combined = combined_header(values, [header_text(cell) for cell in second[1][0]], selected, number)
+                if combined and sum(map(bool, combined)) >= 3:
+                    values = combined
+                    count = sum(map(bool, combined))
+                else:
+                    numbered = chain((second,), numbered)
+        if not header_row and count < 3:
+            continue
+        first_row = number
+        headers = values
+        while filled is None and headers and not headers[-1]:
+            headers.pop()
+        if any(headers):
+            break
+    if not any(headers):
+        if exchange and headers_only:
+            return SourceTable([], [])
         raise ValidationError(_("В таблице не найден заголовок с тремя заполненными столбцами."))
-    return SourceTable(headers, data)
+    if not headers_only:
+        for number, (cells, _filled) in numbered:
+            values = [
+                cell if isinstance(cell, (PercentageCell, GeneralNumber)) else
+                cell if exchange and isinstance(cell, str) else cell_text(cell)
+                for cell in cells
+            ]
+            if any(values):
+                if len(data) == limit:
+                    raise ValidationError(_("Таблица должна содержать не более %(limit)s строк данных.") % {"limit": limit})
+                data.append((number, values[:len(headers)]))
+                if stop_after is not None and len(data) >= stop_after:
+                    break
+    return SourceTable(headers, data, first_row)
+
+
+def header_text(cell):
+    return cell.value if isinstance(cell, (PercentageCell, GeneralNumber)) else cell_text(cell)
+
+
+def combined_header(upper, lower, merges, number):
+    groups = [(left, right) for left, right, bottom in merges if left < right and bottom == number]
+    if not any(any(lower[left:right + 1]) for left, right in groups) and not any(
+        bottom == number + 1 for _, _, bottom in merges
+    ):
+        return None
+    for left, right in groups:
+        upper[left:right + 1] = [upper[left]] * (right - left + 1)
+    return [" / ".join(dict.fromkeys(filter(None, (top, bottom))))
+            for top, bottom in zip(upper, lower, strict=True)]
 
 
 class SpreadsheetTableReader:
@@ -82,14 +131,15 @@ class SpreadsheetTableReader:
         return list(enumerate(book.sheetnames))
 
     @staticmethod
-    def table(book, index, *, headers_only=False, stop_after=None):
+    def table(book, index, *, headers_only=False, stop_after=None, header_row=None, exchange=False):
         sheet = book.worksheets[index]
         # Read-only openpyxl preserves number formats but does not expose merged ranges.
         xml = read_xml(book._archive, sheet._worksheet_path, MAX_XML_BYTES)
-        height, width, starts = SpreadsheetTableReader._check_layout(xml)
+        height, width, merges = SpreadsheetTableReader._check_layout(xml)
         rows = sheet.iter_rows(max_row=height, max_col=width) if height and width else ()
-        return _read_table(((cells, None) for cells in SpreadsheetTableReader._rows(rows, starts)),
-                           headers_only=headers_only, stop_after=stop_after)
+        return _read_table(((cells, None) for cells in SpreadsheetTableReader._rows(rows, merges, book.epoch, exchange=exchange)),
+                           headers_only=headers_only, stop_after=stop_after, header_row=header_row,
+                           merges=merges, exchange=exchange)
 
     @staticmethod
     def _check_layout(xml):
@@ -138,24 +188,30 @@ class SpreadsheetTableReader:
                 if min(left, top, rows, columns) < 1 or max(rows, columns) > max_span or merged_cells > max_cells:
                     raise ValidationError(error)
                 include(bottom, right)
-                if top < bottom:
-                    starts.setdefault(top, []).append((left - 1, bottom))
+                starts.setdefault(top, []).append((left - 1, right - 1, bottom))
         except (KeyError, TypeError, ValueError) as exc:
             raise ValidationError(error) from exc
         return height, width, starts
 
     @staticmethod
-    def _rows(rows, starts):
+    def _rows(rows, starts, epoch, *, exchange):
         active = {}
         for number, cells in enumerate(rows, 1):
             values = []
             for cell in cells:
                 value = cell.value
+                if (exchange and isinstance(value, str) and len(value) >= 2 and value[0] == "'"
+                        and value[1] in FORMULA_PREFIXES and cell.style_array.quotePrefix):
+                    value = value[1:]
                 if isinstance(value, (int, float)) and not isinstance(value, bool):
                     sections = FORMAT_LITERAL.sub("", cell.number_format).split(";")
                     section = 1 if value < 0 and len(sections) > 1 else 2 if value == 0 and len(sections) > 2 else 0
                     if "%" in sections[section]:
                         value = PercentageCell(cell_text(value))
+                    elif cell.number_format == "General" and 0 < value <= 75000:
+                        converted = from_excel(value, epoch)
+                        if isinstance(converted, datetime) and 1990 <= converted.year <= 2100:
+                            value = GeneralNumber(cell_text(value), cell_text(converted))
                 values.append(value)
             for column, (end, value) in list(active.items()):
                 if number > end:
@@ -163,8 +219,8 @@ class SpreadsheetTableReader:
                 elif value is not None:
                     values.extend([None] * max(0, column + 1 - len(values)))
                     values[column] = value
-            for column, end in starts.get(number, ()):
-                if column < len(values):
+            for column, _right, end in starts.get(number, ()):
+                if number < end:
                     active[column] = end, values[column]
             yield values
 
@@ -180,7 +236,7 @@ class WordTableReader:
                 for index in range(len(document.tables))]
 
     @staticmethod
-    def table(document, index, *, headers_only=False, stop_after=None):
+    def table(document, index, *, headers_only=False, stop_after=None, header_row=None):
         table = document.tables[index]
         WordTableReader._check_layout(table)
         texts = {}
@@ -200,7 +256,7 @@ class WordTableReader:
                 filled = len({cell._tc for cell in cells if text(cell)})
                 yield values, filled
 
-        return _read_table(rows(), headers_only=headers_only, stop_after=stop_after)
+        return _read_table(rows(), headers_only=headers_only, stop_after=stop_after, header_row=header_row)
 
     @staticmethod
     def _check_layout(table):

@@ -54,6 +54,11 @@ class ImportRow(TimestampedModel):
         return date.fromisoformat(value).strftime("%d.%m.%Y") if value else "—"
 
     @property
+    def report_deadline_display(self):
+        value = self.parsed.get("report_deadline")
+        return date.fromisoformat(value).strftime("%d.%m.%Y") if value else "—"
+
+    @property
     def status_display(self):
         value = self.parsed.get("status")
         return ExecutionStatus(value).label if value else ""

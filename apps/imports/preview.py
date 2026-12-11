@@ -15,7 +15,7 @@ from apps.plan.visibility import assignment_types
 from apps.reports.models import EventReport
 from apps.reports.workflow import ReportWorkflow
 
-from .mapping import FIELDS, normalized
+from .mapping import FIELDS, looks_like_code, normalized
 from .models import ImportRow
 
 STATUSES = {
@@ -29,6 +29,10 @@ STATUSES = {
 } | {status.value: status for status in ExecutionStatus}
 STATUS_TRANSLATION = str.maketrans("ё–—−", "е---")
 NUMBER_SUFFIXES = ("%", "‰")
+BINARY_TARGETS = {"+", "-", "−", "+/-", "+/−"}
+AMOUNT = re.compile(r"([+-]?[0-9]+(?:[.,][0-9]+)?)(тыс\.?|млн\.?|млрд\.?)(тг\.?|₸|тенге|kzt)", re.IGNORECASE)
+AMOUNT_SCALE = {"тыс": 1_000, "млн": 1_000_000, "млрд": 1_000_000_000}
+CURRENCY_UNITS = {"тг", "тг.", "₸", "тенге", "kzt"}
 BINARY = {"+": True, "да": True, "1": True, "-": False, "−": False, "нет": False, "0": False}
 
 
@@ -47,12 +51,15 @@ class RowValues(forms.Form):
     def __init__(self, raw, *, unit=None):
         if raw.get("target"):
             unit = unit if unit is not None else raw.get("unit", "")
-            raw = raw | {"target": decimal_text(raw, "target", unit)}
+            raw = raw | {"target": "" if raw["target"] in BINARY_TARGETS else decimal_text(raw, "target", unit)}
         super().__init__(raw)
 
 
 def decimal_text(raw, field, unit):
-    value = "".join(raw[field].split()).replace(",", ".")
+    value = "".join(raw.get(field, "").split()).replace(",", ".")
+    if amount := AMOUNT.fullmatch(value):
+        number, scale, _currency = amount.groups()
+        return format((Decimal(number) * AMOUNT_SCALE[scale.casefold().rstrip(".")]).normalize(), "f")
     if value.endswith(NUMBER_SUFFIXES) and value[-1] == unit:
         return value[:-1]
     if unit == "%" and field in raw.get("_excel_percent", ()):
@@ -64,13 +71,23 @@ def decimal_text(raw, field, unit):
 
 
 def import_unit(raw, event):
-    unit = raw.get("unit") or (event.unit if event else "")
-    if not unit:
-        for field in ("target", "actual"):
-            value = raw.get(field, "").rstrip()
-            if value.endswith(NUMBER_SUFFIXES):
-                return value[-1]
-    return unit or ""
+    inferred = set()
+    for field in ("target", "actual"):
+        value = raw.get(field, "").rstrip()
+        if field in raw.get("_excel_percent", ()):
+            inferred.add("%")
+        elif value.endswith(NUMBER_SUFFIXES):
+            inferred.add(value[-1])
+        elif AMOUNT.fullmatch("".join(value.split())):
+            inferred.add("тг")
+    explicit = raw.get("unit") or ""
+    current = (event.unit or "") if event else ""
+    unit = explicit or next(iter(sorted(inferred)), "") or current
+    if len(inferred) > 1 or (inferred and (explicit or current) and normalized(explicit or current) not in (
+        CURRENCY_UNITS if inferred == {"тг"} else inferred
+    )):
+        return unit, _("Единица измерения не соответствует формату целевого или фактического значения.")
+    return unit, None
 
 
 def unavailable_row(number, raw):
@@ -119,7 +136,7 @@ class ImportPreview:
             if self.period and visible:
                 reports.update({report.event_id: report for report in EventReport.objects.filter(
                     reporting_period=self.period, event_id__in=[event.pk for event in visible.values()],
-                ).only("event", "state", "execution_status", "revision")})
+                )})
         rows = []
         for number, raw in source_rows:
             code = raw.get("code", "")
@@ -131,11 +148,15 @@ class ImportPreview:
         return rows
 
     def _parse(self, number, raw, duplicate, event, report):
-        unit = import_unit(raw, event)
+        unit, unit_error = import_unit(raw, event)
         form = RowValues(raw, unit=unit)
         form.is_valid()
         errors = [f"{FIELDS[field][0]} · {error}"
                   for field, entries in form.errors.items() for error in entries]
+        if unit_error:
+            errors.append(unit_error)
+        if raw.get("_serial_code") and raw.get("code") and not looks_like_code(raw["code"]):
+            errors.append(_("Порядковый номер нельзя использовать как код мероприятия."))
         values = form.cleaned_data
         parsed = {"code": raw.get("code", ""), "title": values.get("title") or (event.title if event else "")}
         if parsed["code"] and duplicate:
@@ -144,6 +165,10 @@ class ImportPreview:
         direction = self.by_number.get(values.get("direction"))
         if not direction and not raw.get("direction") and event:
             direction = self.directions.get(event.direction_id)
+        if not direction and not event and not raw.get("direction") and looks_like_code(parsed["code"]):
+            prefix = parsed["code"].split(".", 1)[0]
+            if len(prefix) < 3:
+                direction = self.by_number.get(int(prefix))
         if not direction:
             errors.append(_("Укажите существующий номер направления в выбранном плане."))
         else:
@@ -162,6 +187,11 @@ class ImportPreview:
                       status_text=values.get("status", ""), event=event.pk if event else None,
                       event_revision=event.revision if event else None)
         parsed["status"] = STATUSES.get(normalized(parsed["status_text"]).translate(STATUS_TRANSLATION))
+        if normalized(parsed["status_text"]) == "не оценено" or (
+            report and parsed["status"] and parsed["status"] == report.execution_status
+        ):
+            parsed["status_text"] = ""
+            parsed["status"] = None
         parsed["unknown_status"] = bool(parsed["status_text"] and not parsed["status"])
         self._values(raw, values, event, parsed, errors, unit)
         if event and parsed["target_type"] != event.target_type:
@@ -217,13 +247,15 @@ class ImportPreview:
     @staticmethod
     def _values(raw, values, event, parsed, errors, unit):
         target = values.get("target") if raw.get("target") else (event.target_value if event else None)
-        if event and not raw.get("target") and unit == (event.unit or ""):
+        if raw.get("target") in BINARY_TARGETS:
+            target_type, target = TargetType.BINARY, None
+        elif event and not raw.get("target") and unit == (event.unit or ""):
             target_type = event.target_type
         elif target is None:
             target_type = event.target_type if event else TargetType.BINARY
-        elif normalized(unit or "") in {"тг", "тг.", "₸", "тенге", "kzt"}:
+        elif normalized(unit or "") in CURRENCY_UNITS:
             target_type = TargetType.AMOUNT
-        elif event and not raw.get("unit") and not event.is_binary:
+        elif event and unit == (event.unit or "") and not event.is_binary:
             target_type = event.target_type
         else:
             target_type = TargetType.PERCENT

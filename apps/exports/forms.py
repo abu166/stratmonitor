@@ -10,7 +10,7 @@ class ExportRequestForm(ReportingFilters, SubmissionForm):
     format = forms.ChoiceField(choices=ExportFormat.choices, label=_("Формат"))
     start = forms.DateField(label=_("Начало диапазона"), widget=DateInput)
     end = forms.DateField(label=_("Конец диапазона"), widget=DateInput)
-    field_order = ["format", "start", "end", "direction", "department", "status"]
+    field_order = ["format", "start", "end", "plan_year", "year", "direction", "department", "status"]
 
     def clean(self):
         data = super().clean()
@@ -22,6 +22,8 @@ class ExportRequestForm(ReportingFilters, SubmissionForm):
         data = self.cleaned_data
         return {
             "start": data["start"].isoformat(), "end": data["end"].isoformat(),
+            "plan_year": data["plan_year"],
+            "year": data["year"],
             "direction": data["direction"].pk if data["direction"] else None,
             "department": data["department"].pk if data["department"] else None,
             "status": data["status"],

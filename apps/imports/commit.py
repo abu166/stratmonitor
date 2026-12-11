@@ -19,6 +19,7 @@ from apps.plan.visibility import assignment_types
 from apps.reports.models import EventReport, ReportingPeriod
 from apps.reports.workflow import ReportWorkflow
 
+from .exchange import ExchangePreview
 from .models import ImportBatch
 from .permissions import can_import
 from .preview import ImportPreview
@@ -41,6 +42,8 @@ class ImportCommitter:
         if batch.status != ImportStatus.PREVIEWED or batch.summary.get("preview_key") != str(preview_key):
             raise ValidationError(_("Предпросмотр изменился. Откройте его заново."))
         rows = list(batch.rows.exclude(action=ImportAction.SKIP))
+        if batch.summary.get("exchange"):
+            return self._commit_exchange(batch, rows, apply_statuses)
         plan_id, period_id = batch.summary["plan"], batch.summary["period"]
         direction_ids = {row.parsed["direction"] for row in rows}
         events = Event.objects.visible_to(self.user).filter(
@@ -77,6 +80,77 @@ class ImportCommitter:
         AuditLogger.record(AuditAction.IMPORT, batch, request=self.request,
                            changes={"plan": plan.pk, "period": period.pk, "rows": len(applicable),
                                     "apply_statuses": apply_statuses})
+
+    def _commit_exchange(self, batch, rows, apply_statuses):
+        if not rows and batch.rows.exclude(parsed__unchanged=True).exists():
+            raise ValidationError(_("Нет строк для применения."))
+        event_ids = {row.parsed["event"] for row in rows}
+        events = Event.objects.visible_to(self.user).filter(pk__in=event_ids)
+        locked = lock_rows(
+            StrategicPlan.objects.filter(pk__in=events.values("strategic_plan_id")),
+            Direction.objects.filter(strategic_plan_id__in=events.values("strategic_plan_id")),
+            ReportingPeriod.objects.filter(pk__in={row.parsed["period"] for row in rows}),
+            events,
+            EventReport.objects.filter(pk__in={row.parsed["report"] for row in rows}, event_id__in=events.values("pk")),
+        )
+        self.user = lock_users(self.user, roles=(Role.DSK,))[self.user.pk]
+        self.workflow.actor = self.user
+        current = ExchangePreview(self.user).rows((row.row_number, row.raw) for row in rows)
+        if any(new.action != ImportAction.UPDATE or old.parsed != new.parsed
+               for old, new in zip(rows, current, strict=True)):
+            raise ImportPreviewConflict
+
+        changes_by_event = {}
+        for row in current:
+            values = row.parsed
+            changes_by_event.setdefault(values["event"], {}).update(values["event_changes"])
+        for event_id, changes in changes_by_event.items():
+            if changes:
+                self._apply_exchange_event(locked[Event][event_id], changes)
+        applied = sum(self._apply_exchange_report(row.parsed, locked, apply_statuses) for row in current)
+        if rows and not applied:
+            raise ValidationError(_("Для обновления статусов отчётов отметьте «Применить статусы из файла»."))
+        batch.status = ImportStatus.COMMITTED
+        batch.summary["applied_rows"] = applied
+        batch.save(update_fields=["status", "summary", "updated_at"])
+        AuditLogger.record(AuditAction.IMPORT, batch, request=self.request,
+                           changes={"rows": applied, "apply_statuses": apply_statuses})
+
+    def _apply_exchange_event(self, event, changes):
+        before = snapshot(event, EventForm.Meta.fields)
+        for field, value in changes.items():
+            if field == "target_value" and value is not None:
+                value = Decimal(value)
+            elif field == "deadline":
+                value = date.fromisoformat(value)
+            setattr(event, field, value)
+        if persist_event(self.request, event, before, fields=tuple(changes)):
+            notify_deadline(event)
+
+    def _apply_exchange_report(self, values, locked, apply_statuses):
+        report = locked[EventReport][values["report"]]
+        period = locked[ReportingPeriod][values["period"]]
+        edited = bool(values["event_changes"] or values["edits_values"] or values["edits_deadline"])
+        if values["edits_values"]:
+            actual = values["actual"]
+            self.workflow.save_draft(
+                report, actual_binary=actual if isinstance(actual, bool) else None,
+                actual_value=Decimal(actual) if actual is not None and not isinstance(actual, bool) else None,
+                executor_comment=values["comment"],
+            )
+        if values["edits_deadline"]:
+            deadline = date.fromisoformat(values["report_deadline"])
+            self.workflow.change_deadline(report, None if deadline == period.submission_deadline else deadline)
+        if apply_statuses and values["edits_status"]:
+            self.workflow.set_status(
+                report, values["status"], comment=values["status_comment"], reason=_("Импорт"),
+                importing=report.state not in ReportWorkflow.reviewed_states,
+            )
+            return True
+        if apply_statuses and values["edits_status_comment"]:
+            self.workflow.edit_status_comment(report, values["status_comment"])
+            return True
+        return edited
 
     def _lock_actor_and_assignees(self, rows, events):
         executors = [executor for row in rows for executor in row.parsed["executors"]]

@@ -11,6 +11,7 @@ from django.http import Http404
 from django.utils.translation import gettext as _
 
 from apps.core.private_files import ensure_directory, open_private
+from apps.reports.exchange import period_code
 from apps.reports.files import AttachmentStorage
 
 from .excel import ExcelReportBuilder
@@ -45,16 +46,17 @@ class EvidenceZipBuilder:
             folders[event_id] = folder, code
         paths, used = {}, set()
         total_size = 0
-        for pk, event_id, version, filename, size in data.archive_names():
+        for pk, event_id, year, half, version, filename, size in data.archive_names():
             total_size += size
             self._check_size(total_size)
             folder, code = folders[event_id]
+            period = period_code(year, half)
             raw_name = f"{version}_{filename}"
             name = zip_component(raw_name, limit=150)
-            entry = f"{folder}/{code}/{name}"
+            entry = f"{folder}/{code}/{period}/{name}"
             if entry.casefold() in used:
                 name = zip_component(raw_name, limit=125)
-                entry = f"{folder}/{code}/~{pk}_{name}"
+                entry = f"{folder}/{code}/{period}/~{pk}_{name}"
             used.add(entry.casefold())
             paths[pk] = entry
         return paths, total_size

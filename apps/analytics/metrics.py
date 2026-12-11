@@ -8,9 +8,8 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.core.enums import ExecutionStatus
 from apps.reports.deadlines import DeadlineResolver
-from apps.reports.obligations import OUTSTANDING_STATES
+from apps.reports.obligations import OUTSTANDING_STATES, UNASSESSED
 
-UNASSESSED = "unassessed"
 STATUS_LABELS = dict(ExecutionStatus.choices) | {UNASSESSED: _("Не оценено")}
 
 
