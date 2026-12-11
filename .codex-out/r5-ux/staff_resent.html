@@ -1,0 +1,272 @@
+
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>2.1.1 · СтратМонитор</title>
+    <link rel="stylesheet" href="/static/dist/app.css">
+    <script type="module" src="/static/dist/app.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+<div class="app-shell" x-data="siteNavigation" @keydown.escape.window="dismiss" @keydown.tab.window="trapFocus">
+    <button class="mobile-overlay md:hidden" type="button" x-cloak x-show="opened" @click="close" tabindex="-1" aria-label="Закрыть меню"></button>
+    <aside id="sidebar" x-ref="sidebar" :role="sidebarRole" :aria-modal="sidebarModal" aria-label="Основное меню" class="sidebar md:translate-x-0" x-bind:class="sidebarClasses" :inert="sidebarInactive">
+        <div class="brand-row">
+            
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">СМ</span>
+                <span class="min-w-0 wrap-anywhere">СтратМонитор
+                    
+                </span>
+            </a>
+            <button class="icon-button md:hidden" type="button" @click="close" aria-label="Закрыть меню">×</button>
+        </div>
+        <nav class="sidebar-nav" aria-label="Основное меню">
+            
+                
+                <a href="/" >Главная</a>
+            
+                
+                <a href="/events/tasks/" >Мои задачи</a>
+            
+                
+                <a href="/events/" >Мероприятия</a>
+            
+                
+                <a href="/calendar/" >Календарь</a>
+            
+                
+                <a href="/contacts/" >Контакты</a>
+            
+        </nav>
+    </aside>
+    <div class="app-main" :inert="sidebarModal">
+        <header class="topbar">
+            <button x-ref="trigger" class="icon-button md:hidden mr-auto" type="button" @click="open" :aria-expanded="opened" aria-controls="sidebar" aria-label="Открыть меню">☰</button>
+            
+<details class="notification-menu" name="topbar-disclosure" data-disclosure>
+    <summary class="notification-indicator icon-button w-auto px-2" aria-label="Непрочитанные уведомления: 6">
+        <span class="bell" aria-hidden="true"></span><span class="unread-count">6</span>
+    </summary>
+    <section class="notification-popover">
+        <div class="page-heading px-3 py-2">
+            <h2>Уведомления</h2>
+            
+            <form method="post" action="/notifications/read-all/">
+                <input type="hidden" name="csrfmiddlewaretoken" value="AvwoA2BGwCmzgdwqn8M89vIyJRL8YqgUEBlEwbTQkE3MKDkPbMBXxhTgTAllAofz"><input type="hidden" name="next" value="/events/9/?period=2">
+                <button type="submit" class="button compact">Прочитать все</button>
+            </form>
+            
+        </div>
+        <ul class="divide-y divide-slate-200">
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/9/?period=2">Отчёт возвращён на доработку. Мероприятие 2.1.1, 2026 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:26</p>
+                
+                <form method="post" action="/notifications/128/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="AvwoA2BGwCmzgdwqn8M89vIyJRL8YqgUEBlEwbTQkE3MKDkPbMBXxhTgTAllAofz"><input type="hidden" name="next" value="/events/9/?period=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/14/?period=3">Статус отчёта: НЕ ИСПОЛНЕНО. Мероприятие 2.6.1, 2027 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/47/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="AvwoA2BGwCmzgdwqn8M89vIyJRL8YqgUEBlEwbTQkE3MKDkPbMBXxhTgTAllAofz"><input type="hidden" name="next" value="/events/9/?period=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/13/?period=3">Статус отчёта: В РАБОТЕ. Мероприятие 2.5.1, 2027 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/43/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="AvwoA2BGwCmzgdwqn8M89vIyJRL8YqgUEBlEwbTQkE3MKDkPbMBXxhTgTAllAofz"><input type="hidden" name="next" value="/events/9/?period=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/12/?period=2">Статус отчёта: ЧАСТИЧНО ИСПОЛНЕНО. Мероприятие 2.4.1, 2026 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/39/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="AvwoA2BGwCmzgdwqn8M89vIyJRL8YqgUEBlEwbTQkE3MKDkPbMBXxhTgTAllAofz"><input type="hidden" name="next" value="/events/9/?period=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/11/?period=1">Статус отчёта: ИСПОЛНЕНО. Мероприятие 2.3.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/35/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="AvwoA2BGwCmzgdwqn8M89vIyJRL8YqgUEBlEwbTQkE3MKDkPbMBXxhTgTAllAofz"><input type="hidden" name="next" value="/events/9/?period=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/10/?period=1">Отчёт возвращён на доработку. Мероприятие 2.2.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/30/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="AvwoA2BGwCmzgdwqn8M89vIyJRL8YqgUEBlEwbTQkE3MKDkPbMBXxhTgTAllAofz"><input type="hidden" name="next" value="/events/9/?period=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+        </ul>
+    </section>
+</details>
+
+            <details class="user-menu" name="topbar-disclosure" data-disclosure>
+                <summary><span>Смирнова Ольга</span><span aria-hidden="true">⌄</span></summary>
+                <div class="user-menu-popover">
+                    <p class="text-sm text-slate-600 px-3 py-2">Сотрудник департамента</p>
+                    <a href="/accounts/profile/">Профиль</a>
+                    <form method="post" action="/accounts/logout/"><input type="hidden" name="csrfmiddlewaretoken" value="AvwoA2BGwCmzgdwqn8M89vIyJRL8YqgUEBlEwbTQkE3MKDkPbMBXxhTgTAllAofz"><button type="submit">Выйти</button></form>
+                </div>
+            </details>
+        </header>
+        <main class="app-content" id="content">
+
+            <p class="flash success" role="status">Отчёт отправлен на проверку.</p>
+            
+<a class="back-link" href="/events/?period=2">← Мероприятия</a>
+<div class="surface event-header">
+    <div class="page-heading">
+        <div class="min-w-0"><div class="actions"><span class="muted">2.1.1</span><span class="badge bg-slate-100 text-slate-800"><span class="direction-dot" style="background-color: #28785D" aria-hidden="true"></span>2. Научная деятельность и инновации</span>
+</div>
+        <h1 class="wrap-anywhere">Привлечь грантовое финансирование исследований</h1></div>
+        
+    </div>
+    
+    <dl class="key-values mt-4">
+        <dt>Цель</dt>
+        <dd>
+2 500 000 тг
+</dd>
+        <dt>Целевой год</dt><dd>2026</dd>
+        <dt>Срок мероприятия</dt><dd><span class="badge bg-rose-100 text-rose-800">20.03.2026 · Просрочено</span>
+</dd>
+    </dl>
+</div>
+<div class="event-people">
+    <section class="surface">
+        <h2>Исполнители</h2>
+        <ul class="people-list">
+        
+            <li><strong>Департамент науки и инноваций</strong> <span class="badge bg-sky-100 text-sky-800">Главный исполнитель</span>
+                <p class="muted">Ответственный сотрудник · Смирнова Ольга</p>
+                
+            </li>
+        
+        </ul>
+    </section>
+    <section class="surface">
+        <h2>Наблюдатели</h2>
+        <ul class="people-list">
+        <li class="muted">Наблюдатели не назначены.</li>
+        </ul>
+    </section>
+</div>
+<nav class="tabs" aria-label="Карточка мероприятия">
+    
+    <a href="/events/9/?tab=report&amp;period=2" aria-current="page">Отчёт</a>
+    
+    <a href="/events/9/?tab=history&amp;period=2" >История периодов</a>
+    
+    <a href="/events/9/?tab=documents&amp;period=2" >Документы</a>
+    
+    <a href="/events/9/?tab=chat&amp;period=2" >Чат</a>
+    
+    <a href="/events/9/?tab=journal&amp;period=2" >Журнал</a>
+    
+</nav>
+
+    
+
+
+<form class="surface actions" method="get" action="/events/9/">
+    
+    
+    <div class="field">
+        <label for="report-period">Отчётный период</label>
+        <select id="report-period" name="period">
+            
+            
+            <option value="4" >2027 · Второй период</option>
+            
+            <option value="3" >2027 · Первый период</option>
+            
+            <option value="2" selected>2026 · Второй период</option>
+            
+            <option value="1" >2026 · Первый период</option>
+            
+        </select>
+    </div>
+    <button type="submit" class="button self-end">Показать</button>
+</form>
+
+
+
+
+<section class="surface space-y-4">
+    <div class="actions">
+        <span class="badge bg-sky-100 text-sky-800">Отправлен (на проверке)</span>
+<span class="badge bg-slate-100 text-slate-700">Не оценено</span>
+
+        <span class="badge bg-slate-100 text-slate-700">31.12.2026 · через 20 дн.</span>
+
+        
+    </div>
+    <dl class="key-values">
+        
+        <dt>Прогресс</dt><dd>0 %</dd>
+        
+        
+        <dt>Отправлен</dt><dd>11.12.2026 10:26 · Смирнова Ольга</dd>
+        
+        
+        <dt>Комментарий для доработки</dt><dd>Добавьте второй файл.</dd>
+        
+        
+    </dl>
+    
+    <dl class="key-values">
+        <dt>Фактическое значение</dt>
+        <dd>
+12,5 тг
+</dd>
+        <dt>Комментарий исполнителя</dt><dd>Текст UX сохраняется</dd>
+    </dl>
+    
+</section>
+
+
+
+
+
+        </main>
+</div></div>
+</body>
+</html>

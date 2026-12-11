@@ -1,0 +1,60 @@
+staff_tasks 200 None ['events/tasks.html', 'layouts/base.html'] redirects None
+staff_card_initial 200 None ['events/detail.html', 'layouts/base.html'] redirects None
+target amount
+staff_bad_actual 200 None ['events/detail.html', 'layouts/base.html'] redirects []
+invalid report errors {'actual_value': [{'message': 'Введите число.', 'code': 'invalid'}]} attachments 0
+staff_bad_file 200 None ['events/detail.html', 'layouts/base.html'] redirects []
+invalid file errors {'attachments': [{'message': 'Содержимое файла не соответствует формату или файл содержит макросы.', 'code': ''}]}
+staff_saved 200 None ['events/detail.html', 'layouts/base.html'] redirects [('/events/9/?period=2', 302)]
+saved draft ['UX.pdf']
+staff_sent 200 None ['events/detail.html', 'layouts/base.html'] redirects [('/events/9/?period=2', 302)]
+dsk_queue 200 None ['review/index.html', 'layouts/base.html'] redirects None
+dsk_card 200 None ['events/detail.html', 'layouts/base.html'] redirects None
+dsk_return_invalid 200 None ['events/detail.html', 'layouts/base.html'] redirects []
+dsk_returned 200 None ['events/detail.html', 'layouts/base.html'] redirects [('/events/9/?period=2&from=%2Freview%2F%3Fperiod%3D2%26department%3D1#review', 302)]
+staff_returned 200 None ['events/detail.html', 'layouts/base.html'] redirects None
+staff_resent 200 None ['events/detail.html', 'layouts/base.html'] redirects [('/events/9/?period=2', 302)]
+dsk_status_invalid 200 None ['events/detail.html', 'layouts/base.html'] redirects []
+dsk_status_no_selection 200 None ['events/detail.html', 'layouts/base.html'] redirects []
+dsk_status_done 200 None ['events/detail.html', 'layouts/base.html'] redirects [('/events/9/?period=2#review', 302)]
+dsk_extended 200 None ['events/detail.html', 'layouts/base.html'] redirects [('/events/9/?period=2#review', 302)]
+head_home 200 None ['dashboard/index.html', 'layouts/base.html'] redirects None
+head_overdue 200 None ['events/list.html', 'layouts/base.html'] redirects None
+overdue scoped count 6
+head_assign 200 None ['events/responsible.html', 'layouts/base.html'] redirects None
+head_assigned 200 None ['events/detail.html', 'layouts/base.html'] redirects [('/events/9/', 302)]
+leader_home 200 None ['dashboard/index.html', 'layouts/base.html'] redirects None
+leader summary 40 chart dirs [('1. Качество образования', 8, '/events/?period=2&direction=1'), ('2. Научная деятельность и инновации', 8, '/events/?period=2&direction=2'), ('3. Интернационализация', 8, '/events/?period=2&direction=3'), ('4. Цифровая трансформация', 8, '/events/?period=2&direction=4'), ('5. Кадровый потенциал и устойчивое развитие', 8, '/events/?period=2&direction=5')]
+leader_drill 200 None ['events/list.html', 'layouts/base.html'] redirects None
+leader drill 1. Качество образования 8 1
+rector_home 200 None ['dashboard/index.html', 'layouts/base.html'] redirects None
+rector summary 20 chart dirs [('1. Качество образования', 4, '/events/?period=2&direction=1'), ('2. Научная деятельность и инновации', 4, '/events/?period=2&direction=2'), ('3. Интернационализация', 4, '/events/?period=2&direction=3'), ('4. Цифровая трансформация', 4, '/events/?period=2&direction=4'), ('5. Кадровый потенциал и устойчивое развитие', 4, '/events/?period=2&direction=5')]
+rector_drill 200 None ['events/list.html', 'layouts/base.html'] redirects None
+rector drill 1. Качество образования 4 1
+dsk_export_empty 200 None ['exports/index.html', 'layouts/base.html'] redirects None
+dsk_export_init 200 None ['exports/index.html', 'layouts/base.html'] redirects None
+dsk_export_bad 200 None ['exports/index.html', 'layouts/base.html'] redirects None
+dsk_export_queued 200 None ['exports/index.html', 'layouts/base.html'] redirects [('/exports/', 302)]
+dsk_export_ready 200 None ['exports/index.html', 'layouts/base.html'] redirects None
+export state done 
+dsk_export_download 200 None [] redirects None
+bytes 15022
+dsk_import_empty 200 None ['imports/index.html', 'layouts/base.html'] redirects None
+dsk_import_select 200 None ['imports/index.html', 'layouts/base.html'] redirects []
+Traceback (most recent call last):
+  File "/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/.codex-out/r5-ux/journeys.py", line 108, in <module>
+    b=ImportBatch.objects.latest('pk')
+  File "/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/.venv/lib/python3.14/site-packages/django/db/models/manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/.venv/lib/python3.14/site-packages/django/db/models/query.py", line 1094, in latest
+    return self.reverse()._earliest(*fields)
+           ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/.venv/lib/python3.14/site-packages/django/db/models/query.py", line 1077, in _earliest
+    return obj.get()
+           ~~~~~~~^^
+  File "/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/.venv/lib/python3.14/site-packages/django/db/models/query.py", line 635, in get
+    raise self.model.DoesNotExist(
+        "%s matching query does not exist." % self.model._meta.object_name
+    )
+apps.imports.models.ImportBatch.DoesNotExist: ImportBatch matching query does not exist.

@@ -1,0 +1,30 @@
+Functions sorted by length, with nesting and branch-node counts
+ 74 lines, depth 5, branches 12  apps/exports/word.py:186 build
+ 72 lines, depth 3, branches 28  apps/imports/preview.py:150 _parse
+ 57 lines, depth 5, branches 13  apps/plan/views.py:49 render_card
+ 56 lines, depth 4, branches 17  apps/imports/views.py:46 mapping
+ 52 lines, depth 4, branches 10  apps/imports/exchange.py:64 rows
+ 48 lines, depth 4, branches 21  apps/imports/readers.py:58 _read_table
+ 46 lines, depth 4, branches 10  apps/core/demo.py:110 seed_plan
+ 43 lines, depth 4, branches 13  apps/core/demo_reports.py:25 seed_reports
+ 34 lines, depth 4, branches  9  apps/imports/readers.py:262 _check_layout
+ 29 lines, depth 6, branches 14  apps/imports/readers.py:197 _rows
+ 29 lines, depth 5, branches 13  apps/imports/preview.py:248 _values
+ 28 lines, depth 4, branches  6  apps/core/demo_evidence.py:13 sample_pdf
+ 26 lines, depth 4, branches  9  apps/imports/views.py:125 preview
+ 26 lines, depth 4, branches  8  apps/plan/edit_views.py:49 _edit_form
+ 24 lines, depth 5, branches  6  apps/exports/archive.py:64 build
+ 23 lines, depth 4, branches 10  apps/plan/models.py:168 save
+ 22 lines, depth 4, branches  9  apps/exports/data.py:165 event_rows
+ 21 lines, depth 4, branches  7  apps/reports/views.py:75 assess
+ 21 lines, depth 4, branches  4  apps/core/jobs.py:179 dispatch
+ 19 lines, depth 4, branches  7  apps/imports/mapping.py:47 initial
+ 18 lines, depth 4, branches  7  apps/imports/preview.py:73 import_unit
+Lines over 120: 68
+Single lexical reference (framework and dynamic callbacks need manual review)
+apps/calendar_app/forms.py:15 clean_month
+apps/adminpanel/forms.py:29 clean_email
+apps/core/uploads.py:24 receive_data_chunk
+apps/core/uploads.py:30 file_complete
+apps/accounts/models.py:46 create_superuser
+apps/accounts/forms.py:24 clean_username

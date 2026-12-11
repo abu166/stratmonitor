@@ -1,0 +1,215 @@
+
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Пользователь · СтратМонитор</title>
+    <link rel="stylesheet" href="/static/dist/app.css">
+    <script type="module" src="/static/dist/app.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+<div class="app-shell" x-data="siteNavigation" @keydown.escape.window="dismiss" @keydown.tab.window="trapFocus">
+    <button class="mobile-overlay md:hidden" type="button" x-cloak x-show="opened" @click="close" tabindex="-1" aria-label="Закрыть меню"></button>
+    <aside id="sidebar" x-ref="sidebar" :role="sidebarRole" :aria-modal="sidebarModal" aria-label="Основное меню" class="sidebar md:translate-x-0" x-bind:class="sidebarClasses" :inert="sidebarInactive">
+        <div class="brand-row">
+            
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">СМ</span>
+                <span class="min-w-0 wrap-anywhere">СтратМонитор
+                    
+                </span>
+            </a>
+            <button class="icon-button md:hidden" type="button" @click="close" aria-label="Закрыть меню">×</button>
+        </div>
+        <nav class="sidebar-nav" aria-label="Основное меню">
+            
+                
+                <a href="/" >Главная</a>
+            
+                
+                <a href="/events/" >Мероприятия</a>
+            
+                
+                <a href="/calendar/" >Календарь</a>
+            
+                
+                <a href="/contacts/" >Контакты</a>
+            
+                
+                <a href="/administration/users/" >Администрирование</a>
+            
+        </nav>
+    </aside>
+    <div class="app-main" :inert="sidebarModal">
+        <header class="topbar">
+            <button x-ref="trigger" class="icon-button md:hidden mr-auto" type="button" @click="open" :aria-expanded="opened" aria-controls="sidebar" aria-label="Открыть меню">☰</button>
+            
+<details class="notification-menu" name="topbar-disclosure" data-disclosure>
+    <summary class="notification-indicator icon-button w-auto px-2" aria-label="Непрочитанные уведомления: 0">
+        <span class="bell" aria-hidden="true"></span><span class="unread-count">0</span>
+    </summary>
+    <section class="notification-popover">
+        <div class="page-heading px-3 py-2">
+            <h2>Уведомления</h2>
+            
+        </div>
+        <ul class="divide-y divide-slate-200">
+            <li class="muted px-3 py-2">Уведомлений пока нет.</li>
+        </ul>
+    </section>
+</details>
+
+            <details class="user-menu" name="topbar-disclosure" data-disclosure>
+                <summary><span>Ким Сергей</span><span aria-hidden="true">⌄</span></summary>
+                <div class="user-menu-popover">
+                    <p class="text-sm text-slate-600 px-3 py-2">ИТ-администратор</p>
+                    <a href="/accounts/profile/">Профиль</a>
+                    <form method="post" action="/accounts/logout/"><input type="hidden" name="csrfmiddlewaretoken" value="2fnVz5sCvD8Tw4eBjENKBu0iVpTl3aiAR930Jy2X9hYdhTGb6QtB2ZXMNFTrYa9M"><button type="submit">Выйти</button></form>
+                </div>
+            </details>
+        </header>
+        <main class="app-content" id="content">
+
+            
+            
+<a class="back-link" href="/administration/users/">← Пользователи</a>
+<h1>Смирнова Ольга</h1>
+<form class="surface form-stack form-width" method="post">
+    <input type="hidden" name="csrfmiddlewaretoken" value="2fnVz5sCvD8Tw4eBjENKBu0iVpTl3aiAR930Jy2X9hYdhTGb6QtB2ZXMNFTrYa9M">
+    
+    
+<input type="hidden" name="revision" value="5" id="None">
+
+    <div class="field">
+        <label for="id_email">Электронная почта:</label>
+        <input type="email" name="email" value="staff.science@stratmonitor.test" maxlength="254" required id="id_email">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_last_name">Фамилия:</label>
+        <input type="text" name="last_name" value="Смирнова" maxlength="150" required id="id_last_name">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_first_name">Имя:</label>
+        <input type="text" name="first_name" value="Ольга" maxlength="150" required id="id_first_name">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_patronymic">Отчество:</label>
+        <input type="text" name="patronymic" maxlength="150" id="id_patronymic">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_role">Роль:</label>
+        <select name="role" id="id_role">
+  <option value="admin">ИТ-администратор</option>
+
+  <option value="dsk">ДСК</option>
+
+  <option value="leadership">Руководство</option>
+
+  <option value="dept_head">Руководитель департамента</option>
+
+  <option value="staff" selected>Сотрудник департамента</option>
+
+  <option value="official">Должностное лицо (ректор, проректор)</option>
+
+</select>
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_department">Департамент:</label>
+        <select name="department" id="id_department">
+  <option value="">---------</option>
+
+  <option value="10">Административно-хозяйственный департамент</option>
+
+  <option value="2">Департамент академической деятельности</option>
+
+  <option value="3">Департамент международного сотрудничества</option>
+
+  <option value="1" selected>Департамент науки и инноваций</option>
+
+  <option value="5">Департамент по работе с персоналом</option>
+
+  <option value="7">Департамент по работе со студентами</option>
+
+  <option value="6">Департамент стратегии и качества корпоративного управления</option>
+
+  <option value="4">Департамент цифровизации</option>
+
+  <option value="9">Научная библиотека</option>
+
+  <option value="8">Финансовый департамент</option>
+
+  <option value="11">Центр карьеры и трудоустройства</option>
+
+  <option value="12">Юридический департамент</option>
+
+</select>
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_position">Должность:</label>
+        <input type="text" name="position" value="Ведущий специалист" maxlength="150" id="id_position">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_phone_mobile">Мобильный телефон:</label>
+        <input type="text" name="phone_mobile" value="+7 (700) 555-01-07" maxlength="40" id="id_phone_mobile">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_phone_internal">Внутренний номер:</label>
+        <input type="text" name="phone_internal" value="306" maxlength="20" id="id_phone_internal">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_is_active">Активен:</label>
+        <input type="checkbox" name="is_active" id="id_is_active" checked>
+        
+        
+    </div>
+
+
+    <div class="actions">
+        <button class="button primary" type="submit">Сохранить</button>
+        <a class="button" href="/administration/users/">Отмена</a>
+    </div>
+</form>
+
+
+<form class="mt-4" method="post" action="/administration/users/7/password-link/">
+    <input type="hidden" name="csrfmiddlewaretoken" value="2fnVz5sCvD8Tw4eBjENKBu0iVpTl3aiAR930Jy2X9hYdhTGb6QtB2ZXMNFTrYa9M"><input type="hidden" name="revision" value="5"><button class="button" type="submit">Отправить ссылку «Установить пароль»</button>
+</form>
+
+<form class="mt-4" method="post" action="/administration/users/7/end-sessions/">
+    <input type="hidden" name="csrfmiddlewaretoken" value="2fnVz5sCvD8Tw4eBjENKBu0iVpTl3aiAR930Jy2X9hYdhTGb6QtB2ZXMNFTrYa9M"><input type="hidden" name="revision" value="5"><button class="button" type="submit">Завершить все сеансы</button>
+</form>
+
+
+        </main>
+</div></div>
+</body>
+</html>

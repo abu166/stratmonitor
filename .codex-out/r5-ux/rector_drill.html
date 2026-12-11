@@ -1,0 +1,419 @@
+
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Мероприятия · СтратМонитор</title>
+    <link rel="stylesheet" href="/static/dist/app.css">
+    <script type="module" src="/static/dist/app.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+<div class="app-shell" x-data="siteNavigation" @keydown.escape.window="dismiss" @keydown.tab.window="trapFocus">
+    <button class="mobile-overlay md:hidden" type="button" x-cloak x-show="opened" @click="close" tabindex="-1" aria-label="Закрыть меню"></button>
+    <aside id="sidebar" x-ref="sidebar" :role="sidebarRole" :aria-modal="sidebarModal" aria-label="Основное меню" class="sidebar md:translate-x-0" x-bind:class="sidebarClasses" :inert="sidebarInactive">
+        <div class="brand-row">
+            
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">СМ</span>
+                <span class="min-w-0 wrap-anywhere">СтратМонитор
+                    
+                </span>
+            </a>
+            <button class="icon-button md:hidden" type="button" @click="close" aria-label="Закрыть меню">×</button>
+        </div>
+        <nav class="sidebar-nav" aria-label="Основное меню">
+            
+                
+                <a href="/" >Главная</a>
+            
+                
+                <a href="/events/tasks/" >Мои задачи</a>
+            
+                
+                <a href="/events/" aria-current="page">Мероприятия</a>
+            
+                
+                <a href="/calendar/" >Календарь</a>
+            
+                
+                <a href="/contacts/" >Контакты</a>
+            
+        </nav>
+    </aside>
+    <div class="app-main" :inert="sidebarModal">
+        <header class="topbar">
+            <button x-ref="trigger" class="icon-button md:hidden mr-auto" type="button" @click="open" :aria-expanded="opened" aria-controls="sidebar" aria-label="Открыть меню">☰</button>
+            
+<details class="notification-menu" name="topbar-disclosure" data-disclosure>
+    <summary class="notification-indicator icon-button w-auto px-2" aria-label="Непрочитанные уведомления: 14">
+        <span class="bell" aria-hidden="true"></span><span class="unread-count">14</span>
+    </summary>
+    <section class="notification-popover">
+        <div class="page-heading px-3 py-2">
+            <h2>Уведомления</h2>
+            
+            <form method="post" action="/notifications/read-all/">
+                <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                <button type="submit" class="button compact">Прочитать все</button>
+            </form>
+            
+        </div>
+        <ul class="divide-y divide-slate-200">
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/40/?period=4">Статус отчёта: ЧАСТИЧНО ИСПОЛНЕНО. Мероприятие 5.8.1, 2027 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/126/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/38/?period=3">Отчёт возвращён на доработку. Мероприятие 5.6.1, 2027 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/118/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/34/?period=1">Статус отчёта: В РАБОТЕ. Мероприятие 5.2.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/109/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/32/?period=4">Статус отчёта: ИСПОЛНЕНО. Мероприятие 4.8.1, 2027 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/101/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/28/?period=2">Статус отчёта: НЕ ИСПОЛНЕНО. Мероприятие 4.4.1, 2026 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/92/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/26/?period=1">Статус отчёта: ЧАСТИЧНО ИСПОЛНЕНО. Мероприятие 4.2.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/83/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/24/?period=4">Отчёт возвращён на доработку. Мероприятие 3.8.1, 2027 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/75/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/20/?period=2">Статус отчёта: В РАБОТЕ. Мероприятие 3.4.1, 2026 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/67/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/18/?period=1">Статус отчёта: ИСПОЛНЕНО. Мероприятие 3.2.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/58/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/14/?period=3">Статус отчёта: НЕ ИСПОЛНЕНО. Мероприятие 2.6.1, 2027 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:24</p>
+                
+                <form method="post" action="/notifications/49/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><input type="hidden" name="next" value="/events/?period=2&amp;direction=1">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+        </ul>
+    </section>
+</details>
+
+            <details class="user-menu" name="topbar-disclosure" data-disclosure>
+                <summary><span>Тулегенов Аскар</span><span aria-hidden="true">⌄</span></summary>
+                <div class="user-menu-popover">
+                    <p class="text-sm text-slate-600 px-3 py-2">Должностное лицо (ректор, проректор)</p>
+                    <a href="/accounts/profile/">Профиль</a>
+                    <form method="post" action="/accounts/logout/"><input type="hidden" name="csrfmiddlewaretoken" value="PWXfrKYuMeCjQMoJck9erlV48y0ZX9hkC1vlqbvQOxqjXl7FjW7HtfRmzqwtWO3u"><button type="submit">Выйти</button></form>
+                </div>
+            </details>
+        </header>
+        <main class="app-content" id="content">
+
+            
+            
+
+<div class="page-heading">
+    <h1>Мероприятия</h1>
+    
+</div>
+
+<form method="get" class="surface filters">
+    <div class="filter-grid">
+        
+
+
+    <div class="field">
+        <label for="id_q">Поиск:</label>
+        <input type="text" name="q" maxlength="200" id="id_q">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_direction">Направление:</label>
+        <select name="direction" id="id_direction">
+  <option value="">---------</option>
+
+  <option value="1" selected>1. Качество образования</option>
+
+  <option value="2">2. Научная деятельность и инновации</option>
+
+  <option value="3">3. Интернационализация</option>
+
+  <option value="4">4. Цифровая трансформация</option>
+
+  <option value="5">5. Кадровый потенциал и устойчивое развитие</option>
+
+</select>
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_department">Департамент:</label>
+        <select name="department" id="id_department">
+  <option value="" selected>---------</option>
+
+  <option value="2">Департамент академической деятельности</option>
+
+  <option value="3">Департамент международного сотрудничества</option>
+
+  <option value="1">Департамент науки и инноваций</option>
+
+  <option value="5">Департамент по работе с персоналом</option>
+
+  <option value="4">Департамент цифровизации</option>
+
+</select>
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_executor">Исполнитель:</label>
+        <select name="executor" id="id_executor">
+  <option value="" selected>---------</option>
+
+  <option value="13">Волков Илья</option>
+
+  <option value="11">Ибраев Арман</option>
+
+  <option value="9">Исаева Лаура</option>
+
+  <option value="15">Ковалёва Анна</option>
+
+  <option value="7">Смирнова Ольга</option>
+
+  <option value="3">Тулегенов Аскар</option>
+
+</select>
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_status">Статус исполнения:</label>
+        <select name="status" id="id_status">
+  <option value="" selected>Все статусы</option>
+
+  <option value="unassessed">Не оценено</option>
+
+  <option value="done">ИСПОЛНЕНО</option>
+
+  <option value="partial">ЧАСТИЧНО ИСПОЛНЕНО</option>
+
+  <option value="in_progress">В РАБОТЕ</option>
+
+  <option value="not_done">НЕ ИСПОЛНЕНО</option>
+
+</select>
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_period">Отчётный период:</label>
+        <select name="period" id="id_period">
+  <option value="">Текущий период (2026 · Второй период)</option>
+
+  <option value="4">2027 · Второй период</option>
+
+  <option value="3">2027 · Первый период</option>
+
+  <option value="2" selected>2026 · Второй период</option>
+
+  <option value="1">2026 · Первый период</option>
+
+</select>
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_plan_year">Год плана:</label>
+        <input type="number" name="plan_year" min="1" max="9999" id="id_plan_year">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_year">Целевой год:</label>
+        <input type="number" name="year" min="1" max="9999" id="id_year">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_overdue">Просрочено:</label>
+        <input type="checkbox" name="overdue" id="id_overdue">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_due_this_week">Срок на этой неделе:</label>
+        <input type="checkbox" name="due_this_week" id="id_due_this_week">
+        
+        
+    </div>
+
+    <div class="field">
+        <label for="id_sort">Сортировка:</label>
+        <select name="sort" id="id_sort">
+  <option value="code">Код, по возрастанию</option>
+
+  <option value="-code">Код, по убыванию</option>
+
+  <option value="title">Название, А–Я</option>
+
+  <option value="-title">Название, Я–А</option>
+
+  <option value="deadline">Срок мероприятия, ближайшие сначала</option>
+
+  <option value="-deadline">Срок мероприятия, дальние сначала</option>
+
+  <option value="direction__number">По направлению</option>
+
+  <option value="target_year">Год, по возрастанию</option>
+
+  <option value="-target_year">Год, по убыванию</option>
+
+  <option value="current_status">По статусу</option>
+
+</select>
+        
+        
+    </div>
+
+
+    </div>
+    <div class="actions">
+        <button class="button primary" type="submit">Применить</button>
+        <a class="button" href="?">Сбросить</a>
+    </div>
+</form>
+
+
+<div class="surface table-wrap">
+<table>
+    <thead><tr>
+        <th scope="col">Код и мероприятие</th><th scope="col">Направление</th>
+        <th scope="col">Цель</th>
+        <th scope="col">Срок мероприятия</th>
+        <th scope="col">Срок отчёта</th><th scope="col">Статус исполнения</th>
+    </tr></thead>
+    <tbody>
+    
+        <tr>
+            <td><span class="muted block">1.4.1</span><a class="font-semibold" href="/events/4/?period=2&amp;from=%2Fevents%2F%3Fperiod%3D2%26direction%3D1">Расширить базу учебных практик</a></td>
+            <td><span class="badge bg-slate-100 text-slate-800"><span class="direction-dot" style="background-color: #2E75B6" aria-hidden="true"></span>1. Качество образования</span>
+</td>
+            <td>
+40 чел.
+</td>
+            <td class="whitespace-nowrap">20.12.2026</td>
+            <td class="whitespace-nowrap">31.12.2026</td>
+            <td><span class="badge bg-emerald-100 text-emerald-800">ИСПОЛНЕНО</span>
+</td>
+        </tr>
+    
+    </tbody>
+</table>
+</div>
+
+
+
+
+
+        </main>
+</div></div>
+</body>
+</html>

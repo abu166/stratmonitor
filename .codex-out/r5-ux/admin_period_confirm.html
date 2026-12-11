@@ -1,0 +1,103 @@
+
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Изменение отчётного периода · СтратМонитор</title>
+    <link rel="stylesheet" href="/static/dist/app.css">
+    <script type="module" src="/static/dist/app.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+<div class="app-shell" x-data="siteNavigation" @keydown.escape.window="dismiss" @keydown.tab.window="trapFocus">
+    <button class="mobile-overlay md:hidden" type="button" x-cloak x-show="opened" @click="close" tabindex="-1" aria-label="Закрыть меню"></button>
+    <aside id="sidebar" x-ref="sidebar" :role="sidebarRole" :aria-modal="sidebarModal" aria-label="Основное меню" class="sidebar md:translate-x-0" x-bind:class="sidebarClasses" :inert="sidebarInactive">
+        <div class="brand-row">
+            
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">СМ</span>
+                <span class="min-w-0 wrap-anywhere">СтратМонитор
+                    
+                </span>
+            </a>
+            <button class="icon-button md:hidden" type="button" @click="close" aria-label="Закрыть меню">×</button>
+        </div>
+        <nav class="sidebar-nav" aria-label="Основное меню">
+            
+                
+                <a href="/" >Главная</a>
+            
+                
+                <a href="/events/" >Мероприятия</a>
+            
+                
+                <a href="/calendar/" >Календарь</a>
+            
+                
+                <a href="/contacts/" >Контакты</a>
+            
+                
+                <a href="/administration/users/" >Администрирование</a>
+            
+        </nav>
+    </aside>
+    <div class="app-main" :inert="sidebarModal">
+        <header class="topbar">
+            <button x-ref="trigger" class="icon-button md:hidden mr-auto" type="button" @click="open" :aria-expanded="opened" aria-controls="sidebar" aria-label="Открыть меню">☰</button>
+            
+<details class="notification-menu" name="topbar-disclosure" data-disclosure>
+    <summary class="notification-indicator icon-button w-auto px-2" aria-label="Непрочитанные уведомления: 0">
+        <span class="bell" aria-hidden="true"></span><span class="unread-count">0</span>
+    </summary>
+    <section class="notification-popover">
+        <div class="page-heading px-3 py-2">
+            <h2>Уведомления</h2>
+            
+        </div>
+        <ul class="divide-y divide-slate-200">
+            <li class="muted px-3 py-2">Уведомлений пока нет.</li>
+        </ul>
+    </section>
+</details>
+
+            <details class="user-menu" name="topbar-disclosure" data-disclosure>
+                <summary><span>Ким Сергей</span><span aria-hidden="true">⌄</span></summary>
+                <div class="user-menu-popover">
+                    <p class="text-sm text-slate-600 px-3 py-2">ИТ-администратор</p>
+                    <a href="/accounts/profile/">Профиль</a>
+                    <form method="post" action="/accounts/logout/"><input type="hidden" name="csrfmiddlewaretoken" value="bJYJX3R4JP4Rloo8B6uyLhtms9EkyAqL0DEO7wrpntUb6dQIoiapcMqQkpEqtAhX"><button type="submit">Выйти</button></form>
+                </div>
+            </details>
+        </header>
+        <main class="app-content" id="content">
+
+            
+            
+
+
+    
+    
+    
+    
+
+
+<h1 class="wrap-anywhere">Закрытие отчётного периода</h1>
+<form class="surface form-stack form-width" method="post" action="/administration/periods/1/close/">
+    <input type="hidden" name="csrfmiddlewaretoken" value="bJYJX3R4JP4Rloo8B6uyLhtms9EkyAqL0DEO7wrpntUb6dQIoiapcMqQkpEqtAhX">
+    
+<input type="hidden" name="revision" value="1" id="None">
+
+
+    <p class="wrap-anywhere">Закрыть период «2026 · Первый период»? Исполнители больше не смогут редактировать и отправлять отчёты за этот период.</p>
+    <div class="actions">
+        <button class="button primary" type="submit">Закрыть период</button>
+        <a class="button" href="/administration/periods/">Отмена</a>
+    </div>
+</form>
+
+
+        </main>
+</div></div>
+</body>
+</html>

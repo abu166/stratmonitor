@@ -1,0 +1,7 @@
+staff_other_tab_save 200 None ['events/detail.html', 'layouts/base.html'] redirects [('/events/10/?period=2', 302)]
+staff_stale_save 200 None ['events/detail.html', 'layouts/base.html'] redirects []
+stale values Текст до конфликта 0 {'__all__': [{'message': 'Запись изменилась, пока вы её редактировали. Обновите страницу и проверьте актуальные данные.', 'code': ''}]}
+stale file persisted 0
+staff_aggregate_413 413 None ['413.html'] redirects []
+dsk_queue_filtered_empty 200 None ['review/index.html', 'layouts/base.html'] redirects None
+review total vs empty 6 0

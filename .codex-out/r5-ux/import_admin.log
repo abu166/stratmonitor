@@ -1,0 +1,19 @@
+dsk_import_empty 200 None ['imports/index.html', 'layouts/base.html'] redirects None
+dsk_import_select 200 None ['imports/mapping.html', 'layouts/base.html'] redirects [('/imports/1/mapping/', 302)]
+dsk_import_map 200 None ['imports/mapping.html', 'layouts/base.html'] redirects None
+headers mapping form ['plan', 'period', 'code', 'title', 'direction', 'executors', 'target', 'unit', 'deadline', 'actual', 'status', 'comment'] {'code': 0, 'title': 1, 'direction': 2, 'executors': 3, 'deadline': 4}
+dsk_import_mapped 200 None ['imports/mapping.html', 'layouts/base.html'] redirects [('/imports/1/mapping/', 302)]
+dsk_import_preview 200 None ['imports/preview.html', 'layouts/base.html'] redirects [('/imports/1/preview/', 302)]
+import rows [('create', []), ('skip', ['Номер направления · Убедитесь, что это значение меньше либо равно 5.', 'Срок · Введите правильную дату.', 'Укажите существующий номер направления в выбранном плане.', 'Укажите срок мероприятия.', 'Не найден департамент или должностное лицо «Неизвестный».', 'Укажите хотя бы одного исполнителя.'])]
+dsk_import_result 200 None ['imports/preview.html', 'layouts/base.html'] redirects [('/imports/1/preview/', 302)]
+dsk_import_repeat 429 None [] redirects []
+admin_users 200 None ['admin/resource_list.html', 'layouts/base.html'] redirects None
+admin_user 200 None ['admin/resource_form.html', 'layouts/base.html'] redirects None
+admin_user_invalid 200 None ['admin/resource_form.html', 'layouts/base.html'] redirects None
+admin_user_conflict 200 None ['admin/resource_form.html', 'layouts/base.html'] redirects None
+admin_user_saved 200 None ['admin/resource_list.html', 'layouts/base.html'] redirects [('/administration/users/', 302)]
+admin_periods 200 None ['admin/resource_list.html', 'layouts/base.html'] redirects None
+admin_period_confirm 200 None ['admin/confirm_period.html', 'layouts/base.html'] redirects None
+admin_period_closed 200 None ['admin/resource_list.html', 'layouts/base.html'] redirects [('/administration/periods/', 302)]
+admin_settings 200 None ['admin/settings.html', 'layouts/base.html'] redirects None
+admin_settings_saved 200 None ['admin/settings.html', 'layouts/base.html'] redirects []

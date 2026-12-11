@@ -1,0 +1,467 @@
+
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Пользователи · СтратМонитор</title>
+    <link rel="stylesheet" href="/static/dist/app.css">
+    <script type="module" src="/static/dist/app.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+<div class="app-shell" x-data="siteNavigation" @keydown.escape.window="dismiss" @keydown.tab.window="trapFocus">
+    <button class="mobile-overlay md:hidden" type="button" x-cloak x-show="opened" @click="close" tabindex="-1" aria-label="Закрыть меню"></button>
+    <aside id="sidebar" x-ref="sidebar" :role="sidebarRole" :aria-modal="sidebarModal" aria-label="Основное меню" class="sidebar md:translate-x-0" x-bind:class="sidebarClasses" :inert="sidebarInactive">
+        <div class="brand-row">
+            
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">СМ</span>
+                <span class="min-w-0 wrap-anywhere">СтратМонитор
+                    
+                </span>
+            </a>
+            <button class="icon-button md:hidden" type="button" @click="close" aria-label="Закрыть меню">×</button>
+        </div>
+        <nav class="sidebar-nav" aria-label="Основное меню">
+            
+                
+                <a href="/" >Главная</a>
+            
+                
+                <a href="/events/" >Мероприятия</a>
+            
+                
+                <a href="/calendar/" >Календарь</a>
+            
+                
+                <a href="/contacts/" >Контакты</a>
+            
+                
+                <a href="/administration/users/" aria-current="page">Администрирование</a>
+            
+        </nav>
+    </aside>
+    <div class="app-main" :inert="sidebarModal">
+        <header class="topbar">
+            <button x-ref="trigger" class="icon-button md:hidden mr-auto" type="button" @click="open" :aria-expanded="opened" aria-controls="sidebar" aria-label="Открыть меню">☰</button>
+            
+<details class="notification-menu" name="topbar-disclosure" data-disclosure>
+    <summary class="notification-indicator icon-button w-auto px-2" aria-label="Непрочитанные уведомления: 0">
+        <span class="bell" aria-hidden="true"></span><span class="unread-count">0</span>
+    </summary>
+    <section class="notification-popover">
+        <div class="page-heading px-3 py-2">
+            <h2>Уведомления</h2>
+            
+        </div>
+        <ul class="divide-y divide-slate-200">
+            <li class="muted px-3 py-2">Уведомлений пока нет.</li>
+        </ul>
+    </section>
+</details>
+
+            <details class="user-menu" name="topbar-disclosure" data-disclosure>
+                <summary><span>Ким Сергей</span><span aria-hidden="true">⌄</span></summary>
+                <div class="user-menu-popover">
+                    <p class="text-sm text-slate-600 px-3 py-2">ИТ-администратор</p>
+                    <a href="/accounts/profile/">Профиль</a>
+                    <form method="post" action="/accounts/logout/"><input type="hidden" name="csrfmiddlewaretoken" value="XUiUiveJBgDHsPUglRtxexT8KlHIY4P2dAIYGw8ZiaekZIH7dyfLiZjqJGV0JDsr"><button type="submit">Выйти</button></form>
+                </div>
+            </details>
+        </header>
+        <main class="app-content" id="content">
+
+            <p class="flash success" role="status">Изменения сохранены.</p>
+            
+
+<nav class="tabs" aria-label="Управление">
+    
+        <a href="/administration/users/">Пользователи</a>
+        <a href="/administration/departments/">Департаменты</a>
+        <a href="/administration/settings/">Системные настройки</a>
+    
+    
+        <a href="/administration/periods/">Отчётные периоды</a>
+        <a href="/administration/audit/">Журнал аудита</a>
+    
+    <a href="/administration/contacts/">Важные номера</a>
+</nav>
+
+<div class="page-heading"><h1>Пользователи</h1>
+    <a class="button primary" href="/administration/users/create/">Добавить</a>
+</div>
+
+<div class="surface table-wrap">
+<table>
+    <thead><tr><th scope="col">Пользователь</th><th scope="col">Действия</th></tr></thead>
+    <tbody>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/16/edit/">Абдрахманова Айнур</a>
+                <div class="muted">head.quality@stratmonitor.test</div>
+                <div class="muted">Руководитель департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/16/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/16/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/25/edit/">Аскаров Руслан</a>
+                <div class="muted">staff.facilities@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/25/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/25/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/14/edit/">Ахметова Мадина</a>
+                <div class="muted">head.hr@stratmonitor.test</div>
+                <div class="muted">Руководитель департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/14/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/14/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/1/edit/">Бекенова Гульнара</a>
+                <div class="muted">dsk@stratmonitor.test</div>
+                <div class="muted">ДСК</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/1/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/1/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/13/edit/">Волков Илья</a>
+                <div class="muted">staff.digital@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/13/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/13/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/5/edit/">Громова Наталья</a>
+                <div class="muted">leader@stratmonitor.test</div>
+                <div class="muted">Руководство</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/5/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/5/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/29/edit/">Даулетов Ерлан</a>
+                <div class="muted">staff.legal@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/29/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/29/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/4/edit/">Досова Сауле</a>
+                <div class="muted">vice-rector@stratmonitor.test</div>
+                <div class="muted">Должностное лицо (ректор, проректор)</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/4/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/4/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/20/edit/">Жумабаев Тимур</a>
+                <div class="muted">head.finance@stratmonitor.test</div>
+                <div class="muted">Руководитель департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/20/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/20/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/11/edit/">Ибраев Арман</a>
+                <div class="muted">staff.international@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/11/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/11/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/17/edit/">Ильясов Марат</a>
+                <div class="muted">staff.quality@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/17/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/17/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/9/edit/">Исаева Лаура</a>
+                <div class="muted">staff.academic@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/9/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/9/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/19/edit/">Касымова Раушан</a>
+                <div class="muted">staff.student@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/19/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/19/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/2/edit/">Ким Сергей</a>
+                <div class="muted">admin@stratmonitor.test</div>
+                <div class="muted">ИТ-администратор</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/2/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/2/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/15/edit/">Ковалёва Анна</a>
+                <div class="muted">staff.hr@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/15/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/15/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/21/edit/">Кузнецова Дарья</a>
+                <div class="muted">staff.finance@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/21/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/21/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/23/edit/">Лебедева Юлия</a>
+                <div class="muted">staff.library@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/23/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/23/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/28/edit/">Миронова Елена</a>
+                <div class="muted">head.legal@stratmonitor.test</div>
+                <div class="muted">Руководитель департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/28/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/28/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/27/edit/">Муратова Камилла</a>
+                <div class="muted">staff.career@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/27/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/27/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/10/edit/">Нурланова Айжан</a>
+                <div class="muted">head.international@stratmonitor.test</div>
+                <div class="muted">Руководитель департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/10/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/10/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/8/edit/">Омарова Алия</a>
+                <div class="muted">head.academic@stratmonitor.test</div>
+                <div class="muted">Руководитель департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/8/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/8/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/26/edit/">Орлова Виктория</a>
+                <div class="muted">head.career@stratmonitor.test</div>
+                <div class="muted">Руководитель департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/26/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/26/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/30/edit/">Проверка Мария</a>
+                <div class="muted">ux.staff@stratmonitor.test</div>
+                <div class="muted">Сотрудник департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/30/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/30/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/22/edit/">Садыкова Камиля</a>
+                <div class="muted">head.library@stratmonitor.test</div>
+                <div class="muted">Руководитель департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/22/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/22/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+        <tr>
+            <td>
+                <a class="font-semibold" href="/administration/users/18/edit/">Семенова Ирина</a>
+                <div class="muted">head.student@stratmonitor.test</div>
+                <div class="muted">Руководитель департамента</div>
+                
+            </td>
+            <td><div class="actions">
+                <a class="button compact" href="/administration/users/18/edit/">Изменить</a>
+                <a class="button compact" href="/administration/users/18/delete/">Удалить</a>
+                
+            </div></td>
+        </tr>
+    
+    </tbody>
+</table>
+</div>
+
+
+<nav class="pagination" aria-label="Навигация по страницам">
+    
+    <span>Страница 1 из 2</span>
+    <a class="button" href="?page=2">Вперёд</a>
+</nav>
+
+
+
+
+        </main>
+</div></div>
+</body>
+</html>

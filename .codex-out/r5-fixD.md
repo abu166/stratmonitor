@@ -1,0 +1,5 @@
+- `ruff check .` is clean and CI runs it across the repository. Django rules remain enabled. Formatting is optional in CI, and the repository-wide `ruff format --check` still flags existing formatting.
+- Reviewed all 11 B023 findings. None were actual late-binding bugs. The demo clock and test callbacks now bind their values explicitly. Added Russian model labels and documented the nullable fields that the schema requires.
+- Reduced repeated demo seeding, database queries, workbook generation, and fixture setup while keeping the assertions. The 13 focused tests took 38.2s before and 15.3s after. Timings varied across runs.
+- SQLite finished in 30.0s with 364 passed and 3 skipped. `makemigrations --check`, the frontend build, and the deployment configuration check passed.
+- PostgreSQL timing remains unverified because the sandbox blocked local connections and temporary server startup.

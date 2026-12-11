@@ -1,0 +1,282 @@
+
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Предпросмотр импорта · СтратМонитор</title>
+    <link rel="stylesheet" href="/static/dist/app.css">
+    <script type="module" src="/static/dist/app.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+<div class="app-shell" x-data="siteNavigation" @keydown.escape.window="dismiss" @keydown.tab.window="trapFocus">
+    <button class="mobile-overlay md:hidden" type="button" x-cloak x-show="opened" @click="close" tabindex="-1" aria-label="Закрыть меню"></button>
+    <aside id="sidebar" x-ref="sidebar" :role="sidebarRole" :aria-modal="sidebarModal" aria-label="Основное меню" class="sidebar md:translate-x-0" x-bind:class="sidebarClasses" :inert="sidebarInactive">
+        <div class="brand-row">
+            
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">СМ</span>
+                <span class="min-w-0 wrap-anywhere">СтратМонитор
+                    
+                </span>
+            </a>
+            <button class="icon-button md:hidden" type="button" @click="close" aria-label="Закрыть меню">×</button>
+        </div>
+        <nav class="sidebar-nav" aria-label="Основное меню">
+            
+                
+                <a href="/" >Главная</a>
+            
+                
+                <a href="/events/" >Мероприятия</a>
+            
+                
+                <a href="/review/" >Проверка</a>
+            
+                
+                <a href="/calendar/" >Календарь</a>
+            
+                
+                <a href="/contacts/" >Контакты</a>
+            
+                
+                <a href="/exports/" >Отчёты и выгрузка</a>
+            
+                
+                <a href="/imports/" >Импорт</a>
+            
+                
+                <a href="/administration/periods/" >Периоды</a>
+            
+                
+                <a href="/administration/audit/" >Журнал аудита</a>
+            
+        </nav>
+    </aside>
+    <div class="app-main" :inert="sidebarModal">
+        <header class="topbar">
+            <button x-ref="trigger" class="icon-button md:hidden mr-auto" type="button" @click="open" :aria-expanded="opened" aria-controls="sidebar" aria-label="Открыть меню">☰</button>
+            
+<details class="notification-menu" name="topbar-disclosure" data-disclosure>
+    <summary class="notification-indicator icon-button w-auto px-2" aria-label="Непрочитанные уведомления: 36">
+        <span class="bell" aria-hidden="true"></span><span class="unread-count">36</span>
+    </summary>
+    <section class="notification-popover">
+        <div class="page-heading px-3 py-2">
+            <h2>Уведомления</h2>
+            
+            <form method="post" action="/notifications/read-all/">
+                <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                <button type="submit" class="button compact">Прочитать все</button>
+            </form>
+            
+        </div>
+        <ul class="divide-y divide-slate-200">
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/9/?period=2#review">Отчёт отправлен на проверку. Мероприятие 2.1.1, 2026 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:26</p>
+                
+                <form method="post" action="/notifications/130/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/9/?period=2#review">Отчёт отправлен на проверку. Мероприятие 2.1.1, 2026 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:26</p>
+                
+                <form method="post" action="/notifications/127/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/40/?period=4#review">Отчёт отправлен на проверку. Мероприятие 5.8.1, 2027 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/122/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/39/?period=3#review">Отчёт отправлен на проверку. Мероприятие 5.7.1, 2027 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/119/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/38/?period=3#review">Отчёт отправлен на проверку. Мероприятие 5.6.1, 2027 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/115/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/37/?period=3#review">Отчёт отправлен на проверку. Мероприятие 5.5.1, 2027 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/114/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/35/?period=1#review">Отчёт отправлен на проверку. Мероприятие 5.3.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/110/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/34/?period=1#review">Отчёт отправлен на проверку. Мероприятие 5.2.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/105/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/33/?period=1#review">Отчёт отправлен на проверку. Мероприятие 5.1.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/102/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/32/?period=4#review">Отчёт отправлен на проверку. Мероприятие 4.8.1, 2027 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/97/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><input type="hidden" name="next" value="/imports/1/preview/">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+        </ul>
+    </section>
+</details>
+
+            <details class="user-menu" name="topbar-disclosure" data-disclosure>
+                <summary><span>Бекенова Гульнара</span><span aria-hidden="true">⌄</span></summary>
+                <div class="user-menu-popover">
+                    <p class="text-sm text-slate-600 px-3 py-2">ДСК</p>
+                    <a href="/accounts/profile/">Профиль</a>
+                    <form method="post" action="/accounts/logout/"><input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI"><button type="submit">Выйти</button></form>
+                </div>
+            </details>
+        </header>
+        <main class="app-content" id="content">
+
+            
+            
+<a class="back-link" href="/imports/">К списку импортов</a>
+<div class="page-heading">
+    <h1>Предпросмотр импорта</h1>
+    
+        <a class="button" href="/imports/1/mapping/?table=0&amp;header_row=1">Изменить сопоставление</a>
+    
+</div>
+<p class="muted">UX.xlsx</p>
+<p>Создать: 1 · Обновить: 0 · Пропустить: 1</p>
+<div class="surface table-wrap">
+    <table>
+        <thead><tr>
+            <th>Строка</th><th>Мероприятие</th><th>Направление</th>
+            <th>Исполнители</th><th>Цель / факт</th><th>Срок</th>
+            <th>Статус и комментарий</th><th>Действие</th><th>Ошибки</th>
+        </tr></thead>
+        <tbody>
+            
+            <tr>
+                <td>2</td><td>UX.1 · Тестовая задача UX</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>— / — </td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>3</td><td>UX.2 · Тестовая задача UX 2</td><td></td>
+                <td></td>
+                <td>— / — </td>
+                <td>—</td>
+                <td>
+                    
+                    </td>
+                <td>Пропустить</td><td><p class="errorlist">Номер направления · Убедитесь, что это значение меньше либо равно 5.</p><p class="errorlist">Срок · Введите правильную дату.</p><p class="errorlist">Укажите существующий номер направления в выбранном плане.</p><p class="errorlist">Укажите срок мероприятия.</p><p class="errorlist">Не найден департамент или должностное лицо «Неизвестный».</p><p class="errorlist">Укажите хотя бы одного исполнителя.</p></td>
+            </tr>
+            
+        </tbody>
+    </table>
+</div>
+
+
+
+
+<form method="post" class="surface form-stack form-width">
+    <input type="hidden" name="csrfmiddlewaretoken" value="ky7khvQ30LS9vfYwPB5CFtGwLi0wZliqW1oRvw8VE1aULpfn8uEKWqIy1vSzZKDI">
+    
+<input type="hidden" name="preview_key" value="545bbc6d-6a02-45da-a3ed-57e50db6cfc1" id="id_preview_key">
+
+    <div class="field">
+        <label for="id_apply_statuses">Применить статусы из файла:</label>
+        <input type="checkbox" name="apply_statuses" id="id_apply_statuses">
+        
+        
+    </div>
+
+
+    
+    <div><button type="submit" class="button primary">Применить импорт</button></div>
+</form>
+
+
+        </main>
+</div></div>
+</body>
+</html>

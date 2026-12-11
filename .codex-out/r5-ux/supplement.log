@@ -1,0 +1,37 @@
+drill leader 1. Качество образования 8 1
+drill leader 2. Научная деятельность и инновации 9 2
+drill leader 3. Интернационализация 8 1
+drill leader 4. Цифровая трансформация 8 1
+drill leader 5. Кадровый потенциал и устойчивое развитие 8 1
+drill rector 1. Качество образования 4 1
+drill rector 2. Научная деятельность и инновации 4 1
+drill rector 3. Интернационализация 4 1
+drill rector 4. Цифровая трансформация 4 1
+drill rector 5. Кадровый потенциал и устойчивое развитие 4 1
+leader_pagination 200 None ['events/list.html', 'layouts/base.html'] redirects None
+page links ['?sort=-code&plan_year=2026&page=2']
+head_urgent_period 200 None ['dashboard/index.html', 'layouts/base.html'] redirects None
+head current period urgent count 0
+admin_new_user 200 None ['admin/resource_form.html', 'layouts/base.html'] redirects None
+admin_created_user 200 None ['admin/resource_list.html', 'layouts/base.html'] redirects [('/administration/users/', 302)]
+head_reassigned_actual 200 None ['events/detail.html', 'layouts/base.html'] redirects [('/events/9/', 302)]
+reassigned True flash False
+admin_settings_invalid 200 None ['admin/settings.html', 'layouts/base.html'] redirects None
+admin_settings_success 200 None ['admin/settings.html', 'layouts/base.html'] redirects [('/administration/settings/', 302)]
+audit blank filter 200
+dsk_import_bad_file 200 None ['imports/index.html', 'layouts/base.html'] redirects None
+dsk_import_large_select 200 None ['imports/mapping.html', 'layouts/base.html'] redirects [('/imports/2/mapping/', 302)]
+dsk_import_large_map 200 None ['imports/mapping.html', 'layouts/base.html'] redirects None
+dsk_import_large_mapped 200 None ['imports/mapping.html', 'layouts/base.html'] redirects [('/imports/2/mapping/', 302)]
+dsk_import_large_wait_preview 200 None ['imports/wait.html', 'layouts/base.html'] redirects [('/imports/2/wait/', 302)]
+queued preview True
+dsk_import_large_preview 200 None ['imports/preview.html', 'layouts/base.html'] redirects [('/imports/2/preview/', 302)]
+dsk_import_large_preview_page2 200 None ['imports/preview.html', 'layouts/base.html'] redirects None
+second page 2 form initial {'preview_key': '8fe27595-5f6a-429b-8ec2-4853116e0f73'}
+rows planned 201 None
+dsk_import_large_wait_commit 200 None ['imports/wait.html', 'layouts/base.html'] redirects [('/imports/2/wait/', 302)]
+queued commit True
+dsk_import_throttled_next 429 None [] redirects None
+retry-after 58
+dsk_import_large_committed 200 None ['imports/preview.html', 'layouts/base.html'] redirects [('/imports/2/preview/', 302)]
+dsk_export_failed 200 None ['exports/index.html', 'layouts/base.html'] redirects None

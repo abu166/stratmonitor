@@ -1,0 +1,541 @@
+
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Предпросмотр импорта · СтратМонитор</title>
+    <link rel="stylesheet" href="/static/dist/app.css">
+    <script type="module" src="/static/dist/app.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+<div class="app-shell" x-data="siteNavigation" @keydown.escape.window="dismiss" @keydown.tab.window="trapFocus">
+    <button class="mobile-overlay md:hidden" type="button" x-cloak x-show="opened" @click="close" tabindex="-1" aria-label="Закрыть меню"></button>
+    <aside id="sidebar" x-ref="sidebar" :role="sidebarRole" :aria-modal="sidebarModal" aria-label="Основное меню" class="sidebar md:translate-x-0" x-bind:class="sidebarClasses" :inert="sidebarInactive">
+        <div class="brand-row">
+            
+            <a class="brand" href="/">
+                <span class="brand-mark" aria-hidden="true">СМ</span>
+                <span class="min-w-0 wrap-anywhere">СтратМонитор
+                    
+                </span>
+            </a>
+            <button class="icon-button md:hidden" type="button" @click="close" aria-label="Закрыть меню">×</button>
+        </div>
+        <nav class="sidebar-nav" aria-label="Основное меню">
+            
+                
+                <a href="/" >Главная</a>
+            
+                
+                <a href="/events/" >Мероприятия</a>
+            
+                
+                <a href="/review/" >Проверка</a>
+            
+                
+                <a href="/calendar/" >Календарь</a>
+            
+                
+                <a href="/contacts/" >Контакты</a>
+            
+                
+                <a href="/exports/" >Отчёты и выгрузка</a>
+            
+                
+                <a href="/imports/" >Импорт</a>
+            
+                
+                <a href="/administration/periods/" >Периоды</a>
+            
+                
+                <a href="/administration/audit/" >Журнал аудита</a>
+            
+        </nav>
+    </aside>
+    <div class="app-main" :inert="sidebarModal">
+        <header class="topbar">
+            <button x-ref="trigger" class="icon-button md:hidden mr-auto" type="button" @click="open" :aria-expanded="opened" aria-controls="sidebar" aria-label="Открыть меню">☰</button>
+            
+<details class="notification-menu" name="topbar-disclosure" data-disclosure>
+    <summary class="notification-indicator icon-button w-auto px-2" aria-label="Непрочитанные уведомления: 36">
+        <span class="bell" aria-hidden="true"></span><span class="unread-count">36</span>
+    </summary>
+    <section class="notification-popover">
+        <div class="page-heading px-3 py-2">
+            <h2>Уведомления</h2>
+            
+            <form method="post" action="/notifications/read-all/">
+                <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                <button type="submit" class="button compact">Прочитать все</button>
+            </form>
+            
+        </div>
+        <ul class="divide-y divide-slate-200">
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/9/?period=2#review">Отчёт отправлен на проверку. Мероприятие 2.1.1, 2026 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:26</p>
+                
+                <form method="post" action="/notifications/130/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/9/?period=2#review">Отчёт отправлен на проверку. Мероприятие 2.1.1, 2026 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:26</p>
+                
+                <form method="post" action="/notifications/127/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/40/?period=4#review">Отчёт отправлен на проверку. Мероприятие 5.8.1, 2027 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/122/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/39/?period=3#review">Отчёт отправлен на проверку. Мероприятие 5.7.1, 2027 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/119/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/38/?period=3#review">Отчёт отправлен на проверку. Мероприятие 5.6.1, 2027 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/115/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/37/?period=3#review">Отчёт отправлен на проверку. Мероприятие 5.5.1, 2027 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/114/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/35/?period=1#review">Отчёт отправлен на проверку. Мероприятие 5.3.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/110/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/34/?period=1#review">Отчёт отправлен на проверку. Мероприятие 5.2.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/105/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/33/?period=1#review">Отчёт отправлен на проверку. Мероприятие 5.1.1, 2026 · Первый период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/102/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+            <li class="space-y-1 px-3 py-2 bg-sky-50">
+                <a href="/events/32/?period=4#review">Отчёт отправлен на проверку. Мероприятие 4.8.1, 2027 · Второй период.</a>
+                
+                <p class="muted">11.12.2026 10:25</p>
+                
+                <form method="post" action="/notifications/97/read/">
+                    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><input type="hidden" name="next" value="/imports/2/preview/?page=2">
+                    <button type="submit" class="text-sm text-navy hover:underline">Отметить прочитанным</button>
+                </form>
+                
+            </li>
+            
+        </ul>
+    </section>
+</details>
+
+            <details class="user-menu" name="topbar-disclosure" data-disclosure>
+                <summary><span>Бекенова Гульнара</span><span aria-hidden="true">⌄</span></summary>
+                <div class="user-menu-popover">
+                    <p class="text-sm text-slate-600 px-3 py-2">ДСК</p>
+                    <a href="/accounts/profile/">Профиль</a>
+                    <form method="post" action="/accounts/logout/"><input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr"><button type="submit">Выйти</button></form>
+                </div>
+            </details>
+        </header>
+        <main class="app-content" id="content">
+
+            
+            
+<a class="back-link" href="/imports/">К списку импортов</a>
+<div class="page-heading">
+    <h1>Предпросмотр импорта</h1>
+    
+        <a class="button" href="/imports/2/mapping/?table=1&amp;header_row=2">Изменить сопоставление</a>
+    
+</div>
+<p class="muted">План.xlsx</p>
+<p>Создать: 201 · Обновить: 0 · Пропустить: 0</p>
+<div class="surface table-wrap">
+    <table>
+        <thead><tr>
+            <th>Строка</th><th>Мероприятие</th><th>Направление</th>
+            <th>Исполнители</th><th>Цель / факт</th><th>Срок</th>
+            <th>Статус и комментарий</th><th>Действие</th><th>Ошибки</th>
+        </tr></thead>
+        <tbody>
+            
+            <tr>
+                <td>28</td><td>UX-large-25 · Тест 25</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>29</td><td>UX-large-26 · Тест 26</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>30</td><td>UX-large-27 · Тест 27</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>31</td><td>UX-large-28 · Тест 28</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>32</td><td>UX-large-29 · Тест 29</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>33</td><td>UX-large-30 · Тест 30</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>34</td><td>UX-large-31 · Тест 31</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>35</td><td>UX-large-32 · Тест 32</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>36</td><td>UX-large-33 · Тест 33</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>37</td><td>UX-large-34 · Тест 34</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>38</td><td>UX-large-35 · Тест 35</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>39</td><td>UX-large-36 · Тест 36</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>40</td><td>UX-large-37 · Тест 37</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>41</td><td>UX-large-38 · Тест 38</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>42</td><td>UX-large-39 · Тест 39</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>43</td><td>UX-large-40 · Тест 40</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>44</td><td>UX-large-41 · Тест 41</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>45</td><td>UX-large-42 · Тест 42</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>46</td><td>UX-large-43 · Тест 43</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>47</td><td>UX-large-44 · Тест 44</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>48</td><td>UX-large-45 · Тест 45</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>49</td><td>UX-large-46 · Тест 46</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>50</td><td>UX-large-47 · Тест 47</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>51</td><td>UX-large-48 · Тест 48</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+            <tr>
+                <td>52</td><td>UX-large-49 · Тест 49</td><td>2. Научная деятельность и инновации</td>
+                <td>Наука</td>
+                <td>10 / — чел.</td>
+                <td>31.12.2026</td>
+                <td>
+                    
+                    </td>
+                <td>Создать</td><td></td>
+            </tr>
+            
+        </tbody>
+    </table>
+</div>
+
+
+<nav class="pagination" aria-label="Навигация по страницам">
+    <a class="button" href="?page=1">Назад</a>
+    <span>Страница 2 из 9</span>
+    <a class="button" href="?page=3">Вперёд</a>
+</nav>
+
+
+
+<form method="post" class="surface form-stack form-width">
+    <input type="hidden" name="csrfmiddlewaretoken" value="qAprFwWzjNiSZX53rlhCP0I91SjCUmpJQ5ZHrfsemnQDbWsJgJr4DUpFnrYDobfr">
+    
+<input type="hidden" name="preview_key" value="8fe27595-5f6a-429b-8ec2-4853116e0f73" id="id_preview_key">
+
+    <div class="field">
+        <label for="id_apply_statuses">Применить статусы из файла:</label>
+        <input type="checkbox" name="apply_statuses" id="id_apply_statuses">
+        
+        
+    </div>
+
+
+    
+    <div><button type="submit" class="button primary">Применить импорт</button></div>
+</form>
+
+
+        </main>
+</div></div>
+</body>
+</html>

@@ -1,0 +1,8 @@
+exchange_select 200 None ['imports/mapping.html', 'layouts/base.html'] redirects [('/imports/3/mapping/', 302)]
+exchange_preview 200 None ['imports/preview.html', 'layouts/base.html'] redirects [('/imports/3/preview/', 302)]
+exchange rows [('update', [])]
+exchange_stale 200 None ['imports/preview.html', 'layouts/base.html'] redirects None
+exchange stale form {'__all__': [{'message': 'Данные изменились после предпросмотра. Сформируйте предпросмотр заново.', 'code': ''}]}
+exchange_try_mapping 200 None ['imports/mapping.html', 'layouts/base.html'] redirects None
+has preview form False
+exchange_force_build 200 None ['imports/mapping.html', 'layouts/base.html'] redirects [('/imports/3/mapping/', 302)]
