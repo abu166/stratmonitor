@@ -87,7 +87,7 @@ class PlanWriteIntegrityTests(TestCase):
         event = make_event()
         department = make_department()
         row = make_assignee(event, department)
-        with self.assertRaisesMessage(ValidationError, "ровно одного ведущего"):
+        with self.assertRaisesMessage(ValidationError, "ровно одного главного"):
             save_assignments(self.request, event, [{
                 "department": department, "official": None, "responsible_user": None, "is_lead": False,
             }])

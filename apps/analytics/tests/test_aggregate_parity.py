@@ -107,7 +107,7 @@ class LegacyDashboardQuery:
             "departments": department_summaries(results, self.today, department=getattr(department, "pk", department),
                                                use_obligations=True, weight=weight),
             "periods": self._timeline(matching, weight),
-            "urgent": self._urgent(results),
+            "urgent": [(event, deadline, self.period) for event, deadline in self._urgent(results)],
         }
 
     def _current_results(self, reports, obligations):
@@ -148,7 +148,7 @@ def comparable(data):
         "directions": [(item.pk, stats(value)) for item, value in data["directions"]],
         "departments": [(item.pk, stats(value)) for item, value in data["departments"]],
         "periods": [(item.pk, index) for item, index in data["periods"]],
-        "urgent": [(item.pk, deadline) for item, deadline in data["urgent"][:25]],
+        "urgent": [(item.pk, deadline) for item, deadline, _ in data["urgent"][:25]],
     }
 
 

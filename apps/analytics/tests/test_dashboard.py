@@ -110,9 +110,21 @@ class DashboardTests(TestCase):
         departments = response.context["departments"]
         self.assertEqual([(dept.pk, row.assigned, row.execution.done) for dept, row in departments],
                          [(self.dept2.pk, 3, 1), (self.dept1.pk, 3, 1)])
-        self.assertEqual([event.pk for event, _ in response.context["urgent"]], [self.overdue.pk, self.missing.pk])
+        self.assertEqual([event.pk for event, _, _ in response.context["urgent"]], [self.overdue.pk, self.missing.pk])
         self.assertEqual([value for _, value in response.context["periods"]], [75, 0])
         self.assertIn("status=done", response.context["charts"]["statuses"][0]["url"])
+
+    def test_urgent_links_to_the_previous_period_while_its_window_is_open(self):
+        self.period.submission_deadline = date(2026, 10, 10)
+        self.period.save(update_fields=["submission_deadline"])
+        second = self.period2
+        self.client.force_login(self.dsk)
+        with patch("apps.reports.deadlines.DeadlineResolver.local_date", return_value=date(2026, 10, 3)):
+            response = self.client.get(reverse("home"))
+        self.assertEqual(response.context["active_period"], second)
+        self.assertIn((self.missing, date(2026, 10, 10), self.period), response.context["urgent"])
+        self.assertContains(response, f'{reverse("plan:detail", args=[self.missing.pk])}?period={self.period.pk}')
+        self.assertContains(response, "Как рассчитаны показатели")
 
     def test_staff_dashboard_and_event_drilldown_are_scoped(self):
         self.client.force_login(self.staff)

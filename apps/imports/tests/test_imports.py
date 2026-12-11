@@ -346,9 +346,10 @@ class ImportTests(TestCase):
 
     def test_percent_formats_and_localized_numeric_text_survive_commit(self):
         def prepare(sheet):
-            for coordinate in ("E3", "H3", "E5"):
+            for coordinate in ("E3", "H3"):
                 sheet[coordinate].number_format = "0.00%"
-            sheet["H5"].number_format = r"0.00\%"
+            for coordinate in ("E5", "H5"):
+                sheet[coordinate].number_format = r"0.00\%"
 
         rows = [
             ["P1", "Процент Excel", 1, "Наука", 1.25, "%", "30.09.2026", 1.205],

@@ -107,7 +107,7 @@ class WriteBoundaryTests(TestCase):
         other = make_user(department=foreign)
         self.client.force_login(actor)
         profile = reverse("accounts:profile")
-        self.assertEqual(set(self.client.get(profile).context["form"].fields), {"mail_optional"})
+        self.assertEqual(set(self.client.get(profile).context["form"].fields), {"mail_optional", "show_mobile_in_contacts"})
         self.assertEqual(self.client.post(profile, {
             "mail_optional": "on", "department": foreign.pk, "is_active": "", "role": Role.ADMIN,
             "email": "forged@university.test", "user": other.pk,
@@ -137,7 +137,7 @@ class WriteBoundaryTests(TestCase):
         for form, fields in (
             (accounts.EmailLoginForm, "username password"),
             (accounts.PasswordSetupForm, "new_password1 new_password2"),
-            (accounts.MailPreferenceForm, "mail_optional"),
+            (accounts.MailPreferenceForm, "mail_optional show_mobile_in_contacts"),
             (admin.UserForm, "email first_name last_name patronymic role department position phone_mobile phone_internal is_active revision"),
             (admin.DepartmentForm, "name short_name landline room email head_user is_active revision"),
             (admin.PeriodForm, "year half submission_opens_on submission_deadline revision"),
@@ -145,7 +145,7 @@ class WriteBoundaryTests(TestCase):
             (admin.SystemSettingsForm, "organization_name partial_weight mail_optional_default max_upload_mb revision"),
             (calendar.PersonalEventForm, "title notes starts_at ends_at remind_at"),
             (MessageForm, "body token"),
-            (exports.ExportRequestForm, "direction department status format start end token"),
+            (exports.ExportRequestForm, "direction department status format start end plan_year year token"),
             (imports.ImportUploadForm, "file"),
             (imports.BuildPreviewForm, "mapping_key"),
             (imports.ImportCommitForm, "apply_statuses preview_key"),

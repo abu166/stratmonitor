@@ -59,7 +59,7 @@ class RouteQueryBudgetTests(TestCase):
         close_connection = self.enterContext(patch.object(connection, "close", wraps=connection.close))
 
         routes = (
-            ("dashboard", reverse("home"), {}, 20),
+            ("dashboard", reverse("home"), {}, 21),
             ("events list", reverse("plan:index"), {}, 15),
             ("event detail", reverse("plan:detail", args=[self.target.pk]), {}, 15),
             ("review queue", reverse("review"), {}, 13),

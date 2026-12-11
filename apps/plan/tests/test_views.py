@@ -108,7 +108,7 @@ class EventViewsTests(TestCase):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.post(reverse("plan:create"), self.event_data()).status_code, 403)
         self.client.force_login(self.dsk)
-        self.assertContains(self.client.get(reverse("plan:create")), "Ведущий исполнитель")
+        self.assertContains(self.client.get(reverse("plan:create")), "Главный исполнитель")
         response = self.client.post(reverse("plan:create"), self.event_data() | {"created_by": self.admin.pk})
         self.assertEqual(response.status_code, 302, response.context and response.context["form"].errors)
         event = Event.objects.get(code="1.8.3")
@@ -151,9 +151,9 @@ class EventViewsTests(TestCase):
         response = self.client.post(url, self.event_data() | {"assignments-0-responsible_user": self.stranger.pk})
         self.assertContains(response, "Выберите сотрудника назначенного департамента.")
         response = self.client.post(url, self.event_data() | {"assignments-1-is_lead": "on"})
-        self.assertContains(response, "Укажите ровно одного ведущего исполнителя.")
+        self.assertContains(response, "Укажите ровно одного главного исполнителя.")
         response = self.client.post(url, self.event_data() | {"assignments-0-is_lead": ""})
-        self.assertContains(response, "Укажите ровно одного ведущего исполнителя.")
+        self.assertContains(response, "Укажите ровно одного главного исполнителя.")
         response = self.client.post(url, self.event_data() | {
             "assignments-1-official": "", "assignments-1-department": self.department.pk,
         })

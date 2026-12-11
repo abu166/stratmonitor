@@ -69,9 +69,9 @@ class ObligationTests(TestCase):
         self.assertEqual(default["summary"].execution.counts, selected["summary"].execution.counts)
         previous = DashboardQuery(self.dsk, {"period": self.first}, today=today).run()
         self.assertEqual(previous["summary"].timing.overdue, 3)
-        self.assertCountEqual([event for event, _ in previous["urgent"]],
+        self.assertCountEqual([event for event, _, _ in previous["urgent"]],
                               [self.event, other_events[ReportState.DRAFT], other_events[ReportState.RETURNED]])
-        self.assertNotIn(unassigned, [event for event, _ in previous["urgent"]])
+        self.assertNotIn(unassigned, [event for event, _, _ in previous["urgent"]])
 
     def test_tasks_link_to_each_open_period_and_exclude_closed_or_unopened_future_periods(self):
         make_report(self.event, self.first, state=ReportState.RETURNED)

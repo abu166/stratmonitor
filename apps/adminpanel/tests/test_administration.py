@@ -400,7 +400,7 @@ class AdministrationTests(TestCase):
         for url in (reverse("adminpanel:audit"), journal):
             response = self.client.get(url)
             for label in ("Присвоение статуса", "Статус исполнения", "Было", "Стало",
-                          "ЧАСТИЧНО ИСПОЛНЕНО", "Состояние отчёта", "Принят", "Ведущий исполнитель",
+                          "ЧАСТИЧНО ИСПОЛНЕНО", "Состояние отчёта", "Принят", "Главный исполнитель",
                           "Должностное лицо (ректор, проректор)", "&lt;подтверждение&gt;"):
                 self.assertContains(response, label)
             for raw in entry.changes.keys() - {"comment"} | {"status_assigned", "is_lead"}:

@@ -1,7 +1,9 @@
+from datetime import date
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from django.conf import settings
@@ -11,6 +13,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from docx import Document
+from docx.enum.section import WD_ORIENT
+from docx.oxml.ns import qn
 from openpyxl import Workbook, load_workbook
 
 from apps.core.tests.form_client import FormClient
@@ -114,7 +118,7 @@ class ExportTests(TestCase):
         self.assertEqual(Job.objects.get().status, JobStatus.DONE)
         self.assertTrue(AuditLog.objects.filter(action="export", user=self.dsk, subject_id=str(export.pk)).exists())
         book = load_workbook(self.download(export))
-        self.assertEqual(book.sheetnames, ["Сводка", "Мероприятия", "Департаменты", "Доказательства"])
+        self.assertEqual(book.sheetnames, ["Сводка", "Мероприятия", "Департаменты", "Доказательства", "Обмен"])
         sheet = book["Мероприятия"]
         self.assertEqual(sheet.max_row, 3)
         for key, value in (("A2", "'+1.1"), ("C2", "'=1+2"), ("L2", "'@Комментарий ДСК")):
@@ -150,10 +154,30 @@ class ExportTests(TestCase):
                 self.assertEqual(count_worker_queries(kind, 450), small[kind])
 
     def test_word_and_zip_contain_selected_evidence(self):
-        word = self.request_export("docx", self.leader)
+        word = self.request_export("docx", self.leader, department=self.department.pk)
         self.assertEqual(word.status, JobStatus.DONE, word.error)
         document = Document(self.download(word))
         self.assertAlmostEqual(document.sections[0].page_width.mm, 210, places=1)
+        self.assertEqual(document.sections[1].orientation, WD_ORIENT.LANDSCAPE)
+        self.assertAlmostEqual(document.sections[1].page_width.mm, 297, places=1)
+        self.assertEqual(document.styles["Normal"].font.name, "Times New Roman")
+        self.assertEqual(document.styles["Normal"].font.size.pt, 14)
+        paragraphs = [paragraph.text for paragraph in document.paragraphs]
+        self.assertIn(self.department.name, paragraphs)
+        self.assertIn("I полугодие 2026, II полугодие 2026", paragraphs)
+        self.assertIn("1. Сводка", paragraphs)
+        self.assertIn("Руководитель ДСК ____________________ ФИО", paragraphs)
+        self.assertIn("Дата ____________________", paragraphs)
+        footer = document.sections[0].footer.paragraphs[0]
+        self.assertEqual([field.get(qn("w:instr")) for field in footer._p.findall(qn("w:fldSimple"))],
+                         ["PAGE", "NUMPAGES"])
+        for table in document.tables:
+            self.assertIsNotNone(table.rows[0]._tr.trPr.find(qn("w:tblHeader")))
+            for row in table.rows:
+                for cell in row.cells:
+                    self.assertEqual(cell.paragraphs[0].style.font.size.pt, 12)
+                    self.assertEqual(cell.paragraphs[0].style.paragraph_format.line_spacing, 1.0)
+        self.assertTrue(any(f"ID {self.upload.pk}" in line for line in paragraphs))
         self.assertTrue(any(self.event.strategic_plan.title in paragraph.text for paragraph in document.paragraphs))
         self.assertTrue(any("Приказ.pdf" in paragraph.text for paragraph in document.paragraphs))
         self.assertTrue(any("ИСПОЛНЕНО" == cell.text for table in document.tables
@@ -164,9 +188,25 @@ class ExportTests(TestCase):
             self.assertEqual(len(archive.namelist()), 2)
             self.assertIn("report.xlsx", archive.namelist())
             path = next(name for name in archive.namelist() if name != "report.xlsx")
-            self.assertEqual(len(PurePosixPath(path).parts), 3)
-            self.assertTrue(path.endswith("/1_Приказ.pdf"))
+            self.assertEqual(len(PurePosixPath(path).parts), 4)
+            self.assertTrue(path.endswith("/2026-I/1_Приказ.pdf"))
             self.assertEqual(archive.read(path), b"%PDF-1.4")
+
+    def test_dashboard_and_excel_share_kpis_for_filtered_period_with_missing_report(self):
+        missing = make_event(direction=self.event.direction, created_by=self.dsk)
+        make_assignee(missing, self.department)
+        self.client.force_login(self.dsk)
+        filters = {"plan_year": 2026, "year": 2026, "department": self.department.pk,
+                   "direction": self.event.direction_id}
+        today = date(2026, 10, 3)
+        with patch("apps.reports.deadlines.DeadlineResolver.local_date", return_value=today):
+            dashboard = self.client.get(reverse("home"), filters | {"period": self.period1.pk})
+            export = self.request_export(**(filters | {"start": "2026-01-01", "end": "2026-09-30"}))
+        workbook = load_workbook(self.download(export))
+        kpis = [(str(label), value) for label, value, _ in dashboard.context["summary"].kpis()]
+        self.assertEqual(list(workbook["Сводка"].values)[1:1 + len(kpis)], [row + (None,) * 6 for row in kpis])
+        self.assertEqual(dict(kpis)["Всего мероприятий"], 2)
+        self.assertEqual(dict(kpis)["Просрочено"], 2)
 
     def test_roles_owner_method_csrf_and_rate_limit(self):
         export = self.request_export()
@@ -231,7 +271,7 @@ class ExportTests(TestCase):
         self.assertContains(self.client.get(reverse("exports")), "Сформируйте выгрузку заново.")
 
     def test_generated_export_with_empty_source_scope_is_downloadable(self):
-        export = self.request_export(direction=make_event().direction_id)
+        export = self.request_export(direction=make_event().direction_id, year=2019)
         self.assertTrue(export.sources_recorded)
         self.assertFalse(export.event_sources.exists())
         self.assertFalse(export.attachment_sources.exists())
@@ -406,8 +446,8 @@ class ExportTests(TestCase):
         with ZipFile(self.download(export)) as archive:
             path, = set(archive.namelist()) - {"report.xlsx"}
             parts = path.split("/")
-            self.assertEqual(len(parts), 3)
-            for part, limit in zip(parts, (100, 100, 150), strict=True):
+            self.assertEqual(len(parts), 4)
+            for part, limit in zip(parts, (100, 100, 7, 150), strict=True):
                 self.assertNotIn(part, {"", ".", ".."})
                 self.assertNotIn("\\", part)
                 self.assertLessEqual(len(part.encode()), limit)
