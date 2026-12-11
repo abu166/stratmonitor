@@ -1,5 +1,5 @@
 {% extends "layouts/base.html" %}
-{% load i18n %}
+{% load i18n l10n %}
 {% block title %}{{ resource.singular }} · {% translate "СтратМонитор" %}{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url resource.list_url %}">← {{ resource.title }}</a>
@@ -17,11 +17,11 @@
 {% if object and resource.slug == "users" and not deleting %}
 {% if object.is_active %}
 <form class="mt-4" method="post" action="{% url 'adminpanel:password_link' object.pk %}">
-    {% csrf_token %}<button class="button" type="submit">{% translate "Отправить ссылку «Установить пароль»" %}</button>
+    {% csrf_token %}<input type="hidden" name="revision" value="{{ object.revision|unlocalize }}"><button class="button" type="submit">{% translate "Отправить ссылку «Установить пароль»" %}</button>
 </form>
 {% endif %}
 <form class="mt-4" method="post" action="{% url 'adminpanel:end_sessions' object.pk %}">
-    {% csrf_token %}<button class="button" type="submit">{% translate "Завершить все сеансы" %}</button>
+    {% csrf_token %}<input type="hidden" name="revision" value="{{ object.revision|unlocalize }}"><button class="button" type="submit">{% translate "Завершить все сеансы" %}</button>
 </form>
 {% endif %}
 {% endblock %}

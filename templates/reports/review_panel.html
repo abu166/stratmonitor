@@ -15,7 +15,8 @@
             </div>
             {{ status_form.status.errors }}
         </fieldset>
-        {% for field in status_form %}
+        {% for hidden in status_form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+        {% for field in status_form.visible_fields %}
         {% if field.name != 'status' %}<div class="field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}
         {% endfor %}
         <div><button type="submit" class="button primary">{% translate "Присвоить статус" %}</button></div>
@@ -31,7 +32,7 @@
     {% if reopen_form %}
     {% url 'plan:reports:reopen' event.pk period.pk as reopen_url %}
     <form method="post" action="{{ reopen_url|keep_origin:origin }}">
-        {% csrf_token %}{{ reopen_form.non_field_errors }}
+        {% csrf_token %}{% include "components/fields.html" with form=reopen_form %}
         <button type="submit" class="button">{% translate "Открыть повторно" %}</button>
     </form>
     {% endif %}

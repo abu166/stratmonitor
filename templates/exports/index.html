@@ -20,7 +20,7 @@
                 <th>{% translate "Формат" %}</th><th>{% translate "Статус" %}</th><th>{% translate "Файл" %}</th>
             </tr></thead>
             <tbody>
-                {% for export in page %}
+                {% for export, regenerate_form in rows %}
                 <tr>
                     <td>{{ export.created_at|date:"d.m.Y H:i" }}</td>
                     <td>{{ export.display_range }}</td>
@@ -32,7 +32,7 @@
                         {% elif export.is_complete %}
                             <p>{% translate "Сформируйте выгрузку заново." %}</p>
                             <form method="post" action="{% url 'export_regenerate' export.pk %}">
-                                {% csrf_token %}
+                                {% csrf_token %}{{ regenerate_form.token }}
                                 <button class="button compact" type="submit">{% translate "Сформировать заново" %}</button>
                             </form>
                         {% endif %}
