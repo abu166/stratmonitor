@@ -1,6 +1,7 @@
 from collections import defaultdict
 from datetime import timedelta
 
+from django.conf import settings
 from django.db.models import Count, Q
 
 from apps.accounts.models import Department
@@ -14,7 +15,7 @@ from .aggregates import ranked_departments, summary, summary_counts, with_timing
 
 def reporting_summaries(events, periods, *, filters, today, weight):
     status = filters.get("status")
-    through = today + timedelta(days=14)
+    through = today + timedelta(days=settings.STRATMONITOR["deadline_horizon_days"])
     department_type, _ = assignment_types()
     department_conditions = {"assignees__assignable_type": department_type}
     if department := filters.get("department"):
@@ -25,7 +26,9 @@ def reporting_summaries(events, periods, *, filters, today, weight):
     for period in periods:
         rows, deadline, obligation = reporting_rows(events, period, status=status, through=through)
         timed = with_timing(rows, prefix="period_report__", effective_deadline=deadline)
-        counts = summary_counts(prefix="period_report__", overdue=obligation & Q(report_deadline__lt=today))
+        counts = summary_counts(
+            prefix="period_report__", obligation=obligation, overdue=obligation & Q(report_deadline__lt=today),
+        )
         for row in timed.values("direction_id").annotate(**counts):
             add_counts(directions[row["direction_id"]], row, counts)
             add_counts(totals, row, counts)
@@ -51,7 +54,7 @@ def reporting_summaries(events, periods, *, filters, today, weight):
 
 
 def empty_counts():
-    counts = summary_counts(prefix="period_report__", overdue=Q(pk__in=[]))
+    counts = summary_counts(prefix="period_report__", obligation=Q(pk__in=[]), overdue=Q(pk__in=[]))
     return dict.fromkeys(counts, 0) | {"total_delay": timedelta()}
 
 

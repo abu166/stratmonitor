@@ -5,25 +5,47 @@ from uuid import uuid4
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_lazy
 
+from apps.audit.models import AuditLog
 from apps.core.authz import authorize
-from apps.core.enums import ImportSource, ImportStatus, Role
+from apps.core.enums import AuditAction, ImportAction, ImportSource, ImportStatus, Role
 from apps.core.locking import for_update, lock_users
 from apps.core.pagination import paginate
-from apps.core.private_files import open_private, private_directory
+from apps.core.private_files import open_private, private_directory, remove_artifact
+from apps.core.revisions import RevisionConflict
 from apps.plan.models import Event, StrategicPlan
 from apps.reports.exchange import COLUMNS
 from apps.reports.models import ReportingPeriod
 
-from .exchange import ExchangePreview, exchange_sheet
+from .exchange import ExchangePreview, exchange_sheet, unavailable_exchange_row
+from .forms import SelectTableForm
 from .mapping import ImportMapper, serial_column
 from .models import ImportBatch, ImportRow
 from .permissions import can_import
-from .preview import ImportPreview, unavailable_row
+from .preview import ImportPreview
 from .readers import GeneralNumber, PercentageCell, batch_reader, open_reader
+
+
+def sample_mapping_table(batch, query, *, context, saving):
+    selection = query or ({"table": batch.summary["table"], "header_row": batch.summary.get("header_row")}
+                          if "table" in batch.summary else None)
+    threshold = settings.STRATMONITOR["import_queue_threshold"]
+    with batch_reader(batch) as (reader, source):
+        context["select"] = select = SelectTableForm(selection, choices=reader.choices(source))
+        if not select.is_bound or not select.is_valid():
+            return None, None
+        index = select.cleaned_data["table"]
+        header_row = select.cleaned_data.get("header_row")
+        try:
+            table = reader.table(source, index, stop_after=threshold + 1 if saving else 25, header_row=header_row)
+        except ValidationError:
+            table = reader.table(source, index, headers_only=True, header_row=header_row)
+            return table, None
+    return table, len(table.rows) > threshold if saving else None
 
 
 def owned_batch(request, pk):
@@ -51,13 +73,15 @@ def upload_batch(user, upload):
         exchange = index is not None
         return ImportBatch.objects.create(
             user=user, original_name=upload.name, path=relative.as_posix(), source_type=upload.extension,
-            status=ImportStatus.MAPPED if exchange else ImportStatus.UPLOADED,
+            status=ImportStatus.UPLOADED,
             headers=list(map(str, COLUMNS.values())) if exchange else [],
             mapping={field: column for column, field in enumerate(COLUMNS)} if exchange else {},
-            summary={"exchange": True, "table": index, "mapping_key": str(uuid4()), "header_row": 1} if exchange else {},
+            summary={"mapping_key": str(uuid4())} | (
+                {"exchange": True, "table": index, "header_row": 1} if exchange else {}
+            ),
         )
     except Exception:
-        path.unlink(missing_ok=True)
+        remove_artifact(relative, relative.parent)
         raise
 
 
@@ -69,12 +93,33 @@ def application_form(filename, choices):
     )
 
 
+class ImportMappingConflict(RevisionConflict):
+    message = gettext_lazy("Сопоставление изменилось. Откройте его заново.")
+
+
+def lock_mapping(user, batch, mapping_key):
+    batch = for_update(ImportBatch.objects.all()).get(pk=batch.pk, user=user)
+    user = lock_users(user, roles=(Role.DSK,))[user.pk]
+    authorize(user, can_import, batch)
+    if batch.status == ImportStatus.COMMITTED or batch.summary.get("mapping_key") != (
+        str(mapping_key) if mapping_key is not None else None
+    ):
+        raise ImportMappingConflict
+    return batch
+
+
+@transaction.atomic
+def save_exchange_plan(user, batch, *, plan, mapping_key):
+    batch = lock_mapping(user, batch, mapping_key)
+    summary = {key: batch.summary[key] for key in ("exchange", "table", "header_row")}
+    batch.summary = summary | {"plan": plan.pk, "mapping_key": str(uuid4())}
+    batch.status = ImportStatus.MAPPED
+    batch.save(update_fields=["status", "summary", "updated_at"])
+
+
 @transaction.atomic
 def save_mapping(user, batch, headers, index, data, mapping, *, queue_preview=None, header_row=None):
-    batch = for_update(ImportBatch.objects.all()).get(pk=batch.pk, user=user)
-    authorize(user, can_import, batch)
-    if batch.status == ImportStatus.COMMITTED:
-        raise ValidationError(_("Этот импорт уже применён."))
+    batch = lock_mapping(user, batch, data["mapping_key"])
     batch.headers = headers
     batch.mapping = mapping
     batch.status = ImportStatus.MAPPED
@@ -115,8 +160,27 @@ def record_failure(batch, expected_status, revision_field, revision, message):
 
 def check_mapping(user, batch, mapping_key):
     authorize(user, can_import, batch)
-    if batch.status != ImportStatus.MAPPED or batch.summary.get("mapping_key") != str(mapping_key):
-        raise ValidationError(_("Сопоставление изменилось. Откройте его заново."))
+    if (batch.status != ImportStatus.MAPPED or batch.summary.get("mapping_key") != str(mapping_key)
+            or not batch.summary.get("plan")):
+        raise ImportMappingConflict
+
+
+@transaction.atomic
+def reset_preview(user, batch, mapping_key, preview_key):
+    from .jobs import ACTIVE, import_job
+
+    batch = lock_mapping(user, batch, mapping_key)
+    job = import_job(batch)
+    if (batch.status != ImportStatus.PREVIEWED or batch.summary.get("preview_key") != str(preview_key)
+            or (job and job.status in ACTIVE)):
+        raise ImportMappingConflict
+    batch.summary = {key: batch.summary[key] for key in (
+        "plan", "period", "exchange", "table", "header_row", "queue_preview",
+    ) if key in batch.summary}
+    batch.summary["mapping_key"] = str(uuid4())
+    batch.status = ImportStatus.MAPPED
+    batch.save(update_fields=["status", "summary", "updated_at"])
+    return batch
 
 
 def read_preview_table(batch, *, stop_after=None):
@@ -149,12 +213,18 @@ def _save_preview(user, mapped, table):
     if batch.headers != table.headers:
         raise ValidationError(_("Заголовки изменились. Сопоставьте столбцы заново."))
     extra_summary = {}
+    plan = StrategicPlan.objects.filter(pk=batch.summary.get("plan")).first()
+    if plan is None:
+        message = (_("Стратегический план больше недоступен.") if batch.summary.get("exchange")
+                   else _("План или отчётный период больше недоступен."))
+        raise ValidationError(message)
     if batch.summary.get("exchange"):
-        rows = ExchangePreview(user).rows((number, mapped_row(values, batch.mapping)) for number, values in table.rows)
+        rows = ExchangePreview(user, plan.pk).rows(
+            (number, mapped_row(values, batch.mapping)) for number, values in table.rows
+        )
     else:
-        plan = StrategicPlan.objects.filter(pk=batch.summary["plan"]).first()
         period = ReportingPeriod.objects.filter(pk=batch.summary["period"]).first()
-        if plan is None or period is None:
+        if period is None:
             raise ValidationError(_("План или отчётный период больше недоступен."))
         serial_code = serial_column(batch.headers[batch.mapping["code"]])
         source_rows = ((number, mapped_row(values, batch.mapping, serial_code=serial_code))
@@ -170,7 +240,8 @@ def _save_preview(user, mapped, table):
     batch.status = ImportStatus.PREVIEWED
     batch.summary |= {
         "preview_key": str(uuid4()),
-        "row_count": len(rows),
+        **preview_counts(rows, exchange=batch.summary.get("exchange", False)),
+        "error_count": sum(bool(row.errors) or bool(row.parsed.get("unknown_status")) for row in rows),
         **extra_summary,
         "unknown_status_rows": [row.row_number for row in rows if row.parsed.get("unknown_status")],
         **Counter(row.action for row in rows),
@@ -178,19 +249,64 @@ def _save_preview(user, mapped, table):
     batch.save(update_fields=["status", "summary", "updated_at"])
 
 
-def preview_page(request, batch):
-    page = paginate(request, batch.rows.all())
+def preview_counts(rows, *, exchange):
+    applies = [row for row in rows if row.action != ImportAction.SKIP]
+    without_statuses = sum(not row.parsed.get("review_only") and (
+        not exchange or any(row.parsed.get(field) for field in ("event_changes", "edits_values", "edits_deadline"))
+    ) for row in applies)
+    return {"row_count": len(rows), "with_statuses": len(applies), "without_statuses": without_statuses}
+
+
+def import_counts(batch):
+    counts = batch.summary
+    if batch.status == ImportStatus.COMMITTED:
+        applied = counts.get("applied_rows")
+        if applied is None:
+            applied = AuditLog.objects.filter(
+                action=AuditAction.IMPORT, subject_type="importbatch", subject_id=str(batch.pk),
+            ).order_by("-pk").values_list("changes__rows", flat=True).first()
+        total = counts.get("row_count")
+        if total is None:
+            total = batch.rows.count()
+        return {"applied": applied, "skipped": None if applied is None else total - applied}
+
+    if not {"row_count", "with_statuses", "without_statuses"} <= counts.keys():
+        counts = preview_counts(list(batch.rows.only("action", "parsed")), exchange=counts.get("exchange", False))
+    return {
+        "with_statuses": counts["with_statuses"], "without_statuses": counts["without_statuses"],
+        "skip_with": counts["row_count"] - counts["with_statuses"],
+        "skip_without": counts["row_count"] - counts["without_statuses"],
+    }
+
+
+def preview_page(request, batch, *, errors_only=False):
+    rows = batch.rows.all()
+    if errors_only:
+        rows = rows.filter(~Q(errors=[]) | Q(parsed__unknown_status=True))
+    page = paginate(request, rows)
     rows = list(page)
     visible = Event.objects.visible_to(request.user)
     source_ids = {row.parsed["event"] for row in rows if row.parsed.get("event")}
     hidden_ids = source_ids.difference(visible.filter(pk__in=source_ids).values_list("pk", flat=True))
-    codes = {row.raw["code"] for row in rows if row.raw.get("code")}
-    unavailable_codes = set(Event.objects.filter(
-        strategic_plan_id=batch.summary.get("plan"), code__in=codes,
-    ).exclude(pk__in=visible).values_list("code", flat=True))
-    page.object_list = [
-        unavailable_row(row.row_number, row.raw)
-        if row.parsed.get("event") in hidden_ids or row.raw.get("code") in unavailable_codes
-        else row for row in rows
-    ]
+    hidden = [row for row in rows if row.parsed.get("event") in hidden_ids]
+    exchange = batch.summary.get("exchange")
+    if not exchange:
+        # Older previews stored unavailable rows without an event key.
+        hidden.extend(row for row in rows if "event" not in row.parsed)
+    if hidden and exchange:
+        replacements = {row.row_number: unavailable_exchange_row(row.row_number, row.raw) for row in hidden}
+    elif hidden:
+        plan = StrategicPlan.objects.filter(pk=batch.summary.get("plan")).first()
+        period = ReportingPeriod.objects.filter(pk=batch.summary.get("period")).first()
+        preview = ImportPreview(request.user, plan, period)
+        codes = {row.raw.get("code", "") for row in hidden}
+        counts = Counter(batch.rows.filter(raw__code__in=codes).values_list("raw__code", flat=True))
+        replacements = {row.row_number: preview.unmatched_row(row.row_number, row.raw, counts) for row in hidden}
+    if hidden:
+        page.object_list = [replacements.get(row.row_number, row) for row in rows]
+        page.preview_changed = True
+    if exchange:
+        periods = ReportingPeriod.objects.in_bulk({row.parsed["period"] for row in page if row.parsed.get("period")})
+        for row in page:
+            row.display_period = periods.get(row.parsed.get("period"))
     return page

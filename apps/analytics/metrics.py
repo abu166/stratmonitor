@@ -1,27 +1,20 @@
-from collections import Counter
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 
 from django.conf import settings
-from django.utils.functional import keep_lazy_text
 from django.utils.translation import gettext_lazy as _
 
-from apps.core.enums import ExecutionStatus
+from apps.core.enums import UNASSESSED_LABEL, ExecutionStatus
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.obligations import OUTSTANDING_STATES, UNASSESSED
 
-STATUS_LABELS = dict(ExecutionStatus.choices) | {UNASSESSED: _("Не оценено")}
-
-
-@keep_lazy_text
-def status_column_label(label):
-    return str(label).capitalize()
+STATUS_LABELS = dict(ExecutionStatus.choices) | {UNASSESSED: UNASSESSED_LABEL}
 
 
 EXECUTION_HEADERS = (
-    _("Мероприятий"), _("Отчётов (мероприятие × период)"),
-    *(status_column_label(label) for label in STATUS_LABELS.values()), _("Индекс, %"),
+    _("Мероприятий"), _("Сохранённых отчётов"), _("Отчёты не созданы"),
+    *STATUS_LABELS.values(), _("Индекс, %"),
 )
 DIRECTION_HEADERS = (_("Направление"), *EXECUTION_HEADERS)
 DEPARTMENT_HEADERS = (
@@ -68,7 +61,7 @@ class ExecutionIndex:
 class Timeliness:
     @staticmethod
     def delay(report):
-        return DeadlineResolver.submission_delay(report)
+        return DeadlineResolver.submission_timing(report).delay
 
     def __init__(self, reports, today, *, overdue=None):
         delays = []
@@ -77,11 +70,10 @@ class Timeliness:
         for report in reports:
             if report.submitted_at:
                 submitted += 1
-                delay = self.delay(report)
-                if delay is not None and delay > 0:
-                    delays.append(delay)
-                late = report.submitted_late if delay is None else delay > 0
-                on_time += late is False
+                timing = DeadlineResolver.submission_timing(report)
+                if timing.delay is not None and timing.delay > 0:
+                    delays.append(timing.delay)
+                on_time += timing.late is False
             if (overdue is None and report.state in OUTSTANDING_STATES and not report.reporting_period.closed_at
                     and DeadlineResolver.effective_deadline(report.reporting_period, report) < today):
                 self.overdue += 1
@@ -106,6 +98,8 @@ class Summary:
     execution: ExecutionIndex
     timing: Timeliness
     reviewing: int
+    saved_reports: int
+    missing_reports: int
 
     def kpis(self):
         return [
@@ -114,11 +108,16 @@ class Summary:
             (_("Индекс исполнения"), self.execution.index, True),
             (_("Просрочено"), self.timing.overdue, False),
             (_("На проверке"), self.reviewing, False),
+            (_("Сохранённые отчёты"), self.saved_reports, False),
+            (_("Отчёты не созданы"), self.missing_reports, False),
         ]
 
     def execution_values(self):
         counts = self.execution.counts
-        return [self.assigned, sum(counts.values()), *(counts[status] for status in STATUS_LABELS), self.execution.index]
+        return [
+            self.assigned, self.saved_reports, self.missing_reports,
+            *(counts[status] for status in STATUS_LABELS), self.execution.index,
+        ]
 
     def table_values(self):
         return [*self.execution_values(), self.timing.on_time, self.timing.average_delay, self.timing.overdue]

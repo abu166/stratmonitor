@@ -51,10 +51,6 @@ class GeneralNumber:
     date: str
 
 
-def read_table(rows):
-    return _read_table((cells, None) for cells in rows)
-
-
 def _read_table(rows, *, headers_only=False, stop_after=None, header_row=None, merges=None, exchange=False):
     limit = settings.STRATMONITOR["import_max_rows"]
     headers, data = [], []
@@ -194,25 +190,27 @@ class SpreadsheetTableReader:
         return height, width, starts
 
     @staticmethod
+    def _cell_value(cell, epoch, *, exchange):
+        value = cell.value
+        if (exchange and isinstance(value, str) and len(value) >= 2 and value[0] == "'"
+                and value[1] in FORMULA_PREFIXES and cell.style_array.quotePrefix):
+            value = value[1:]
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            sections = FORMAT_LITERAL.sub("", cell.number_format).split(";")
+            section = 1 if value < 0 and len(sections) > 1 else 2 if value == 0 and len(sections) > 2 else 0
+            if "%" in sections[section]:
+                value = PercentageCell(cell_text(value))
+            elif cell.number_format == "General" and 0 < value <= 75000:
+                converted = from_excel(value, epoch)
+                if isinstance(converted, datetime) and 1990 <= converted.year <= 2100:
+                    value = GeneralNumber(cell_text(value), cell_text(converted))
+        return value
+
+    @staticmethod
     def _rows(rows, starts, epoch, *, exchange):
         active = {}
         for number, cells in enumerate(rows, 1):
-            values = []
-            for cell in cells:
-                value = cell.value
-                if (exchange and isinstance(value, str) and len(value) >= 2 and value[0] == "'"
-                        and value[1] in FORMULA_PREFIXES and cell.style_array.quotePrefix):
-                    value = value[1:]
-                if isinstance(value, (int, float)) and not isinstance(value, bool):
-                    sections = FORMAT_LITERAL.sub("", cell.number_format).split(";")
-                    section = 1 if value < 0 and len(sections) > 1 else 2 if value == 0 and len(sections) > 2 else 0
-                    if "%" in sections[section]:
-                        value = PercentageCell(cell_text(value))
-                    elif cell.number_format == "General" and 0 < value <= 75000:
-                        converted = from_excel(value, epoch)
-                        if isinstance(converted, datetime) and 1990 <= converted.year <= 2100:
-                            value = GeneralNumber(cell_text(value), cell_text(converted))
-                values.append(value)
+            values = [SpreadsheetTableReader._cell_value(cell, epoch, exchange=exchange) for cell in cells]
             for column, (end, value) in list(active.items()):
                 if number > end:
                     del active[column]

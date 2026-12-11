@@ -1,8 +1,8 @@
 import logging
 from itertools import batched
 from pathlib import Path
-from shutil import rmtree
 from sqlite3 import SQLITE_LIMIT_VARIABLE_NUMBER
+from typing import ClassVar
 from uuid import uuid4
 
 from django.conf import settings
@@ -14,7 +14,7 @@ from django.utils.translation import gettext as _
 from apps.core.enums import ExportFormat, JobStatus
 from apps.core.jobs import fail_job, finish_job
 from apps.core.locking import for_update
-from apps.core.private_files import private_directory
+from apps.core.private_files import private_directory, remove_artifact, remove_workspace
 
 from .archive import EvidenceZipBuilder
 from .data import ExportData
@@ -29,8 +29,9 @@ SOURCE_BATCH_SIZE = 16_000
 
 
 class GenerateExportJob:
-    builders = {ExportFormat.XLSX: ExcelReportBuilder, ExportFormat.DOCX: WordReportBuilder,
-                ExportFormat.ZIP: EvidenceZipBuilder}
+    builders: ClassVar[dict[str, type[ExcelReportBuilder | WordReportBuilder | EvidenceZipBuilder]]] = {
+        ExportFormat.XLSX: ExcelReportBuilder, ExportFormat.DOCX: WordReportBuilder, ExportFormat.ZIP: EvidenceZipBuilder,
+    }
 
     @classmethod
     @transaction.atomic
@@ -73,9 +74,9 @@ class GenerateExportJob:
             previous_limit = features.max_query_params
             features.max_query_params = connection.connection.getlimit(SQLITE_LIMIT_VARIABLE_NUMBER)
         try:
-            for ids in batched(events, SOURCE_BATCH_SIZE):
+            for ids in batched(events, SOURCE_BATCH_SIZE, strict=False):
                 ExportEventSource.objects.bulk_create([ExportEventSource(export_id=export.pk, event_id=pk) for pk in ids])
-            for ids in batched(attachments, SOURCE_BATCH_SIZE):
+            for ids in batched(attachments, SOURCE_BATCH_SIZE, strict=False):
                 ExportAttachmentSource.objects.bulk_create([
                     ExportAttachmentSource(export_id=export.pk, attachment_id=pk) for pk in ids
                 ])
@@ -124,22 +125,23 @@ class GenerateExportJob:
                 finish_job(job)
             else:
                 fail_job(job)
-        cls.cleanup_after_commit(destination, workspace, discard_output=output is None)
+        cls.cleanup_after_commit(export.user_id, destination, workspace, discard_output=output is None)
         return export.status
 
     @staticmethod
-    def cleanup_after_commit(destination, workspace, *, discard_output):
+    def cleanup_after_commit(user_id, destination, workspace, *, discard_output):
+        directory = Path("exports") / str(user_id)
+        root = settings.STORAGE_PRIVATE_ROOT
+
         def cleanup():
             if discard_output:
                 try:
-                    destination.unlink(missing_ok=True)
-                except OSError:
+                    remove_artifact(destination.relative_to(root), directory)
+                except (OSError, ValueError):
                     logger.warning("export_artifact_cleanup_failed")
             try:
-                rmtree(workspace)
-            except FileNotFoundError:
-                pass
-            except OSError:
+                remove_workspace(workspace.relative_to(root), directory)
+            except (OSError, ValueError):
                 logger.warning("export_workspace_cleanup_failed")
 
         transaction.on_commit(cleanup, robust=True)
@@ -153,7 +155,7 @@ class GenerateExportJob:
             return export.status
         if export.path:
             destination, workspace = cls._paths(export)
-            cls.cleanup_after_commit(destination, workspace, discard_output=True)
+            cls.cleanup_after_commit(export.user_id, destination, workspace, discard_output=True)
         export.path, export.sources_recorded = "", False
         export.status = status
         export.error = error if status == JobStatus.FAILED else ""

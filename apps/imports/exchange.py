@@ -57,34 +57,42 @@ def row_key(raw):
     )
 
 
+def unavailable_exchange_row(number, raw):
+    return ImportRow(
+        row_number=number, raw=raw, parsed={"code": raw["code"], "period_key": raw["period"]},
+        errors=[_("Отчёт с таким планом, кодом и периодом недоступен.")], action=ImportAction.SKIP,
+    )
+
+
 class ExchangePreview:
-    def __init__(self, user):
+    def __init__(self, user, plan_id):
         self.user = user
+        self.plan_id = plan_id
 
     def rows(self, source_rows):
         rows = list(source_rows)
         keys = Counter(row_key(raw) for _, raw in rows)
-        plan_ids = {plan for plan, _, _ in keys if plan}
-        years = {int(period[:4]) for _, _, period in keys if re.fullmatch(r"[0-9]{4}-II?", period)}
+        years = {int(period[:4]) for plan, _, period in keys
+                 if plan == self.plan_id and re.fullmatch(r"[0-9]{4}-II?", period)}
         periods = {period_key(period): period for period in ReportingPeriod.objects.filter(year__in=years)}
         directions = {(item.strategic_plan_id, item.number): item
-                      for item in Direction.objects.filter(strategic_plan_id__in=plan_ids)}
+                      for item in Direction.objects.filter(strategic_plan_id=self.plan_id)}
         report_actuals = EventReport.objects.filter(event_id=OuterRef("pk")).filter(
             Q(actual_value__isnull=False) | Q(actual_binary__isnull=False),
         )
         events = {}
-        for chunk in batched({(plan, code) for plan, code, _ in keys if plan and code}, 200):
-            scope = Q(*[Q(strategic_plan_id=plan, code=code) for plan, code in chunk], _connector=Q.OR)
+        codes = {code for plan, code, _period in keys if plan == self.plan_id and code}
+        for chunk in batched(codes, 200, strict=False):
             events.update({
                 (item.strategic_plan_id, item.code): item for item in Event.objects.visible_to(self.user)
-                .filter(scope).annotate(has_actual=Exists(report_actuals))
+                .filter(strategic_plan_id=self.plan_id, code__in=chunk).annotate(has_actual=Exists(report_actuals))
             })
         reports = {}
         report_keys = {
             (events[plan, code].pk, periods[key].pk)
             for plan, code, key in keys if (plan, code) in events and key in periods
         }
-        for chunk in batched(report_keys, 200):
+        for chunk in batched(report_keys, 200, strict=False):
             scope = Q(*[Q(event_id=event_id, reporting_period_id=period_id)
                         for event_id, period_id in chunk], _connector=Q.OR)
             reports.update({
@@ -95,6 +103,13 @@ class ExchangePreview:
         conflicts = set()
         for number, raw in rows:
             plan, code, key = row_key(raw)
+            if plan != self.plan_id:
+                result.append(ImportRow(
+                    row_number=number, raw=raw, parsed={"code": code, "period_key": key},
+                    errors=[_("Идентификатор плана в строке не совпадает с выбранным планом.")],
+                    action=ImportAction.SKIP,
+                ))
+                continue
             event, period = events.get((plan, code)), periods.get(key)
             report = reports.get((event.pk, period.pk)) if event and period else None
             row = self._parse(number, raw, keys[plan, code, key] > 1, event, period, report, directions)

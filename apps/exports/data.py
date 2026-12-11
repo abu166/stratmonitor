@@ -93,6 +93,11 @@ class ExportData:
             self.events, self.periods, filters=self.filters, today=self.today, weight=self.weight,
         )
 
+    @staticmethod
+    def direction_rows(directions):
+        for direction, summary in directions:
+            yield [str(direction), *summary.execution_values()]
+
     def plan_titles(self):
         return list(self.summary_events.values_list("strategic_plan__title", flat=True).order_by(
             "strategic_plan__title",
@@ -171,18 +176,14 @@ class ExportData:
             for report in group:
                 event = report.event
                 actual, target = actual_and_target(event, report)
-                delay = DeadlineResolver.submission_delay(report)
-                late = report.submitted_late if delay is None else delay > 0
-                deadline = report.submitted_deadline
-                if deadline is None and (report.submitted_at is None or delay is not None):
-                    deadline = DeadlineResolver.effective_deadline(report.reporting_period, report)
+                timing = DeadlineResolver.submission_timing(report)
                 yield [
                     event.code, str(event.direction), event.title, executors, target, actual,
-                    ProgressCalculator.percent(event, report), date_label(deadline),
-                    date_label(DeadlineResolver.local_date(report.submitted_at)) if report.submitted_at else None,
-                    (_("Нет") if late else _("Да")) if late is not None else None,
-                    event_status(report), report.status_comment, report.file_count, str(report.reporting_period),
-                    event.unit, max(delay, 0) if delay is not None else None,
+                    ProgressCalculator.percent(event, report), date_label(timing.deadline),
+                    date_label(timing.submitted_on) if timing.submitted_on else None,
+                    (_("Нет") if timing.late else _("Да")) if timing.late is not None else None,
+                    event_status(report), report.status_comment, report.file_count, report.reporting_period.option_label,
+                    event.unit, max(timing.delay, 0) if timing.delay is not None else None,
                 ]
 
     def exchange_rows(self):

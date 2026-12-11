@@ -15,9 +15,10 @@ from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
 from lxml import etree
 
+from apps.analytics.metrics import DIRECTION_HEADERS
 from apps.core.office_text import INVALID_XML
 from apps.core.private_files import open_private
-from apps.analytics.metrics import DIRECTION_HEADERS
+from apps.core.typography import russian_count
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.exchange import period_title
 
@@ -25,11 +26,10 @@ from .data import actual_and_target, date_label, event_status
 
 
 def submitted_on_time(report):
-    late = DeadlineResolver.was_submitted_late(report)
-    delay = DeadlineResolver.submission_delay(report)
-    if delay is not None and delay > 0:
-        return _("Нет · %(days)s дн.") % {"days": delay}
-    return {True: _("Нет"), False: _("Да"), None: None}[late]
+    timing = DeadlineResolver.submission_timing(report)
+    if timing.delay is not None and timing.delay > 0:
+        return _("Нет · %(days)s") % {"days": russian_count(timing.delay, _("день"), _("дня"), _("дней"))}
+    return {True: _("Нет"), False: _("Да"), None: None}[timing.late]
 
 
 def text(value):
@@ -153,7 +153,9 @@ class WordReportBuilder:
             runs = [cell.paragraphs[0].runs[0]._r for cell in row.cells]
             for report in data.report_rows(direction_id=direction.pk).iterator(chunk_size=500):
                 actual, target = actual_and_target(report.event, report)
-                goal = f"{text(target)} / {text(actual)} {report.event.unit or ''}".strip()
+                goal = f"{text(target)} / {text(actual)}"
+                if report.event.unit:
+                    goal += f"\u00a0{report.event.unit}"
                 values = (
                     str(report.event), period_title(report.reporting_period), goal, event_status(report),
                     report.executor_comment, report.status_comment, submitted_on_time(report),
@@ -183,9 +185,8 @@ class WordReportBuilder:
         for paragraph in (heading, bullet):
             paragraph._p.getparent().remove(paragraph._p)
 
-    def build(self, data, destination):
-        total, directions, _departments = data.summaries()
-        document = Document()
+    @staticmethod
+    def _setup_title_page(document, data):
         page = document.sections[0]
         page.page_width, page.page_height = Mm(210), Mm(297)
         page.left_margin = page.right_margin = Mm(18)
@@ -204,10 +205,8 @@ class WordReportBuilder:
         for title in titles or [_("Стратегический план развития университета")]:
             document.add_paragraph(text(title)).alignment = WD_ALIGN_PARAGRAPH.CENTER
         document.add_paragraph(text(data.department_name or _("Все подразделения"))).alignment = WD_ALIGN_PARAGRAPH.CENTER
-        if data.periods:
-            document.add_paragraph(", ".join(str(period_title(period)) for period in data.periods)).alignment = (
-                WD_ALIGN_PARAGRAPH.CENTER
-            )
+        for period in data.periods:
+            document.add_paragraph(period.option_label).alignment = WD_ALIGN_PARAGRAPH.CENTER
         document.add_paragraph(data.date_range).alignment = WD_ALIGN_PARAGRAPH.CENTER
         title_end = document.add_paragraph(_("Сформировано %(date)s") % {
             "date": date_label(data.today),
@@ -221,17 +220,7 @@ class WordReportBuilder:
         title_end._p.set_sectPr(section_break.pPr.sectPr)
         section_break.getparent().remove(section_break)
 
-        document.add_heading(_("1. Сводка"), level=1)
-        self._small_table(document, [_("Показатель"), _("Значение")], (
-            (label, f"{text(value)}%" if is_percent and value is not None else value)
-            for label, value, is_percent in total.kpis()
-        ))
-        document.add_heading(_("1.1 Исполнение по направлениям"), level=2)
-        self._small_table(
-            document, DIRECTION_HEADERS,
-            ((str(direction), *summary.execution_values()) for direction, summary in directions),
-            widths=(42, 34, 38, 26, 27, 19, 27, 26, 22),
-        )
+    def _write_package(self, document, data, destination, directions):
         package = BytesIO()
         document.save(package)
         with (ZipFile(package) as template, open_private(destination, "wb") as output,
@@ -257,3 +246,20 @@ class WordReportBuilder:
                     self._write_element(xml, signature._p)
                     self._write_element(xml, document.add_paragraph(_("Дата ____________________"))._p)
                     xml.write(section)
+
+    def build(self, data, destination):
+        total, directions, _departments = data.summaries()
+        document = Document()
+        self._setup_title_page(document, data)
+        document.add_heading(_("1. Сводка"), level=1)
+        self._small_table(document, [_("Показатель"), _("Значение")], (
+            (label, f"{text(value)}\u00a0%" if is_percent and value is not None else value)
+            for label, value, is_percent in total.kpis()
+        ))
+        document.add_heading(_("1.1 Исполнение по направлениям"), level=2)
+        self._small_table(
+            document, DIRECTION_HEADERS,
+            data.direction_rows(directions),
+            widths=(39, 28, 29, 29, 23, 27, 19, 27, 24, 19),
+        )
+        self._write_package(document, data, destination, directions)

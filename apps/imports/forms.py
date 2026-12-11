@@ -2,9 +2,11 @@ from django import forms
 from django.conf import settings
 from django.utils.translation import gettext_lazy as _
 
+from apps.core.forms import HiddenValue
 from apps.core.uploads import upload_limits_hint
 from apps.plan.models import StrategicPlan
 from apps.reports.files import AttachmentStorage
+from apps.reports.form_fields import PeriodChoiceField
 from apps.reports.models import ReportingPeriod
 
 from .mapping import FIELDS
@@ -18,7 +20,7 @@ class ImportUploadForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["file"].help_text = _("Один файл размером до %(limit)s МБ. %(request_limits)s") % {
+        self.fields["file"].help_text = _("Один файл размером до %(limit)s МБ. %(request_limits)s") % {
             "limit": settings.STRATMONITOR["import_max_mb"], "request_limits": upload_limits_hint(),
         }
 
@@ -39,11 +41,19 @@ class SelectTableForm(forms.Form):
         )
 
 
-class ImportMappingForm(forms.Form):
+class MappingRevisionForm(forms.Form):
+    mapping_key = forms.UUIDField(required=False, widget=HiddenValue)
+
+
+class ExchangePlanForm(MappingRevisionForm):
     plan = forms.ModelChoiceField(queryset=StrategicPlan.objects.all(), label=_("Стратегический план"))
-    period = forms.ModelChoiceField(
+
+
+class ImportMappingForm(MappingRevisionForm):
+    plan = forms.ModelChoiceField(queryset=StrategicPlan.objects.all(), label=_("Стратегический план"))
+    period = PeriodChoiceField(
         queryset=ReportingPeriod.objects.all(), label=_("Отчётный период"),
-        help_text=_("В закрытом периоде можно обновить только статусы отчётов на проверке и принятых отчётов."),
+        help_text=_("Для импорта откройте отчётный период."),
     )
 
     def __init__(self, *args, headers, **kwargs):
@@ -78,4 +88,5 @@ class ImportCommitForm(forms.Form):
 
 
 class BuildPreviewForm(forms.Form):
-    mapping_key = forms.UUIDField(widget=forms.HiddenInput)
+    mapping_key = forms.UUIDField(widget=HiddenValue)
+    preview_key = forms.UUIDField(widget=HiddenValue, required=False)

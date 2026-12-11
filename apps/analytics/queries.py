@@ -1,7 +1,8 @@
 from datetime import timedelta
 from heapq import nsmallest
 
-from django.db.models import Q
+from django.conf import settings
+from django.db.models import Count, Q, Window
 
 from apps.core.system_settings import current_settings
 from apps.plan.models import Event
@@ -51,30 +52,31 @@ class DashboardQuery:
             self.events, [self.period], filters=self.filters, today=self.today, weight=weight,
         )
         status = self.filters.get("status")
+        urgent, total.timing.overdue = self._urgent(status)
         return {
             "summary": total,
             "directions": directions,
             "departments": departments,
             "periods": self._timeline(status, weight),
-            "urgent": self._urgent(status),
+            "urgent": urgent,
         }
 
-    def _urgent(self, status):
-        limit = self.today + timedelta(days=14)
+    def _deadline_periods(self, limit):
         periods = applicable_periods(limit)
-        if self.filters.get("period"):
-            periods = periods.filter(pk=self.period.pk)
+        return periods.filter(pk=self.period.pk) if self.filters.get("period") else periods
 
-        def candidates():
-            for period in periods:
-                rows, _, obligation = reporting_rows(self.events, period, status=status, through=limit)
-                soon = rows.filter(obligation, report_deadline__lte=limit).only("code", "title").order_by(
-                    "report_deadline", "code", "pk",
-                )[:25]
-                for event in soon:
-                    yield event, event.report_deadline, period
-
-        return nsmallest(25, candidates(), key=lambda item: (item[1], item[0].code, item[0].pk, item[2].starts_on))
+    def _urgent(self, status):
+        limit = self.today + timedelta(days=settings.STRATMONITOR["deadline_horizon_days"])
+        candidates, overdue = [], 0
+        for period in self._deadline_periods(limit):
+            rows, _, obligation = reporting_rows(self.events, period, status=status, through=limit)
+            soon = list(rows.filter(obligation, report_deadline__lte=limit).annotate(
+                period_overdue=Window(Count("pk", filter=Q(report_deadline__lt=self.today))),
+            ).only("code", "title").order_by("report_deadline", "code", "pk")[:25])
+            if soon:
+                overdue += soon[0].period_overdue
+                candidates.extend((event, event.report_deadline, period) for event in soon)
+        return nsmallest(25, candidates, key=lambda item: (item[1], item[0].code, item[0].pk, item[2].starts_on)), overdue
 
     def _timeline(self, status, weight):
         reports = filtered_reports(EventReport.objects.filter(event__in=self.events), status)

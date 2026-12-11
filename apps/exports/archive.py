@@ -28,7 +28,7 @@ class EvidenceZipBuilder:
     @staticmethod
     def _check_size(size):
         if size > settings.EXPORT_ZIP_MAX_BYTES:
-            raise ValidationError(_("Выгрузка превысила допустимый размер ZIP (%(mb)s МБ).") % {
+            raise ValidationError(_("Выгрузка превысила допустимый размер ZIP (%(mb)s МБ). Сократите диапазон дат или выберите департамент.") % {
                 "mb": settings.EXPORT_ZIP_MAX_BYTES / 1024**2,
             })
 

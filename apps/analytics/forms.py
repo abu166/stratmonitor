@@ -4,6 +4,7 @@ from django.utils.translation import gettext_lazy as _
 from apps.accounts.models import Department
 from apps.plan.models import Direction, EventAssignee
 from apps.plan.visibility import assignment_types
+from apps.reports.form_fields import PeriodChoiceField
 from apps.reports.models import ReportingPeriod
 
 from .metrics import STATUS_LABELS
@@ -27,6 +28,6 @@ class ReportingFilters(forms.Form):
 
 
 class DashboardFilterForm(ReportingFilters):
-    period = forms.ModelChoiceField(queryset=ReportingPeriod.objects.all(), required=False,
+    period = PeriodChoiceField(queryset=ReportingPeriod.objects.all(), required=False,
                                     label=_("Отчётный период"), empty_label=_("Текущий период"))
-    field_order = ["plan_year", "year", "period", "direction", "department", "status"]
+    field_order = ("plan_year", "year", "period", "direction", "department", "status")

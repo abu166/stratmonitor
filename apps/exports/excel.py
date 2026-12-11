@@ -71,8 +71,9 @@ class ExcelReportBuilder:
         self._row(sheet, self._cells(sheet, len(headers), HEADER_STYLE), headers)
         cells = self._cells(sheet, len(headers), BODY_STYLE)
         last_row = first_row
-        for last_row, values in enumerate(rows, first_row + 1):
+        for values in rows:
             self._row(sheet, cells, values, exchange=exchange)
+            last_row += 1
         sheet.auto_filter.ref = f"A{first_row}:{get_column_letter(len(headers))}{last_row}"
 
     @staticmethod
@@ -91,7 +92,7 @@ class ExcelReportBuilder:
             fill=PatternFill("solid", fgColor="1F3864"),
         ))
         summary = book.create_sheet(_("Сводка"))
-        widths = [44, 24, 28, 18, 25, 16, 18, 18, 16]
+        widths = [44, 24, 24, 24, 18, 25, 16, 18, 18, 16]
         kpis = total.kpis()
         first_row = len(kpis) + 3
         self._layout(summary, widths, first_row=first_row)
@@ -101,8 +102,7 @@ class ExcelReportBuilder:
             self._row(summary, cells, [label, value])
         summary.append([None])
         self._table(summary, DIRECTION_HEADERS,
-                    ([str(direction), *stats.execution_values()]
-                     for direction, stats in directions), widths, first_row=first_row)
+                    data.direction_rows(directions), widths, first_row=first_row)
         self._table(book.create_sheet(_("Мероприятия")), [
             _("Код"), _("Направление"), _("Название"), _("Исполнители"), _("Цель"), _("Факт"),
             _("Прогресс, %"), _("Срок"), _("Дата отправки"), _("В срок"), _("Статус"), _("Комментарий ДСК"),
@@ -110,7 +110,7 @@ class ExcelReportBuilder:
         ], data.event_rows(), [14, 30, 48, 36, 14, 14, 16, 15, 18, 12, 25, 42, 12, 25, 20, 16])
         self._table(book.create_sheet(_("Департаменты")), DEPARTMENT_HEADERS,
                     ([department.short_name, *stats.table_values()] for department, stats in departments),
-                    [28, 16, 28, 15, 24, 14, 16, 15, 14, 14, 25, 15])
+                    [28, 16, 24, 24, 15, 24, 14, 16, 15, 14, 14, 25, 15])
         evidence_headers = [_("Код"), _("Имя файла"), _("Версия"), _("Загрузил"), _("Дата загрузки"), "SHA-256"]
         widths = [15, 45, 12, 35, 18, 67]
         if evidence_paths is not None:

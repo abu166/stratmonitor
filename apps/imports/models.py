@@ -72,3 +72,6 @@ class ImportMapping(models.Model):
     class Meta:
         db_table = "import_mappings"
         constraints = [models.UniqueConstraint(fields=["user", "signature"], name="import_mapping_owner_signature")]
+
+    def __str__(self):
+        return _("Сопоставление столбцов №%(id)s") % {"id": self.pk}

@@ -1,6 +1,7 @@
 from datetime import date
 
 from django.db import models
+from django.utils.translation import gettext as _
 
 from apps.core.enums import ExportFormat, JobStatus
 from apps.core.models import TimestampedModel
@@ -28,6 +29,10 @@ class Export(TimestampedModel):
         return self.status == JobStatus.DONE
 
     @property
+    def is_failed(self):
+        return self.status == JobStatus.FAILED
+
+    @property
     def display_range(self):
         start, end = self.filters.get("start"), self.filters.get("end")
         if not start or not end:
@@ -43,6 +48,11 @@ class ExportEventSource(models.Model):
         db_table = "export_event_sources"
         constraints = [models.UniqueConstraint(fields=["export", "event_id"], name="export_event_source_unique")]
 
+    def __str__(self):
+        return _("Выгрузка №%(export)s · мероприятие №%(event)s") % {
+            "export": self.export_id, "event": self.event_id,
+        }
+
 
 class ExportAttachmentSource(models.Model):
     export = models.ForeignKey(Export, on_delete=models.CASCADE, related_name="attachment_sources")
@@ -51,3 +61,8 @@ class ExportAttachmentSource(models.Model):
     class Meta:
         db_table = "export_attachment_sources"
         constraints = [models.UniqueConstraint(fields=["export", "attachment_id"], name="export_attachment_source_unique")]
+
+    def __str__(self):
+        return _("Выгрузка №%(export)s · документ №%(attachment)s") % {
+            "export": self.export_id, "attachment": self.attachment_id,
+        }

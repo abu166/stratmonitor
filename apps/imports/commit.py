@@ -19,7 +19,7 @@ from apps.plan.visibility import assignment_types
 from apps.reports.models import EventReport, ReportingPeriod
 from apps.reports.workflow import ReportWorkflow
 
-from .exchange import ExchangePreview
+from .exchange import ExchangePreview, row_key
 from .models import ImportBatch
 from .permissions import can_import
 from .preview import ImportPreview
@@ -27,6 +27,11 @@ from .preview import ImportPreview
 
 class ImportPreviewConflict(RevisionConflict):
     message = gettext_lazy("Данные изменились после предпросмотра. Сформируйте предпросмотр заново.")
+
+
+def check_preview_key(batch, preview_key, *, conflict):
+    if batch.status != ImportStatus.PREVIEWED or batch.summary.get("preview_key") != str(preview_key):
+        raise conflict
 
 
 class ImportCommitter:
@@ -39,8 +44,7 @@ class ImportCommitter:
     def commit(self, batch, *, apply_statuses, preview_key):
         batch = for_update(ImportBatch.objects.all()).get(pk=batch.pk, user=self.user)
         authorize(self.user, can_import, batch)
-        if batch.status != ImportStatus.PREVIEWED or batch.summary.get("preview_key") != str(preview_key):
-            raise ValidationError(_("Предпросмотр изменился. Откройте его заново."))
+        check_preview_key(batch, preview_key, conflict=ValidationError(_("Предпросмотр изменился. Откройте его заново.")))
         rows = list(batch.rows.exclude(action=ImportAction.SKIP))
         if batch.summary.get("exchange"):
             return self._commit_exchange(batch, rows, apply_statuses)
@@ -75,27 +79,32 @@ class ImportCommitter:
             raise ValidationError(_("Для обновления статусов отчётов отметьте «Применить статусы из файла»."))
         for row in applicable:
             self._apply(row.parsed, period, apply_statuses)
-        batch.status = ImportStatus.COMMITTED
-        batch.save(update_fields=["status", "updated_at"])
+        record_applied_rows(batch, len(applicable))
         AuditLogger.record(AuditAction.IMPORT, batch, request=self.request,
                            changes={"plan": plan.pk, "period": period.pk, "rows": len(applicable),
                                     "apply_statuses": apply_statuses})
 
     def _commit_exchange(self, batch, rows, apply_statuses):
+        plan_id = batch.summary.get("plan")
+        if not plan_id or any(row_key(row.raw)[0] != plan_id for row in rows):
+            raise ImportPreviewConflict
         if not rows and batch.rows.exclude(parsed__unchanged=True).exists():
             raise ValidationError(_("Нет строк для применения."))
         event_ids = {row.parsed["event"] for row in rows}
-        events = Event.objects.visible_to(self.user).filter(pk__in=event_ids)
+        events = Event.objects.visible_to(self.user).filter(pk__in=event_ids, strategic_plan_id=plan_id)
         locked = lock_rows(
-            StrategicPlan.objects.filter(pk__in=events.values("strategic_plan_id")),
-            Direction.objects.filter(strategic_plan_id__in=events.values("strategic_plan_id")),
+            StrategicPlan.objects.filter(pk=plan_id),
+            Direction.objects.filter(strategic_plan_id=plan_id),
             ReportingPeriod.objects.filter(pk__in={row.parsed["period"] for row in rows}),
             events,
             EventReport.objects.filter(pk__in={row.parsed["report"] for row in rows}, event_id__in=events.values("pk")),
         )
         self.user = lock_users(self.user, roles=(Role.DSK,))[self.user.pk]
+        authorize(self.user, can_import, batch)
         self.workflow.actor = self.user
-        current = ExchangePreview(self.user).rows((row.row_number, row.raw) for row in rows)
+        if plan_id not in locked[StrategicPlan] or locked[Event].keys() != event_ids:
+            raise ImportPreviewConflict
+        current = ExchangePreview(self.user, plan_id).rows((row.row_number, row.raw) for row in rows)
         if any(new.action != ImportAction.UPDATE or old.parsed != new.parsed
                for old, new in zip(rows, current, strict=True)):
             raise ImportPreviewConflict
@@ -110,11 +119,9 @@ class ImportCommitter:
         applied = sum(self._apply_exchange_report(row.parsed, locked, apply_statuses) for row in current)
         if rows and not applied:
             raise ValidationError(_("Для обновления статусов отчётов отметьте «Применить статусы из файла»."))
-        batch.status = ImportStatus.COMMITTED
-        batch.summary["applied_rows"] = applied
-        batch.save(update_fields=["status", "summary", "updated_at"])
+        record_applied_rows(batch, applied)
         AuditLogger.record(AuditAction.IMPORT, batch, request=self.request,
-                           changes={"rows": applied, "apply_statuses": apply_statuses})
+                           changes={"plan": plan_id, "rows": applied, "apply_statuses": apply_statuses})
 
     def _apply_exchange_event(self, event, changes):
         before = snapshot(event, EventForm.Meta.fields)
@@ -227,3 +234,11 @@ class ImportCommitter:
         if not any(row["is_lead"] for row in assignments):
             assignments[0]["is_lead"] = True
         save_assignments(self.request, event, assignments)
+
+
+def record_applied_rows(batch, applied):
+    batch.status = ImportStatus.COMMITTED
+    batch.summary["applied_rows"] = applied
+    total = batch.summary.get("row_count")
+    batch.summary["skipped_rows"] = (batch.rows.count() if total is None else total) - applied
+    batch.save(update_fields=["status", "summary", "updated_at"])
