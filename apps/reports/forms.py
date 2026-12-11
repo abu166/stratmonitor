@@ -1,4 +1,6 @@
 from django import forms
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.models import Department
@@ -10,7 +12,8 @@ from apps.core.system_settings import current_settings
 from apps.core.uploads import upload_limits_hint
 from apps.plan.models import Direction
 
-from .files import AttachmentStorage
+from .files import AttachmentStorage, safe_filename
+from .form_fields import PeriodChoiceField
 from .models import ReportingPeriod
 
 
@@ -22,11 +25,19 @@ class EvidenceField(forms.FileField):
     widget = MultipleFileInput
 
     def clean(self, data, initial=None):
+        return data or []
+
+    def validate_files(self, data, *, limit):
         clean_file = super().clean
-        if not data:
-            return []
-        limit = current_settings().max_upload_mb
-        return [AttachmentStorage.validate(clean_file(item), max_mb=limit) for item in data]
+        uploads, errors = [], []
+        for item in data or ():
+            try:
+                uploads.append(AttachmentStorage.validate(clean_file(item), max_mb=limit))
+            except ValidationError as error:
+                errors.append(_("%(file)s — %(error)s") % {
+                    "file": safe_filename(item.name), "error": " ".join(error.messages),
+                })
+        return uploads, errors
 
 
 class ReportDraftForm(RevisionForm):
@@ -41,19 +52,34 @@ class ReportDraftForm(RevisionForm):
     executor_comment = forms.CharField(label=_("Комментарий исполнителя"), widget=forms.Textarea, required=False)
     attachments = EvidenceField(
         label=_("Подтверждающие документы"), required=False,
-        widget=MultipleFileInput(attrs={"accept": ".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png"}),
     )
 
     def __init__(self, *args, report, **kwargs):
         field = "actual_binary" if report.event.is_binary else "actual_value"
+        self.valid_uploads = []
         actual = getattr(report, field)
         if field == "actual_binary" and actual is not None:
             actual = "yes" if actual else "no"
         super().__init__(*args, revision=report.revision if report.pk else 0, initial={field: actual, "executor_comment": report.executor_comment}, **kwargs)
-        self.fields["attachments"].help_text = upload_limits_hint()
+        self.file_limit = current_settings().max_upload_mb
+        extensions = settings.STRATMONITOR["allowed_extensions"]
+        self.fields["attachments"].widget.attrs["accept"] = ",".join(f".{extension}" for extension in extensions)
+        self.fields["attachments"].help_text = _(
+            "Форматы: %(formats)s. До %(size)s МБ на файл. %(total)s"
+        ) % {"formats": ", ".join(extensions),
+             "size": self.file_limit, "total": upload_limits_hint()}
+        self.fields["attachments"].widget.attrs["data-budget-error"] = upload_limits_hint()
         del self.fields["actual_value" if report.event.is_binary else "actual_binary"]
         if not report.event.is_binary and report.event.unit:
             self.fields["actual_value"].help_text = _("Единица измерения: %(unit)s.") % {"unit": report.event.unit}
+
+    def clean_attachments(self):
+        self.valid_uploads, errors = self.fields["attachments"].validate_files(
+            self.cleaned_data["attachments"], limit=self.file_limit,
+        )
+        if errors:
+            raise ValidationError(errors)
+        return self.valid_uploads
 
 
 class ReportSubmitForm(ReportDraftForm):
@@ -103,4 +129,4 @@ class DeadlineForm(RevisionForm):
 class ReviewFilterForm(forms.Form):
     direction = forms.ModelChoiceField(label=_("Направление"), queryset=Direction.objects.all(), required=False)
     department = forms.ModelChoiceField(label=_("Департамент"), queryset=Department.objects.all(), required=False)
-    period = forms.ModelChoiceField(label=_("Период"), queryset=ReportingPeriod.objects.all(), required=False)
+    period = PeriodChoiceField(label=_("Период"), queryset=ReportingPeriod.objects.all(), required=False)

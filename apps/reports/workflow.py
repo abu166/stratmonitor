@@ -1,3 +1,5 @@
+from functools import partial
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -9,7 +11,7 @@ from apps.chat.models import EventMessage
 from apps.core.authz import authorize
 from apps.core.decimals import validate_portable_decimal
 from apps.core.enums import AuditAction, ExecutionStatus, ReportState, Role
-from apps.core.locking import lock_rows, lock_users
+from apps.core.locking import lock_event_actor, lock_rows
 from apps.notifications.services import notify
 from apps.plan.models import Event
 from apps.plan.recipients import executor_users
@@ -28,7 +30,13 @@ class ReportEditabilityError(WorkflowError):
     pass
 
 
-def lock_report_scope(event_id, period_id):
+def _lock_report_scope(event_id, period_id):
+    """Lock unscoped rows for a caller inside a transaction.
+
+    HTTP callers scope request IDs through visible_to and recheck actor and
+    action permissions under the locks. Scheduled reminders pass IDs selected
+    by the obligations service and recheck the obligation under the locks.
+    """
     rows = lock_rows(
         ReportingPeriod.objects.filter(pk=period_id),
         Event.objects.filter(pk=event_id),
@@ -47,14 +55,14 @@ def lock_report_scope(event_id, period_id):
 
 
 def lock_report(report):
-    _, _, locked = lock_report_scope(report.event_id, report.reporting_period_id)
+    _, _, locked = _lock_report_scope(report.event_id, report.reporting_period_id)
     if locked is None or locked.pk != report.pk:
         raise EventReport.DoesNotExist
     return locked
 
 
 class ReportWorkflow:
-    reviewed_states = {ReportState.SUBMITTED, ReportState.ACCEPTED}
+    reviewed_states = frozenset({ReportState.SUBMITTED, ReportState.ACCEPTED})
 
     def __init__(self, actor, *, request=None, now=timezone.now, mail=True, timestamp_ceiling=None):
         self.actor = actor
@@ -65,8 +73,8 @@ class ReportWorkflow:
 
     @transaction.atomic
     def get_or_create(self, event, period):
-        event, period, report = lock_report_scope(event.pk, period.pk)
-        authorize(self.actor, is_report_editor, event)
+        event, period, report = _lock_report_scope(event.pk, period.pk)
+        self.authorize_edit(event)
         return report or self.ensure_report(event, period)
 
     def ensure_report(self, event, period):
@@ -225,15 +233,19 @@ class ReportWorkflow:
         return report
 
     def authorize_review(self, report):
-        self.actor = lock_users(self.actor, roles=(Role.DSK,))[self.actor.pk]
-        authorize(self.actor, can_set_status, report)
+        self.actor = lock_event_actor(self.actor, report.event)[self.actor.pk]
+        authorize(self.actor, partial(can_set_status, event_is_visible=True), report)
+
+    def authorize_edit(self, event):
+        self.actor = lock_event_actor(self.actor, event)[self.actor.pk]
+        authorize(self.actor, partial(is_report_editor, event_is_visible=True), event)
 
     def _timestamp(self, now=None):
         now = self.now() if now is None else now
         return min(now, self.timestamp_ceiling) if self.timestamp_ceiling is not None else now
 
     def _require_editable(self, report):
-        authorize(self.actor, is_report_editor, report.event)
+        self.authorize_edit(report.event)
         error = self.editability_error(report.reporting_period, report.state)
         if error:
             raise ReportEditabilityError(error)

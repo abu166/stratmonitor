@@ -13,14 +13,15 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from apps.audit.services import AuditLogger
 from apps.core.authz import authorize
 from apps.core.enums import AuditAction
-from apps.core.private_files import open_private, private_directory
-from apps.core.locking import for_update
+from apps.core.private_files import open_private, private_directory, remove_artifact
+from apps.core.locking import for_update, lock_event_actor
 from apps.core.revisions import check_revision
 from apps.core.system_settings import current_settings
 
@@ -128,7 +129,7 @@ class AttachmentStorage:
     def validate(upload, *, allowed_extensions=None, max_mb=None):
         limit = max_mb if max_mb is not None else settings.STRATMONITOR["max_upload_mb"]
         if not 0 < upload.size <= limit * 1024**2:
-            raise ValidationError(_("Загрузите непустой файл размером до %(limit)s МБ.") % {"limit": limit})
+            raise ValidationError(_("Загрузите непустой файл размером до %(limit)s МБ.") % {"limit": limit})
         name = safe_filename(upload.name)
         extension = Path(name).suffix.lower().lstrip(".")
         extensions = settings.STRATMONITOR["allowed_extensions"] if allowed_extensions is None else allowed_extensions
@@ -153,7 +154,8 @@ class AttachmentStorage:
             yield paths
         except Exception:
             for path in paths:
-                path.unlink(missing_ok=True)
+                relative = path.relative_to(settings.STORAGE_PRIVATE_ROOT)
+                remove_artifact(relative, relative.parent)
             raise
 
     @classmethod
@@ -166,12 +168,13 @@ class AttachmentStorage:
     @transaction.atomic
     def store_many(cls, report, uploads, actor, *, paths, request=None):
         report = lock_report(report)
+        actor = lock_event_actor(actor, report.event)[actor.pk]
         authorize(actor, can_edit_report, report)
         limit = current_settings().max_upload_mb
         attachments = []
         for upload in uploads:
             if upload.size > limit * 1024**2:
-                raise ValidationError(_("Загрузите непустой файл размером до %(limit)s МБ.") % {"limit": limit})
+                raise ValidationError(_("Загрузите непустой файл размером до %(limit)s МБ.") % {"limit": limit})
             attachments.append(cls._store(report, upload, actor, paths, request))
         if attachments:
             report.save(update_fields=["updated_at"])
@@ -232,11 +235,12 @@ class AttachmentStorage:
     @transaction.atomic
     def delete(attachment, actor, *, request=None, expected_revision=None):
         report = lock_report(attachment.event_report)
+        attachment = get_object_or_404(for_update(report.attachments.all()), pk=attachment.pk)
+        attachment.event_report = report
+        actor = lock_event_actor(actor, report.event)[actor.pk]
+        authorize(actor, can_delete_attachment, attachment)
         if expected_revision is not None:
             check_revision(report, expected_revision)
-        attachment = for_update(report.attachments.all()).get(pk=attachment.pk)
-        attachment.event_report = report
-        authorize(actor, can_delete_attachment, attachment)
         attachment.deleted_at = timezone.now()
         attachment.save(update_fields=["deleted_at", "updated_at"])
         report.save(update_fields=["updated_at"])

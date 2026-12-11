@@ -1,4 +1,4 @@
-from django.db.models import F, Q
+from django.db.models import Count, F, Q
 
 from apps.core.enums import ReportState
 from apps.plan.models import Event
@@ -17,4 +17,6 @@ def review_queue(user, filters):
     queue = EventReport.objects.filter(event__in=visible, state=ReportState.SUBMITTED)
     if period := filters.get("period"):
         queue = queue.filter(reporting_period=period)
-    return queue.select_related("event__direction", "reporting_period", "submitted_by").order_by(F("submitted_at").asc(nulls_last=True), "pk")
+    return queue.select_related("event__direction", "reporting_period", "submitted_by").annotate(
+        file_count=Count("attachments", filter=Q(attachments__deleted_at__isnull=True)),
+    ).order_by(F("submitted_at").asc(nulls_last=True), "pk")

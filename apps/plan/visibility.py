@@ -41,21 +41,25 @@ class EventQuerySet(models.QuerySet):
         return self.filter(assignment_match(conditions, observer=observer))
 
     def update(self, **kwargs):
-        if {"direction", "direction_id", "strategic_plan", "strategic_plan_id"} & kwargs.keys():
-            raise ValueError("Use Event.save() to change the direction.")
+        if {"direction", "direction_id", "strategic_plan", "strategic_plan_id", "deleted_at", "archived_code", "code"} & kwargs.keys():
+            raise ValueError("Use Event.save() to change the direction, archive state or code.")
         kwargs.setdefault("revision", F("revision") + 1)
         return super().update(**kwargs)
 
     def bulk_create(self, objs, **kwargs):
         objs = list(objs)
         if kwargs.get("update_conflicts") and {
-            "direction", "direction_id", "strategic_plan", "strategic_plan_id",
+            "direction", "direction_id", "strategic_plan", "strategic_plan_id", "deleted_at", "archived_code", "code",
         }.intersection(kwargs.get("update_fields") or ()):
-            raise ValueError("Use Event.save() to change the direction.")
-        from .models import lock_directions
+            raise ValueError("Use Event.save() to change the direction, archive state or code.")
+        from .models import lock_directions, validate_live_code
 
         with transaction.atomic(using=self.db):
             directions = lock_directions({event.direction_id for event in objs}, using=self.db)
             for event in objs:
                 event.strategic_plan_id = directions[event.direction_id].strategic_plan_id
+                if event.deleted_at is not None:
+                    event.archive_code(self.db, event.code)
+                else:
+                    validate_live_code(event.code)
             return super().bulk_create(objs, **kwargs)

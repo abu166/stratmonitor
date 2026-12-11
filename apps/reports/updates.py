@@ -5,13 +5,26 @@ from django.db import OperationalError, connection, transaction
 
 from django.utils.translation import gettext as _
 
-from apps.core.authz import authorize
 from apps.core.revisions import check_revision
 
 from .deadlines import DeadlineResolver
 from .files import AttachmentStorage
-from .permissions import is_report_editor
-from .workflow import ReportWorkflow, lock_report_scope
+from .workflow import ReportWorkflow, _lock_report_scope
+
+
+def keep_draft_attachments(request, report, uploads, expected_revision):
+    workflow = ReportWorkflow(request.user, request=request)
+    with AttachmentStorage.cleanup_on_error() as paths, transaction.atomic():
+        event, period, current = _lock_report_scope(report.event_id, report.reporting_period_id)
+        workflow.authorize_edit(event)
+        check_revision(current, expected_revision)
+        error = workflow.editability_error(period, current.state if current else None)
+        if error:
+            raise PermissionDenied(error)
+        current = current or workflow.ensure_report(event, period)
+        AttachmentStorage.store_many(current, uploads, workflow.actor, paths=paths, request=request)
+        current.refresh_from_db(fields=["revision"])
+        return current.revision
 
 
 def save_report_update(request, report, data, *, submit):
@@ -23,8 +36,8 @@ def save_report_update(request, report, data, *, submit):
     for attempt in range(6):
         try:
             with AttachmentStorage.cleanup_on_error() as paths, transaction.atomic():
-                locked_event, locked_period, current = lock_report_scope(event.pk, period.pk)
-                authorize(workflow.actor, is_report_editor, locked_event)
+                locked_event, locked_period, current = _lock_report_scope(event.pk, period.pk)
+                workflow.authorize_edit(locked_event)
                 check_revision(current, expected)
                 error = workflow.editability_error(locked_period, current.state if current else None)
                 if not error and submit and not DeadlineResolver.submissions_open(locked_period):
@@ -49,10 +62,11 @@ def save_report_update(request, report, data, *, submit):
 def assess_report(request, report, action, values):
     workflow = ReportWorkflow(request.user, request=request)
     values = values.copy()
-    event, period, current = lock_report_scope(report.event_id, report.reporting_period_id)
+    event, period, current = _lock_report_scope(report.event_id, report.reporting_period_id)
+    report.event = event
+    workflow.authorize_review(current or report)
     check_revision(current, values.pop("revision"))
     if current is None:
-        workflow.authorize_review(report)
         if action != "deadline":
             raise ValidationError(_("Сначала заполните отчёт."))
         if values["deadline"] is None:

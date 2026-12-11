@@ -1,6 +1,7 @@
 from itertools import groupby
 from operator import attrgetter
 
+from django.conf import settings
 from django.db.models import Prefetch
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -12,6 +13,7 @@ from apps.analytics.progress import ProgressCalculator
 from .deadlines import DeadlineResolver
 from .forms import DeadlineForm, ReopenForm, ReportDraftForm, ReturnForm, StatusForm
 from .models import Attachment, EventReport, ReportingPeriod, ReportStatusHistory
+from .obligations import OUTSTANDING_STATES
 from .permissions import can_set_status, report_is_editable
 
 
@@ -39,11 +41,22 @@ def report_context(user, event, period, forms, *, can_edit_event):
     revision = report.revision if report.pk else 0
     editable = can_edit_event and report_is_editable(report)
     context.update(
-        report=report, submitted_late=DeadlineResolver.was_submitted_late(report),
+        report=report, submitted_late=DeadlineResolver.submission_timing(report).late,
         deadline=DeadlineResolver.effective_deadline(period, report),
+        awaiting_submission=report.state in OUTSTANDING_STATES and not period.closed_at,
+        show_submission_timing=bool(report.submitted_at and report.state not in OUTSTANDING_STATES),
         progress=ProgressCalculator.percent(event, report), editable=editable,
         submittable=editable and DeadlineResolver.submissions_open(period),
+        report_attachments=report.attachments.filter(deleted_at__isnull=True).select_related(
+            "uploaded_by",
+        ).order_by("original_name", "-version") if report.pk else (),
+        conflict_values=getattr(forms.get("draft"), "conflict_values", None),
     )
+    if editable:
+        context["upload_budget"] = {
+            "bytes": settings.STRATMONITOR["upload_total_mb"] * 1024**2,
+            "files": settings.DATA_UPLOAD_MAX_NUMBER_FILES,
+        }
     if editable:
         context["draft_form"] = forms.get("draft") or ReportDraftForm(report=report)
     if can_set_status(user, report, event_is_visible=True):

@@ -1,5 +1,5 @@
 from apps.core.authz import has_role
-from apps.core.enums import ReportState, Role
+from apps.core.enums import Role
 from apps.plan.models import Event
 from apps.plan.permissions import can_view_event, executor_assignments
 
@@ -38,10 +38,6 @@ def can_submit_report(user, report):
 
 def can_set_status(user, report, *, event_is_visible=False):
     return has_role(user, Role.DSK) and (event_is_visible or can_view_report(user, report))
-
-
-def can_return_report(user, report):
-    return can_set_status(user, report) and report.state == ReportState.SUBMITTED
 
 
 def can_view_attachment(user, attachment):

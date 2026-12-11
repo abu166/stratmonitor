@@ -1,6 +1,17 @@
+from dataclasses import dataclass
+from datetime import date
+
 from django.utils import timezone
 
 from .models import ReportingPeriod
+
+
+@dataclass(frozen=True)
+class SubmissionTiming:
+    submitted_on: date | None
+    deadline: date | None
+    delay: int | None
+    late: bool | None
 
 
 class DeadlineResolver:
@@ -18,24 +29,14 @@ class DeadlineResolver:
         return period.closed_at is None and (on or DeadlineResolver.local_date()) >= period.submission_opens_on
 
     @classmethod
-    def is_late(cls, report, submitted_at):
-        return cls.local_date(submitted_at) > cls.effective_deadline(report.reporting_period, report)
-
-    @classmethod
-    def submission_delay(cls, report):
-        if report.submitted_at is None:
-            return None
-        day = cls.local_date(report.submitted_at)
-        if report.submitted_deadline:
-            return (day - report.submitted_deadline).days
-        if report.submitted_late is not None:
-            return None
-        return (day - cls.effective_deadline(report.reporting_period, report)).days
-
-    @classmethod
-    def was_submitted_late(cls, report):
-        delay = cls.submission_delay(report)
-        return report.submitted_late if delay is None else delay > 0
+    def submission_timing(cls, report):
+        submitted_on = cls.local_date(report.submitted_at) if report.submitted_at else None
+        deadline = report.submitted_deadline
+        late = report.submitted_late
+        if deadline is None and (submitted_on is None or late is None):
+            deadline = cls.effective_deadline(report.reporting_period, report)
+        delay = (submitted_on - deadline).days if submitted_on and deadline else None
+        return SubmissionTiming(submitted_on, deadline, delay, late if delay is None else delay > 0)
 
     @staticmethod
     def local_date(value=None):

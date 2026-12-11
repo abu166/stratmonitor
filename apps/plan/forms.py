@@ -3,12 +3,13 @@ from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.models import Department, User
-from apps.core.enums import ExecutionStatus, Role
+from apps.core.enums import UNASSESSED_LABEL, ExecutionStatus, Role
 from apps.core.forms import DateInput, LocalizedDecimalField, SearchForm
 from apps.core.revisions import RevisionForm, RevisionModelForm
+from apps.reports.form_fields import PeriodChoiceField
 from apps.reports.models import ReportingPeriod
 
-from .models import Direction, Event, EventAssignee, StrategicPlan
+from .models import Direction, Event, EventAssignee, StrategicPlan, validate_live_code
 
 
 class PlanForm(forms.ModelForm):
@@ -43,6 +44,12 @@ class EventForm(RevisionModelForm):
         observed = self.instance.observers.values_list("user_id", flat=True) if self.instance.pk else []
         self.fields["observers"].queryset = User.objects.filter(Q(is_active=True) | Q(pk__in=observed))
         self.initial["observers"] = list(observed)
+
+    def clean_code(self):
+        code = self.cleaned_data["code"]
+        if self.instance._state.adding or code != self.instance.code:
+            validate_live_code(code)
+        return code
 
     def clean(self):
         cleaned = super().clean()
@@ -126,21 +133,23 @@ class ResponsibleForm(forms.ModelForm):
 
 
 class EventFilterForm(SearchForm):
-    SORTS = [
+    SORTS = (
         ("code", _("Код, по возрастанию")), ("-code", _("Код, по убыванию")),
         ("title", _("Название, А–Я")), ("-title", _("Название, Я–А")),
         ("deadline", _("Срок мероприятия, ближайшие сначала")), ("-deadline", _("Срок мероприятия, дальние сначала")),
         ("direction__number", _("По направлению")), ("target_year", _("Год, по возрастанию")),
         ("-target_year", _("Год, по убыванию")), ("current_status", _("По статусу")),
-    ]
+    )
     direction = forms.ModelChoiceField(queryset=Direction.objects.none(), required=False, label=_("Направление"))
     department = forms.ModelChoiceField(queryset=Department.objects.none(), required=False, label=_("Департамент"))
     executor = forms.ModelChoiceField(queryset=User.objects.none(), required=False, label=_("Исполнитель"))
     status = forms.ChoiceField(
-        choices=[("", _("Все статусы")), ("unassessed", _("Не оценено")), *ExecutionStatus.choices],
+        choices=[("", _("Все статусы")), ("unassessed", UNASSESSED_LABEL), *ExecutionStatus.choices],
         required=False, label=_("Статус исполнения"),
     )
-    period = forms.ModelChoiceField(queryset=ReportingPeriod.objects.all(), required=False, label=_("Отчётный период"))
+    period = PeriodChoiceField(queryset=ReportingPeriod.objects.all(), required=False, label=_("Отчётный период"))
+    dashboard_scope = forms.BooleanField(required=False, widget=forms.HiddenInput)
+    saved_unassessed = forms.BooleanField(required=False, widget=forms.HiddenInput)
     plan_year = forms.IntegerField(required=False, min_value=1, max_value=9999, label=_("Год плана"))
     year = forms.IntegerField(required=False, min_value=1, max_value=9999, label=_("Целевой год"))
     overdue = forms.BooleanField(required=False, label=_("Просрочено"))
@@ -166,4 +175,4 @@ class EventFilterForm(SearchForm):
             self.fields["overdue"].label = _("Просрочен срок мероприятия")
             self.fields["due_this_week"].label = _("Срок мероприятия на этой неделе")
         if current_period:
-            self.fields["period"].empty_label = _("Текущий период (%(period)s)") % {"period": current_period}
+            self.fields["period"].empty_label = _("Текущий период · %(period)s") % {"period": current_period.option_label}

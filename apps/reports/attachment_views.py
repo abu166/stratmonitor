@@ -31,7 +31,8 @@ def download(request, event, attachment_id):
 def document_url(request, attachment):
     report = attachment.event_report
     period_id = selected_period(request).pk if request.GET.get("period") else report.reporting_period_id
-    return card_url(report.event_id, period_id, tab="documents", origin=card_origin(request))
+    tab = "report" if request.GET.get("source") == "report" else "documents"
+    return card_url(report.event_id, period_id, tab=tab, origin=card_origin(request))
 
 
 @event_scope

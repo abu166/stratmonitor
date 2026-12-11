@@ -31,6 +31,15 @@ def unassessed_filter(field):
     return Q(**{f"{field}__isnull": True}) | Q(**{field: ""})
 
 
+def effective_deadline_expression(override="deadline_override", default="reporting_period__submission_deadline", *fallbacks):
+    return Coalesce(override, default, *fallbacks)
+
+
+def period_deadline_expression(period, override, *fallbacks):
+    default = Value(period.submission_deadline if period else None, output_field=DateField())
+    return effective_deadline_expression(override, default, *fallbacks)
+
+
 def reporting_rows(events, period, *, status, through):
     """One row per visible event for a period, including events without a report."""
     rows = events.order_by().annotate(period_report=FilteredRelation(
@@ -41,9 +50,7 @@ def reporting_rows(events, period, *, status, through):
     elif status:
         rows = rows.filter(period_report__execution_status=status)
 
-    deadline = Coalesce("period_report__deadline_override", Value(
-        period.submission_deadline if period else None, output_field=DateField(),
-    ))
+    deadline = period_deadline_expression(period, "period_report__deadline_override")
     obligation = Q(pk__in=[])
     if period and not period.closed_at and min(period.starts_on, period.submission_opens_on) <= through:
         obligation = outstanding_filter("period_report__state") & Q(assignment_match(Q(pk__isnull=False)))

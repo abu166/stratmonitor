@@ -3,19 +3,20 @@ from datetime import date
 from django.core.exceptions import ValidationError
 from django.db import models, router, transaction
 from django.db.models import F, Q
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.decimals import validate_portable_decimal
-from apps.core.enums import ExecutionStatus, Half, ReportState
+from apps.core.enums import PERIOD_MONTHS, ExecutionStatus, Half, ReportState
 from apps.core.locking import for_update
 from apps.core.models import RevisionedModel, TimestampedModel
 
 
-IMMUTABLE_PERIOD = _("Год и полугодие созданного периода изменить нельзя")
+IMMUTABLE_PERIOD = _("Год и номер созданного периода изменить нельзя")
 
 
 class ReportingPeriodQuerySet(models.QuerySet):
-    identity_fields = {"year", "half", "starts_on", "ends_on"}
+    identity_fields = frozenset({"year", "half", "starts_on", "ends_on"})
 
     def bulk_create(self, objs, **kwargs):
         if kwargs.get("update_conflicts") and self.identity_fields.intersection(kwargs.get("update_fields") or ()):
@@ -93,7 +94,27 @@ class ReportingPeriod(RevisionedModel):
             return super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.year} · {self.get_half_display()}"
+        return _("%(months)s %(year)s") % {"months": PERIOD_MONTHS.get(self.half, ""), "year": self.year}
+
+    @property
+    def date_range(self):
+        return f"{self.starts_on:%d.%m.%Y}–{self.ends_on:%d.%m.%Y}"
+
+    @property
+    def intake_label(self):
+        if self.closed_at:
+            return _("Приём закрыт")
+        if self.submission_opens_on > timezone.localdate():
+            return _("Приём начнётся")
+        return _("Приём открыт")
+
+    @property
+    def option_label(self):
+        return _("%(period)s (%(dates)s) · %(intake)s · Начало приёма %(opens)s · Сдать отчёт до %(deadline)s") % {
+            "period": self, "dates": self.date_range, "intake": self.intake_label,
+            "opens": self.submission_opens_on.strftime("%d.%m.%Y"),
+            "deadline": self.submission_deadline.strftime("%d.%m.%Y"),
+        }
 
 
 class EventReport(TimestampedModel, RevisionedModel):
@@ -111,7 +132,7 @@ class EventReport(TimestampedModel, RevisionedModel):
     submitted_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, blank=True, related_name="submitted_reports")
     returned_at = models.DateTimeField(null=True, blank=True)
     return_comment = models.TextField(blank=True)
-    execution_status = models.CharField(max_length=12, choices=ExecutionStatus, null=True, blank=True)
+    execution_status = models.CharField(max_length=12, choices=ExecutionStatus, null=True, blank=True)  # noqa: DJ001 - NULL marks an unassessed report per SPEC §3.
     status_comment = models.TextField(blank=True)
     status_set_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT, null=True, blank=True, related_name="assessed_reports")
     status_set_at = models.DateTimeField(null=True, blank=True)
@@ -136,7 +157,7 @@ class EventReport(TimestampedModel, RevisionedModel):
 class ReportStatusHistory(models.Model):
     event_report = models.ForeignKey(EventReport, on_delete=models.PROTECT, related_name="status_history")
     reviewed_revision = models.PositiveIntegerField(null=True, editable=False)
-    from_status = models.CharField(max_length=12, choices=ExecutionStatus, null=True, blank=True)
+    from_status = models.CharField(max_length=12, choices=ExecutionStatus, null=True, blank=True)  # noqa: DJ001 - NULL marks the first assessment per SPEC §3.
     to_status = models.CharField(max_length=12, choices=ExecutionStatus)
     comment = models.TextField(blank=True)
     reason = models.TextField(blank=True)
@@ -153,6 +174,11 @@ class ReportStatusHistory(models.Model):
             models.CheckConstraint(condition=Q(to_status__in=ExecutionStatus.values), name="history_valid_to_status"),
         ]
         ordering = ("-created_at", "-pk")
+
+    def __str__(self):
+        return _("Отчёт №%(report)s · %(status)s") % {
+            "report": self.event_report_id, "status": self.get_to_status_display(),
+        }
 
 
 class Attachment(TimestampedModel):

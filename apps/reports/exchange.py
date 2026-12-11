@@ -29,6 +29,4 @@ def period_code(year, half):
 
 
 def period_title(period):
-    return _("%(half)s полугодие %(year)s") % {
-        "half": "I" if period.half == Half.FIRST else "II", "year": period.year,
-    }
+    return str(period)
