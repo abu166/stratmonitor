@@ -5,6 +5,7 @@ from django.utils.translation import gettext as _
 from apps.accounts.models import Department, User
 from apps.audit.services import AuditLogger, changes_between, snapshot
 from apps.core.enums import AuditAction
+from apps.core.locking import for_update
 from apps.notifications.services import notify
 
 from .forms import EventForm
@@ -37,11 +38,11 @@ def save_event(request, form, assignments, before):
     return event
 
 
-def persist_event(request, event, before):
+def persist_event(request, event, before, *, fields=EventForm.Meta.fields):
     creating = event.pk is None
     if creating:
         event.created_by = request.user
-    event.save()
+    event.save(update_fields=None if creating else [*fields, "updated_at"])
     changes = changes_between(before, snapshot(event, EventForm.Meta.fields))
     if creating or changes:
         AuditLogger.record(AuditAction.CREATE if creating else AuditAction.UPDATE, event, request=request, changes=changes)
@@ -57,7 +58,7 @@ def notify_deadline(event):
 
 @transaction.atomic
 def save_assignments(request, event, assignments):
-    event = Event.objects.select_for_update().get(pk=event.pk)
+    event = for_update(Event.objects.all()).get(pk=event.pk)
     assignments = list(assignments)
     if sum(bool(row["is_lead"]) for row in assignments) != 1:
         raise ValidationError(_("Укажите ровно одного ведущего исполнителя."))
@@ -69,8 +70,8 @@ def save_assignments(request, event, assignments):
                if bool(row["department"]) != bool(row["official"])}
     if len(targets) != len(assignments):
         raise ValidationError(_("Укажите разных исполнителей: департамент или должностное лицо."))
-    departments = Department.objects.select_for_update().in_bulk(department_ids)
-    users = User.objects.select_for_update().in_bulk(user_ids)
+    users = {user.pk: user for user in for_update(User.objects.filter(pk__in=user_ids))}
+    departments = {dept.pk: dept for dept in for_update(Department.objects.filter(pk__in=department_ids))}
     if departments.keys() != department_ids or users.keys() != user_ids:
         raise ValidationError(_("Список пользователей или департаментов изменился. Обновите страницу."))
     existing = {(row.assignable_type_id, row.assignable_id): row for row in event.assignees.all()}
@@ -84,8 +85,9 @@ def save_assignments(request, event, assignments):
         responsible = data["responsible_user"]
         row.responsible_user = users[responsible.pk] if responsible else None
         row.is_lead = data["is_lead"]
-        row.save()
+        row.save(update_fields=["responsible_user", "is_lead"] if row.pk else None)
     event.assignees.filter(pk__in=[row.pk for row in existing.values()]).delete()
+    event.save(update_fields=["updated_at"])
     audit_assignments(request, event, previous)
 
 
@@ -101,7 +103,9 @@ def audit_assignments(request, event, previous):
         })
 
 
+@transaction.atomic
 def save_observers(request, event, observers):
+    event = for_update(Event.objects.all()).get(pk=event.pk)
     previous = set(event.observers.values_list("user_id", flat=True))
     current = {user.pk for user in observers}
     if current == previous:
@@ -111,6 +115,7 @@ def save_observers(request, event, observers):
         EventObserver(event=event, user_id=user_id, added_by=request.user)
         for user_id in current - previous
     ])
+    event.save(update_fields=["updated_at"])
     AuditLogger.record(AuditAction.OBSERVERS_CHANGED, event, request=request, changes={
         "observers": {"before": sorted(previous), "after": sorted(current)},
     })

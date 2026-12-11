@@ -7,10 +7,30 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.core.decimals import validate_portable_decimal
 from apps.core.enums import ExecutionStatus, Half, ReportState
-from apps.core.models import TimestampedModel
+from apps.core.locking import for_update
+from apps.core.models import RevisionedModel, TimestampedModel
 
 
-class ReportingPeriod(models.Model):
+IMMUTABLE_PERIOD = _("Год и полугодие созданного периода изменить нельзя")
+
+
+class ReportingPeriodQuerySet(models.QuerySet):
+    identity_fields = {"year", "half", "starts_on", "ends_on"}
+
+    def bulk_create(self, objs, **kwargs):
+        if kwargs.get("update_conflicts") and self.identity_fields.intersection(kwargs.get("update_fields") or ()):
+            raise ValidationError(IMMUTABLE_PERIOD)
+        return super().bulk_create(objs, **kwargs)
+
+    def update(self, **kwargs):
+        if self.identity_fields & kwargs.keys():
+            raise ValidationError(IMMUTABLE_PERIOD)
+        kwargs.setdefault("revision", F("revision") + 1)
+        return super().update(**kwargs)
+
+
+class ReportingPeriod(RevisionedModel):
+    objects = ReportingPeriodQuerySet.as_manager()
     year = models.PositiveSmallIntegerField(_("Год"))
     half = models.PositiveSmallIntegerField(_("Период"), choices=Half)
     starts_on = models.DateField(editable=False)
@@ -36,6 +56,9 @@ class ReportingPeriod(models.Model):
         ]
 
     def clean(self):
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).first()
+            self.validate_identity(previous)
         if self.year is not None and not 1 <= self.year <= 9999:
             raise ValidationError({"year": _("Укажите год от 1 до 9999.")})
         if self.submission_opens_on and self.submission_deadline and self.submission_opens_on > self.submission_deadline:
@@ -51,17 +74,21 @@ class ReportingPeriod(models.Model):
                 "submission_opens_on": _("Начало приёма позже индивидуального срока одного или нескольких отчётов."),
             })
 
+    def validate_identity(self, previous):
+        if previous and (self.year, self.half) != (previous.year, previous.half):
+            raise ValidationError(IMMUTABLE_PERIOD)
+
     def save(self, *args, **kwargs):
         self.starts_on = date(self.year, 1 if self.half == Half.FIRST else 10, 1)
         self.ends_on = date(self.year, 9, 30) if self.half == Half.FIRST else date(self.year, 12, 31)
-        if kwargs.get("update_fields") is not None and {"year", "half"}.intersection(kwargs["update_fields"]):
-            kwargs["update_fields"] = {*kwargs["update_fields"], "starts_on", "ends_on"}
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
         fields = kwargs.get("update_fields")
         with transaction.atomic(using=using):
-            if self.pk and (fields is None or "submission_opens_on" in fields):
-                previous = type(self).objects.using(using).select_for_update().filter(pk=self.pk).first()
-                if previous and previous.submission_opens_on != self.submission_opens_on:
+            if self.pk:
+                previous = for_update(type(self).objects.using(using).filter(pk=self.pk)).first()
+                self.validate_identity(previous)
+                if (previous and (fields is None or "submission_opens_on" in fields)
+                        and previous.submission_opens_on != self.submission_opens_on):
                     self.validate_overrides(using)
             return super().save(*args, **kwargs)
 
@@ -69,7 +96,7 @@ class ReportingPeriod(models.Model):
         return f"{self.year} · {self.get_half_display()}"
 
 
-class EventReport(TimestampedModel):
+class EventReport(TimestampedModel, RevisionedModel):
     event = models.ForeignKey("plan.Event", on_delete=models.PROTECT, related_name="reports")
     reporting_period = models.ForeignKey(ReportingPeriod, on_delete=models.PROTECT, related_name="reports")
     state = models.CharField(max_length=12, choices=ReportState, default=ReportState.DRAFT)
@@ -107,7 +134,8 @@ class EventReport(TimestampedModel):
 
 
 class ReportStatusHistory(models.Model):
-    event_report = models.ForeignKey(EventReport, on_delete=models.CASCADE, related_name="status_history")
+    event_report = models.ForeignKey(EventReport, on_delete=models.PROTECT, related_name="status_history")
+    reviewed_revision = models.PositiveIntegerField(null=True, editable=False)
     from_status = models.CharField(max_length=12, choices=ExecutionStatus, null=True, blank=True)
     to_status = models.CharField(max_length=12, choices=ExecutionStatus)
     comment = models.TextField(blank=True)
@@ -128,15 +156,15 @@ class ReportStatusHistory(models.Model):
 
 
 class Attachment(TimestampedModel):
-    event_report = models.ForeignKey(EventReport, on_delete=models.CASCADE, related_name="attachments")
+    event_report = models.ForeignKey(EventReport, on_delete=models.PROTECT, related_name="attachments")
     original_name = models.CharField(max_length=255)
     disk = models.CharField(max_length=30, default="private")
-    path = models.CharField(max_length=255)
+    path = models.CharField(max_length=255, unique=True)
     mime = models.CharField(max_length=127)
     sha256 = models.CharField(max_length=64)
     size = models.PositiveBigIntegerField()
     version = models.PositiveIntegerField(default=1)
-    previous = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True)
+    previous = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True)
     uploaded_by = models.ForeignKey("accounts.User", on_delete=models.PROTECT)
     deleted_at = models.DateTimeField(null=True, blank=True)
 

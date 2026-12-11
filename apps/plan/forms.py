@@ -5,6 +5,7 @@ from django.utils.translation import gettext_lazy as _
 from apps.accounts.models import Department, User
 from apps.core.enums import ExecutionStatus, Role
 from apps.core.forms import DateInput, LocalizedDecimalField, SearchForm
+from apps.core.revisions import RevisionForm, RevisionModelForm
 from apps.reports.models import ReportingPeriod
 
 from .models import Direction, Event, EventAssignee, StrategicPlan
@@ -24,7 +25,7 @@ class DirectionForm(forms.ModelForm):
         widgets = {"color": forms.TextInput(attrs={"type": "color"})}
 
 
-class EventForm(forms.ModelForm):
+class EventForm(RevisionModelForm):
     observers = forms.ModelMultipleChoiceField(
         queryset=User.objects.none(), required=False, label=_("Наблюдатели"),
         help_text=_("Выберите одного или нескольких пользователей."),
@@ -110,12 +111,14 @@ AssignmentFormSet = forms.formset_factory(
 
 
 class ResponsibleForm(forms.ModelForm):
+    revision = RevisionForm.base_fields["revision"]
     class Meta:
         model = EventAssignee
         fields = ("responsible_user",)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.initial["revision"] = self.instance.event.revision
         self.fields["responsible_user"].queryset = User.objects.filter(
             role=Role.STAFF, department_id=self.instance.assignable_id,
         ).filter(Q(is_active=True) | Q(pk=self.instance.responsible_user_id))

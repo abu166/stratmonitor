@@ -1,12 +1,17 @@
 from time import sleep
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import OperationalError, connection, transaction
 
 from django.utils.translation import gettext as _
 
+from apps.core.authz import authorize
+from apps.core.revisions import check_revision
+
+from .deadlines import DeadlineResolver
 from .files import AttachmentStorage
-from .workflow import ReportWorkflow
+from .permissions import is_report_editor
+from .workflow import ReportWorkflow, lock_report_scope
 
 
 def save_report_update(request, report, data, *, submit):
@@ -14,13 +19,26 @@ def save_report_update(request, report, data, *, submit):
     event, period = report.event, report.reporting_period
     values = data.copy()
     uploads = values.pop("attachments")
+    expected = values.pop("revision")
     for attempt in range(6):
         try:
             with AttachmentStorage.cleanup_on_error() as paths, transaction.atomic():
-                report = workflow.save_draft(workflow.get_or_create(event, period), **values)
+                locked_event, locked_period, current = lock_report_scope(event.pk, period.pk)
+                authorize(workflow.actor, is_report_editor, locked_event)
+                check_revision(current, expected)
+                error = workflow.editability_error(locked_period, current.state if current else None)
+                if not error and submit and not DeadlineResolver.submissions_open(locked_period):
+                    error = _("Приём отчётов за этот период ещё не начался.")
+                if error:
+                    raise PermissionDenied(error)
+                report = workflow.save_draft(current or workflow.ensure_report(locked_event, locked_period), **values)
                 if uploads:
                     AttachmentStorage.store_many(report, uploads, workflow.actor, paths=paths, request=workflow.request)
-                return workflow.submit(report) if submit else report
+                if submit:
+                    return workflow.submit(report)
+                if uploads:
+                    report.refresh_from_db(fields=["revision"])
+                return report
         except OperationalError as error:
             if (connection.vendor != "sqlite" or "locked" not in str(error).lower() or attempt == 5):
                 raise
@@ -30,16 +48,20 @@ def save_report_update(request, report, data, *, submit):
 @transaction.atomic
 def assess_report(request, report, action, values):
     workflow = ReportWorkflow(request.user, request=request)
-    if not report.pk:
+    values = values.copy()
+    event, period, current = lock_report_scope(report.event_id, report.reporting_period_id)
+    check_revision(current, values.pop("revision"))
+    if current is None:
+        workflow.authorize_review(report)
         if action != "deadline":
             raise ValidationError(_("Сначала заполните отчёт."))
         if values["deadline"] is None:
             return
-        report = workflow.get_or_create(report.event, report.reporting_period)
+        current = workflow.ensure_report(event, period)
     transition = {
         "status": workflow.assign_status,
         "return": workflow.return_for_rework,
         "reopen": workflow.reopen,
         "deadline": workflow.change_deadline,
     }[action]
-    transition(report, **values)
+    transition(current, **values)

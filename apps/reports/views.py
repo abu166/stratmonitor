@@ -8,6 +8,7 @@ from apps.core.authz import authorize, role_required
 from apps.core.enums import Role
 from apps.core.pagination import paginate
 from apps.core.ratelimit import rate_limit
+from apps.core.revisions import RevisionConflict, show_conflict
 from apps.plan.edit_views import event_scope
 from apps.plan.navigation import card_origin, card_url
 
@@ -18,7 +19,7 @@ from .forms import (
     StatusForm,
 )
 from .models import ReportingPeriod
-from .permissions import can_edit_report, can_set_status, can_submit_report
+from .permissions import can_edit_report, can_set_status, can_submit_report, is_report_editor
 from .queries import review_queue
 from .updates import assess_report, save_report_update
 from .workflow import ReportEditabilityError, ReportWorkflow
@@ -42,7 +43,11 @@ def update(request, event, period_id, *, submit=False):
     error = ReportWorkflow.editability_error(period, report.state)
     if not error and submit and not DeadlineResolver.submissions_open(period):
         error = _("Приём отчётов за этот период ещё не начался.")
-    authorize(request.user, can_submit_report if submit else can_edit_report, report, message=error)
+    authorize(request.user, is_report_editor, event)
+    # An otherwise valid stale form must reach the locked comparison before state checks.
+    revision = str(report.revision if report.pk else 0)
+    if request.POST.get("revision") in (None, revision):
+        authorize(request.user, can_submit_report if submit else can_edit_report, report, message=error)
     return save_report(request, report, submit=submit)
 
 
@@ -59,8 +64,7 @@ def save_report(request, report, *, submit):
         messages.error(request, error.messages[0])
         return redirect(report_url(request, event, period))
     except ValidationError as error:
-        form.add_error(None, error)
-        return render_invalid(request, event, period, "draft", form)
+        return show_conflict(request, form, error) or render_invalid(request, event, period, "draft", form)
     messages.success(request, _("Отчёт отправлен на проверку.") if submit else _("Отчёт сохранён."))
     return redirect(report_url(request, event, period))
 
@@ -79,7 +83,13 @@ def assess(request, event, period_id, *, action):
     try:
         assess_report(request, report, action, form.cleaned_data)
     except ValidationError as error:
-        form.add_error("deadline" if action == "deadline" else None, error)
+        if isinstance(error, RevisionConflict):
+            response = show_conflict(request, form, error)
+            if response is not None:
+                return response
+        else:
+            field = "reason" if getattr(error, "code", None) == "status_reason" else "deadline" if action == "deadline" else None
+            form.add_error(field, error)
         return render_invalid(request, event, period, action, form)
     messages.success(request, _("Изменения сохранены."))
     return redirect(report_url(request, event, period, "review"))

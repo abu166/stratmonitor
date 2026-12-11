@@ -1,6 +1,6 @@
 from django.contrib.contenttypes.models import ContentType
 from django.db import models, transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, F, OuterRef, Q
 
 from apps.core.enums import Role
 
@@ -39,6 +39,7 @@ class EventQuerySet(models.QuerySet):
     def update(self, **kwargs):
         if {"direction", "direction_id", "strategic_plan", "strategic_plan_id"} & kwargs.keys():
             raise ValueError("Use Event.save() to change the direction.")
+        kwargs.setdefault("revision", F("revision") + 1)
         return super().update(**kwargs)
 
     def bulk_create(self, objs, **kwargs):
@@ -47,7 +48,10 @@ class EventQuerySet(models.QuerySet):
             "direction", "direction_id", "strategic_plan", "strategic_plan_id",
         }.intersection(kwargs.get("update_fields") or ()):
             raise ValueError("Use Event.save() to change the direction.")
+        from .models import lock_directions
+
         with transaction.atomic(using=self.db):
-            for event in sorted(objs, key=lambda item: item.direction_id):
-                event.derive_plan(using=self.db, lock=True)
+            directions = lock_directions({event.direction_id for event in objs}, using=self.db)
+            for event in objs:
+                event.strategic_plan_id = directions[event.direction_id].strategic_plan_id
             return super().bulk_create(objs, **kwargs)

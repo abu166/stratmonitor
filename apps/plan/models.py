@@ -9,7 +9,9 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.core.decimals import validate_portable_decimal
 from apps.core.enums import Role, TargetType
-from apps.core.models import TimestampedModel
+from apps.core.locking import for_update, lock_rows
+from apps.core.revisions import RevisionConflict
+from apps.core.models import RevisionedModel, TimestampedModel
 
 from .visibility import EventQuerySet, assignment_types
 
@@ -87,8 +89,9 @@ class Direction(models.Model):
     def save(self, *args, **kwargs):
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=using):
+            lock_directions({self.pk} if self.pk else set(), using=using,
+                            plan_ids={self.strategic_plan_id})
             if self.pk:
-                type(self).objects.using(using).select_for_update().filter(pk=self.pk).first()
                 self.validate_plan_change(using)
             return super().save(*args, **kwargs)
 
@@ -96,7 +99,19 @@ class Direction(models.Model):
         return f"{self.number}. {self.title}"
 
 
-class Event(TimestampedModel):
+def lock_directions(direction_ids, *, using=None, plan_ids=()):
+    directions = Direction.objects.using(using).filter(pk__in=direction_ids)
+    expected = dict(directions.values_list("pk", "strategic_plan_id"))
+    rows = lock_rows(
+        StrategicPlan.objects.using(using).filter(pk__in={*plan_ids, *expected.values()}),
+        directions,
+    )[Direction]
+    if expected != {pk: row.strategic_plan_id for pk, row in rows.items()}:
+        raise RevisionConflict
+    return rows
+
+
+class Event(TimestampedModel, RevisionedModel):
     direction = models.ForeignKey(Direction, on_delete=models.PROTECT, verbose_name=_("Направление"))
     strategic_plan = models.ForeignKey(StrategicPlan, on_delete=models.PROTECT, editable=False)
     code = models.CharField(_("Код"), max_length=50)
@@ -146,33 +161,28 @@ class Event(TimestampedModel):
         ).exists():
             raise ValidationError({"target_type": _("Тип цели нельзя изменить после ввода фактических значений.")})
 
-    def derive_plan(self, using=None, *, lock=False):
-        directions = Direction.objects.using(using)
-        if lock:
-            directions = directions.select_for_update()
-        self.strategic_plan_id = directions.values_list("strategic_plan_id", flat=True).get(pk=self.direction_id)
-
     def save(self, *args, **kwargs):
         using = kwargs.get("using") or router.db_for_write(type(self), instance=self)
         with transaction.atomic(using=using):
-            update_fields = kwargs.get("update_fields")
-            target_fields = {"target_type", "target_value"}
-            if update_fields is None or target_fields.intersection(update_fields):
-                previous = type(self).objects.using(using).select_for_update().filter(pk=self.pk).values(
-                    "target_type", "target_value",
-                ).first() if self.pk else None
-                if previous and (update_fields is None or "target_type" in update_fields):
-                    self.validate_target_type(using, previous_type=previous["target_type"])
-                if self.target_value is not None and (update_fields is None or "target_value" in update_fields):
-                    value = self._meta.get_field("target_value").to_python(self.target_value)
-                    if not previous or previous["target_value"] != value:
-                        validate_portable_decimal(value)
-            if update_fields is None or {"direction", "direction_id"}.intersection(update_fields):
-                self.derive_plan(using, lock=True)
-                if update_fields is not None:
-                    kwargs["update_fields"] = {*update_fields, "strategic_plan"}
-            elif {"strategic_plan", "strategic_plan_id"}.intersection(update_fields):
+            fields = kwargs.get("update_fields")
+            if fields is None or {"direction", "direction_id"}.intersection(fields):
+                directions = lock_directions({self.direction_id}, using=using)
+                if self.direction_id not in directions:
+                    raise Direction.DoesNotExist
+                self.strategic_plan_id = directions[self.direction_id].strategic_plan_id
+                if fields is not None:
+                    kwargs["update_fields"] = {*fields, "strategic_plan"}
+            elif {"strategic_plan", "strategic_plan_id"}.intersection(fields):
                 raise ValueError("Change the event direction to change its plan.")
+
+            if fields is None or {"target_type", "target_value"}.intersection(fields):
+                previous = for_update(type(self).objects.using(using).filter(pk=self.pk)).first() if self.pk else None
+                if previous and (fields is None or "target_type" in fields):
+                    self.validate_target_type(using, previous_type=previous.target_type)
+                if self.target_value is not None and (fields is None or "target_value" in fields):
+                    value = self._meta.get_field("target_value").to_python(self.target_value)
+                    if not previous or previous.target_value != value:
+                        validate_portable_decimal(value)
             return super().save(*args, **kwargs)
 
     def __str__(self):

@@ -13,10 +13,11 @@ from apps.accounts.models import User
 from apps.audit.services import AuditLogger, snapshot
 from apps.core.authz import authorize, role_required
 from apps.core.enums import AuditAction, Role
-from apps.core.forms import DeleteForm
+from apps.core.locking import for_update
+from apps.core.revisions import RevisionConflict, RevisionForm, check_revision, show_conflict
 
 from .forms import AssignmentFormSet, EventForm, ResponsibleForm
-from .models import Event
+from .models import Event, lock_directions
 from .permissions import can_assign_responsible, can_manage_event
 from .services import assignment_initial, assignment_snapshot, audit_assignments, save_event
 
@@ -47,21 +48,29 @@ def edit(request, event):
 
 def _edit_form(request, event=None):
     data = request.POST if request.method == "POST" else None
-    try:
-        with transaction.atomic():
-            if event and data is not None:
-                event = get_object_or_404(Event.objects.visible_to(request.user).select_for_update(), pk=event.pk)
-            before = snapshot(event, EventForm.Meta.fields) if event else {}
-            form = EventForm(data, instance=event)
-            assignments = AssignmentFormSet(data, prefix="assignments", initial=assignment_initial(event))
-            if data is not None:
-                valid_event, valid_assignments = form.is_valid(), assignments.is_valid()
-                if valid_event and valid_assignments:
+    form = EventForm(data, instance=event)
+    assignments = AssignmentFormSet(data, prefix="assignments", initial=assignment_initial(event))
+    if data is not None:
+        valid_event, valid_assignments = form.is_valid(), assignments.is_valid()
+        if valid_event and valid_assignments:
+            try:
+                with transaction.atomic():
+                    lock_directions({form.cleaned_data["direction"].pk})
+                    before = {}
+                    if event:
+                        current = get_object_or_404(for_update(Event.objects.visible_to(request.user)), pk=event.pk)
+                        check_revision(current, form.cleaned_data["revision"])
+                        before = snapshot(current, EventForm.Meta.fields)
                     saved = save_event(request, form, assignments.selection, before)
-                    messages.success(request, _("Мероприятие сохранено."))
-                    return redirect("plan:detail", pk=saved.pk)
-    except (IntegrityError, ValidationError):
-        form.add_error(None, _("Данные изменились. Проверьте код мероприятия, исполнителей и ответственных."))
+            except RevisionConflict as error:
+                response = show_conflict(request, form, error)
+                if response is not None:
+                    return response
+            except (IntegrityError, ValidationError):
+                form.add_error(None, _("Данные изменились. Проверьте код мероприятия, исполнителей и ответственных."))
+            else:
+                messages.success(request, _("Мероприятие сохранено."))
+                return redirect("plan:detail", pk=saved.pk)
     return render(request, "events/form.html", {"event": event, "form": form, "assignments": assignments})
 
 
@@ -71,14 +80,21 @@ def _edit_form(request, event=None):
 @transaction.atomic
 def delete(request, event):
     authorize(request.user, can_manage_event, event)
-    form = DeleteForm(request.POST if request.method == "POST" else None)
+    form = RevisionForm(request.POST if request.method == "POST" else None, revision=event.revision)
     if request.method == "POST" and form.is_valid():
-        event = get_object_or_404(Event.objects.visible_to(request.user).select_for_update(), pk=event.pk)
-        event.deleted_at = timezone.now()
-        event.save(update_fields=["deleted_at", "updated_at"])
-        AuditLogger.record(AuditAction.DELETE, event, request=request, changes={"deleted_at": event.deleted_at})
-        messages.success(request, _("Мероприятие удалено."))
-        return redirect("plan:index")
+        event = get_object_or_404(for_update(Event.objects.visible_to(request.user)), pk=event.pk)
+        try:
+            check_revision(event, form.cleaned_data["revision"])
+        except RevisionConflict as error:
+            response = show_conflict(request, form, error)
+            if response is not None:
+                return response
+        else:
+            event.deleted_at = timezone.now()
+            event.save(update_fields=["deleted_at", "updated_at"])
+            AuditLogger.record(AuditAction.DELETE, event, request=request, changes={"deleted_at": event.deleted_at})
+            messages.success(request, _("Мероприятие удалено."))
+            return redirect("plan:index")
     return render(request, "events/delete.html", {"event": event, "form": form})
 
 
@@ -87,22 +103,27 @@ def delete(request, event):
 @transaction.atomic
 def responsible(request, event, assignment_id):
     if request.method == "POST":
-        event = get_object_or_404(Event.objects.visible_to(request.user).select_for_update(), pk=event.pk)
+        event = get_object_or_404(for_update(Event.objects.visible_to(request.user)), pk=event.pk)
     assignment = get_object_or_404(event.assignees.all(), pk=assignment_id)
+    assignment.event = event
     authorize(request.user, can_assign_responsible, assignment)
     form = ResponsibleForm(request.POST if request.method == "POST" else None, instance=assignment)
     if request.method == "POST" and form.is_valid():
         before = assignment_snapshot(event)
         try:
             with transaction.atomic():
+                check_revision(event, form.cleaned_data["revision"])
                 if assignment.responsible_user_id:
                     assignment.responsible_user = get_object_or_404(
-                        User.objects.select_for_update(), pk=assignment.responsible_user_id,
+                        for_update(User.objects.all()), pk=assignment.responsible_user_id,
                     )
-                form.save()
+                assignment.save(update_fields=["responsible_user"])
+                event.save(update_fields=["updated_at"])
                 audit_assignments(request, event, before)
         except ValidationError as error:
-            form.add_error(None, error.messages[0])
+            response = show_conflict(request, form, error)
+            if response is not None:
+                return response
         else:
             return redirect("plan:detail", pk=event.pk)
     return render(request, "events/responsible.html", {"event": event, "form": form, "assignment": assignment})

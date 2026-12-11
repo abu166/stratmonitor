@@ -4,7 +4,8 @@ from django.utils.translation import gettext_lazy as _
 from apps.accounts.models import Department
 from apps.core.decimals import DECIMAL_PLACES, PORTABLE_DECIMAL_DIGITS
 from apps.core.enums import ExecutionStatus
-from apps.core.forms import ActionForm, DateInput, LocalizedDecimalField
+from apps.core.forms import DateInput, LocalizedDecimalField
+from apps.core.revisions import RevisionForm
 from apps.core.system_settings import current_settings
 from apps.core.uploads import upload_limits_hint
 from apps.plan.models import Direction
@@ -28,7 +29,7 @@ class EvidenceField(forms.FileField):
         return [AttachmentStorage.validate(clean_file(item), max_mb=limit) for item in data]
 
 
-class ReportDraftForm(forms.Form):
+class ReportDraftForm(RevisionForm):
     actual_value = LocalizedDecimalField(
         label=_("Фактическое значение"), max_digits=PORTABLE_DECIMAL_DIGITS, decimal_places=DECIMAL_PLACES,
         required=False,
@@ -48,7 +49,7 @@ class ReportDraftForm(forms.Form):
         actual = getattr(report, field)
         if field == "actual_binary" and actual is not None:
             actual = "yes" if actual else "no"
-        super().__init__(*args, initial={field: actual, "executor_comment": report.executor_comment}, **kwargs)
+        super().__init__(*args, revision=report.revision if report.pk else 0, initial={field: actual, "executor_comment": report.executor_comment}, **kwargs)
         self.fields["attachments"].help_text = upload_limits_hint()
         del self.fields["actual_value" if report.event.is_binary else "actual_binary"]
         if not report.event.is_binary and report.event.unit:
@@ -59,26 +60,24 @@ class ReportSubmitForm(ReportDraftForm):
     pass
 
 
-class StatusForm(forms.Form):
+class StatusForm(RevisionForm):
     status = forms.ChoiceField(label=_("Статус исполнения"), choices=ExecutionStatus.choices, widget=forms.RadioSelect)
     comment = forms.CharField(label=_("Комментарий к статусу"), required=False, widget=forms.Textarea(attrs={"rows": 2}))
     reason = forms.CharField(label=_("Причина изменения статуса"), required=False, widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, report, **kwargs):
         kwargs.setdefault("prefix", "status")
-        super().__init__(*args, initial={"status": report.execution_status, "comment": report.status_comment}, **kwargs)
+        super().__init__(*args, revision=report.revision if report.pk else 0, initial={"status": report.execution_status, "comment": report.status_comment}, **kwargs)
 
     def clean(self):
         values = super().clean()
         status = values.get("status")
         if status in {ExecutionStatus.PARTIAL, ExecutionStatus.NOT_DONE} and not values.get("comment"):
             self.add_error("comment", _("Для выбранного статуса укажите комментарий."))
-        if status and self.initial["status"] and status != self.initial["status"] and not values.get("reason"):
-            self.add_error("reason", _("Укажите причину изменения статуса."))
         return values
 
 
-class ReturnForm(forms.Form):
+class ReturnForm(RevisionForm):
     comment = forms.CharField(label=_("Комментарий для доработки"), widget=forms.Textarea(attrs={"rows": 2}))
 
     def __init__(self, *args, **kwargs):
@@ -86,15 +85,15 @@ class ReturnForm(forms.Form):
         super().__init__(*args, **kwargs)
 
 
-class ReopenForm(ActionForm):
+class ReopenForm(RevisionForm):
     pass
 
 
-class AttachmentDeleteForm(ActionForm):
+class AttachmentDeleteForm(RevisionForm):
     pass
 
 
-class DeadlineForm(forms.Form):
+class DeadlineForm(RevisionForm):
     deadline = forms.DateField(
         label=_("Индивидуальный срок"), required=False, widget=DateInput(),
         help_text=_("Оставьте поле пустым, чтобы использовать общий срок периода."),

@@ -35,6 +35,7 @@ def report_context(user, event, period, forms, *, can_edit_event):
     if period is None:
         return context
     report = report_for(event, period)
+    revision = report.revision if report.pk else 0
     editable = can_edit_event and report_is_editable(report)
     context.update(
         report=report, submitted_late=DeadlineResolver.was_submitted_late(report),
@@ -50,10 +51,10 @@ def report_context(user, event, period, forms, *, can_edit_event):
             status_form=forms.get("status") or (StatusForm(report=report) if report.state in {
                 ReportState.SUBMITTED, ReportState.ACCEPTED,
             } else None),
-            return_form=forms.get("return") or (ReturnForm() if report.state == ReportState.SUBMITTED else None),
-            reopen_form=forms.get("reopen") or (ReopenForm() if report.state == ReportState.ACCEPTED
+            return_form=forms.get("return") or (ReturnForm(revision=revision) if report.state == ReportState.SUBMITTED else None),
+            reopen_form=forms.get("reopen") or (ReopenForm(revision=revision) if report.state == ReportState.ACCEPTED
                                                  and not period.closed_at else None),
-            deadline_form=forms.get("deadline") or DeadlineForm(initial={"deadline": report.deadline_override}),
+            deadline_form=forms.get("deadline") or DeadlineForm(revision=revision, initial={"deadline": report.deadline_override}),
         )
     bound_forms = (context.get(key) for key in ("draft_form", "status_form", "return_form", "reopen_form", "deadline_form"))
     shown = {id(form) for form in bound_forms if form is not None}

@@ -9,6 +9,7 @@ from apps.chat.models import EventMessage
 from apps.core.authz import authorize
 from apps.core.decimals import validate_portable_decimal
 from apps.core.enums import AuditAction, ExecutionStatus, ReportState, Role
+from apps.core.locking import lock_rows, lock_users
 from apps.notifications.services import notify
 from apps.plan.models import Event
 from apps.plan.recipients import executor_users
@@ -27,11 +28,28 @@ class ReportEditabilityError(WorkflowError):
     pass
 
 
+def lock_report_scope(event_id, period_id):
+    rows = lock_rows(
+        ReportingPeriod.objects.filter(pk=period_id),
+        Event.objects.filter(pk=event_id),
+        EventReport.objects.filter(event_id=event_id, reporting_period_id=period_id),
+    )
+    event = rows[Event].get(event_id)
+    period = rows[ReportingPeriod].get(period_id)
+    if event is None:
+        raise Event.DoesNotExist
+    if period is None:
+        raise ReportingPeriod.DoesNotExist
+    report = next(iter(rows[EventReport].values()), None)
+    if report:
+        report.event, report.reporting_period = event, period
+    return event, period, report
+
+
 def lock_report(report):
-    event = Event.objects.select_for_update().get(pk=report.event_id)
-    period = ReportingPeriod.objects.select_for_update().get(pk=report.reporting_period_id)
-    locked = EventReport.objects.select_for_update().get(pk=report.pk, event=event, reporting_period=period)
-    locked.event, locked.reporting_period = event, period
+    _, _, locked = lock_report_scope(report.event_id, report.reporting_period_id)
+    if locked is None or locked.pk != report.pk:
+        raise EventReport.DoesNotExist
     return locked
 
 
@@ -47,10 +65,9 @@ class ReportWorkflow:
 
     @transaction.atomic
     def get_or_create(self, event, period):
-        event = Event.objects.select_for_update().get(pk=event.pk)
+        event, period, report = lock_report_scope(event.pk, period.pk)
         authorize(self.actor, is_report_editor, event)
-        period = ReportingPeriod.objects.select_for_update().get(pk=period.pk)
-        return self.ensure_report(event, period)
+        return report or self.ensure_report(event, period)
 
     def ensure_report(self, event, period):
         """Get the report while the caller holds the event and period locks."""
@@ -86,7 +103,7 @@ class ReportWorkflow:
     @transaction.atomic
     def return_for_rework(self, report, comment):
         report = lock_report(report)
-        authorize(self.actor, can_set_status, report)
+        self.authorize_review(report)
         if report.state != ReportState.SUBMITTED:
             raise WorkflowError(_("Вернуть на доработку можно только отчёт на проверке."))
         comment = comment.strip()
@@ -103,7 +120,7 @@ class ReportWorkflow:
     @transaction.atomic
     def set_status(self, report, status, *, comment="", reason="", importing=False):
         report = lock_report(report)
-        authorize(self.actor, can_set_status, report)
+        self.authorize_review(report)
         if importing:
             self._require_editable(report)
         elif report.state not in self.reviewed_states:
@@ -113,7 +130,7 @@ class ReportWorkflow:
     @transaction.atomic
     def import_values(self, report, *, actual=None, comment="", status=None, status_text=""):
         report = lock_report(report)
-        authorize(self.actor, can_set_status, report)
+        self.authorize_review(report)
         self._require_editable(report)
         executor_comment = comment or report.executor_comment
         if status_text and not status:
@@ -149,12 +166,12 @@ class ReportWorkflow:
         if status in {ExecutionStatus.PARTIAL, ExecutionStatus.NOT_DONE} and not comment:
             raise WorkflowError(_("Для выбранного статуса укажите комментарий."))
         if previous and previous != status and not reason:
-            raise WorkflowError(_("Укажите причину изменения статуса."))
+            raise WorkflowError(_("Укажите причину изменения статуса."), code="status_reason")
         if report.state == ReportState.ACCEPTED and previous == status:
             raise WorkflowError(_("Этот статус уже присвоен."))
         ReportStatusHistory.objects.create(
             event_report=report, from_status=previous or None, to_status=status,
-            comment=comment, reason=reason, user=self.actor,
+            comment=comment, reason=reason, user=self.actor, reviewed_revision=report.revision,
         )
         self._transition(
             report, ReportState.ACCEPTED, AuditAction.STATUS_ASSIGNED, execution_status=status,
@@ -170,7 +187,7 @@ class ReportWorkflow:
     @transaction.atomic
     def reopen(self, report):
         report = lock_report(report)
-        authorize(self.actor, can_set_status, report)
+        self.authorize_review(report)
         if report.state != ReportState.ACCEPTED:
             raise WorkflowError(_("Повторно открыть можно только принятый отчёт."))
         if report.reporting_period.closed_at:
@@ -181,7 +198,7 @@ class ReportWorkflow:
     @transaction.atomic
     def change_deadline(self, report, deadline):
         report = lock_report(report)
-        authorize(self.actor, can_set_status, report)
+        self.authorize_review(report)
         if deadline and deadline < report.reporting_period.submission_opens_on:
             raise WorkflowError(_("Срок должен быть не раньше начала приёма."))
         if deadline != report.deadline_override:
@@ -193,6 +210,10 @@ class ReportWorkflow:
             ) % {"period": report.reporting_period, "code": report.event.code}, mail=self.mail,
                 period=report.reporting_period)
         return report
+
+    def authorize_review(self, report):
+        self.actor = lock_users(self.actor, roles=(Role.DSK,))[self.actor.pk]
+        authorize(self.actor, can_set_status, report)
 
     def _timestamp(self, now=None):
         now = self.now() if now is None else now

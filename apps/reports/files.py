@@ -20,6 +20,8 @@ from apps.audit.services import AuditLogger
 from apps.core.authz import authorize
 from apps.core.enums import AuditAction
 from apps.core.private_files import open_private, private_directory
+from apps.core.locking import for_update
+from apps.core.revisions import check_revision
 from apps.core.system_settings import current_settings
 
 from .compound import CompoundFile
@@ -171,6 +173,8 @@ class AttachmentStorage:
             if upload.size > limit * 1024**2:
                 raise ValidationError(_("Загрузите непустой файл размером до %(limit)s МБ.") % {"limit": limit})
             attachments.append(cls._store(report, upload, actor, paths, request))
+        if attachments:
+            report.save(update_fields=["updated_at"])
         return attachments
 
     @staticmethod
@@ -226,12 +230,16 @@ class AttachmentStorage:
 
     @staticmethod
     @transaction.atomic
-    def delete(attachment, actor, *, request=None):
+    def delete(attachment, actor, *, request=None, expected_revision=None):
         report = lock_report(attachment.event_report)
-        attachment = report.attachments.select_for_update().get(pk=attachment.pk)
+        if expected_revision is not None:
+            check_revision(report, expected_revision)
+        attachment = for_update(report.attachments.all()).get(pk=attachment.pk)
+        attachment.event_report = report
         authorize(actor, can_delete_attachment, attachment)
         attachment.deleted_at = timezone.now()
         attachment.save(update_fields=["deleted_at", "updated_at"])
+        report.save(update_fields=["updated_at"])
         AuditLogger.record(AuditAction.FILE_DELETED, attachment, actor=actor, request=request, changes={
             "event_id": report.event_id, "name": attachment.original_name, "version": attachment.version,
         })
