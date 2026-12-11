@@ -110,6 +110,12 @@ class DashboardTests(TestCase):
         departments = response.context["departments"]
         self.assertEqual([(dept.pk, row.assigned, row.execution.done) for dept, row in departments],
                          [(self.dept2.pk, 3, 1), (self.dept1.pk, 3, 1)])
+        self.assertContains(response, '<th scope="col">Отчётов (мероприятие × период)</th>', html=True)
+        self.assertContains(response, '<th scope="col">Частично исполнено</th>', html=True)
+        for _, department in departments:
+            events, obligations, *statuses = department.execution_values()[:-1]
+            self.assertEqual((events, obligations), (3, 3))
+            self.assertEqual(obligations, sum(statuses))
         self.assertEqual([event.pk for event, _, _ in response.context["urgent"]], [self.overdue.pk, self.missing.pk])
         self.assertEqual([value for _, value in response.context["periods"]], [75, 0])
         self.assertIn("status=done", response.context["charts"]["statuses"][0]["url"])

@@ -13,7 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from docx import Document
-from docx.enum.section import WD_ORIENT
+from docx.enum.section import WD_ORIENT, WD_SECTION_START
 from docx.oxml.ns import qn
 from openpyxl import Workbook, load_workbook
 
@@ -159,10 +159,22 @@ class ExportTests(TestCase):
         document = Document(self.download(word))
         self.assertAlmostEqual(document.sections[0].page_width.mm, 210, places=1)
         self.assertEqual(document.sections[1].orientation, WD_ORIENT.LANDSCAPE)
+        self.assertEqual(document.sections[1].start_type, WD_SECTION_START.NEW_PAGE)
         self.assertAlmostEqual(document.sections[1].page_width.mm, 297, places=1)
         self.assertEqual(document.styles["Normal"].font.name, "Times New Roman")
         self.assertEqual(document.styles["Normal"].font.size.pt, 14)
+        for name in ("Title", "Heading 1", "Heading 2", "Heading 3"):
+            style = document.styles[name]
+            self.assertEqual(style.font.name, "Times New Roman")
+            self.assertEqual(style.font.size.pt, 14)
+            self.assertTrue(style.font.bold)
+            self.assertEqual(str(style.font.color.rgb), "000000")
+            self.assertIsNone(style.font.color.theme_color)
+        self.assertIsNone(document.styles["Title"].element.pPr.find(qn("w:pBdr")))
         paragraphs = [paragraph.text for paragraph in document.paragraphs]
+        self.assertTrue(all(paragraph.strip() for paragraph in paragraphs))
+        section_end, = document._element.xpath("./w:body/w:p[w:pPr/w:sectPr]")
+        self.assertTrue(section_end.xpath("./w:r/w:t")[0].text.startswith("Сформировано "))
         self.assertIn(self.department.name, paragraphs)
         self.assertIn("I полугодие 2026, II полугодие 2026", paragraphs)
         self.assertIn("1. Сводка", paragraphs)
@@ -172,7 +184,18 @@ class ExportTests(TestCase):
         self.assertEqual([field.get(qn("w:instr")) for field in footer._p.findall(qn("w:fldSimple"))],
                          ["PAGE", "NUMPAGES"])
         for table in document.tables:
+            properties = table._tbl.tblPr
+            self.assertIsNone(properties.find(qn("w:tblStyle")))
+            borders = properties.find(qn("w:tblBorders"))
+            self.assertIsNotNone(borders)
+            for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+                border = borders.find(qn(f"w:{edge}"))
+                self.assertIsNotNone(border, edge)
+                self.assertEqual((border.get(qn("w:val")), border.get(qn("w:color"))), ("single", "000000"))
             self.assertIsNotNone(table.rows[0]._tr.trPr.find(qn("w:tblHeader")))
+            for cell in table.rows[0].cells:
+                self.assertTrue(cell.paragraphs[0].runs[0].bold)
+                self.assertEqual(cell._tc.tcPr.find(qn("w:shd")).get(qn("w:fill")), "E7E7E7")
             for row in table.rows:
                 for cell in row.cells:
                     self.assertEqual(cell.paragraphs[0].style.font.size.pt, 12)
@@ -192,6 +215,28 @@ class ExportTests(TestCase):
             self.assertTrue(path.endswith("/2026-I/1_Приказ.pdf"))
             self.assertEqual(archive.read(path), b"%PDF-1.4")
 
+    def test_multi_period_tables_distinguish_events_from_report_obligations(self):
+        missing = make_event(direction=self.event.direction, created_by=self.dsk)
+        make_assignee(missing, self.department)
+        headers = (
+            "Мероприятий", "Отчётов (мероприятие × период)", "Исполнено", "Частично исполнено",
+            "В работе", "Не исполнено", "Не оценено",
+        )
+        book = load_workbook(self.download(self.request_export()))
+        for name in ("Сводка", "Департаменты"):
+            with self.subTest(sheet=name):
+                header, row = list(book[name].values)[-2:]
+                self.assertEqual(header[1:8], headers)
+                self.assertEqual(row[1:8], (2, 4, 1, 1, 0, 0, 2))
+                self.assertEqual(row[2], sum(row[3:8]))
+
+        document = Document(self.download(self.request_export("docx")))
+        table = document.tables[1]
+        header, row = (tuple(cell.text for cell in entry.cells) for entry in table.rows)
+        self.assertEqual(header[1:8], headers)
+        self.assertEqual(row[1:8], ("2", "4", "1", "1", "0", "0", "2"))
+        self.assertEqual(int(row[2]), sum(map(int, row[3:8])))
+
     def test_dashboard_and_excel_share_kpis_for_filtered_period_with_missing_report(self):
         missing = make_event(direction=self.event.direction, created_by=self.dsk)
         make_assignee(missing, self.department)
@@ -204,7 +249,7 @@ class ExportTests(TestCase):
             export = self.request_export(**(filters | {"start": "2026-01-01", "end": "2026-09-30"}))
         workbook = load_workbook(self.download(export))
         kpis = [(str(label), value) for label, value, _ in dashboard.context["summary"].kpis()]
-        self.assertEqual(list(workbook["Сводка"].values)[1:1 + len(kpis)], [row + (None,) * 6 for row in kpis])
+        self.assertEqual([row[:2] for row in list(workbook["Сводка"].values)[1:1 + len(kpis)]], kpis)
         self.assertEqual(dict(kpis)["Всего мероприятий"], 2)
         self.assertEqual(dict(kpis)["Просрочено"], 2)
 
