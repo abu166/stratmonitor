@@ -4,6 +4,7 @@ from decimal import Decimal
 from fractions import Fraction
 
 from django.conf import settings
+from django.utils.functional import keep_lazy_text
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.enums import ExecutionStatus
@@ -11,6 +12,21 @@ from apps.reports.deadlines import DeadlineResolver
 from apps.reports.obligations import OUTSTANDING_STATES, UNASSESSED
 
 STATUS_LABELS = dict(ExecutionStatus.choices) | {UNASSESSED: _("Не оценено")}
+
+
+@keep_lazy_text
+def status_column_label(label):
+    return str(label).capitalize()
+
+
+EXECUTION_HEADERS = (
+    _("Мероприятий"), _("Отчётов (мероприятие × период)"),
+    *(status_column_label(label) for label in STATUS_LABELS.values()), _("Индекс, %"),
+)
+DIRECTION_HEADERS = (_("Направление"), *EXECUTION_HEADERS)
+DEPARTMENT_HEADERS = (
+    _("Департамент"), *EXECUTION_HEADERS, _("В срок, %"), _("Средняя задержка, дн."), _("Просрочено"),
+)
 
 
 def percentage(value, total):
@@ -100,13 +116,9 @@ class Summary:
             (_("На проверке"), self.reviewing, False),
         ]
 
+    def execution_values(self):
+        counts = self.execution.counts
+        return [self.assigned, sum(counts.values()), *(counts[status] for status in STATUS_LABELS), self.execution.index]
+
     def table_values(self):
-        return [self.assigned, *self.execution.counts.values(), self.execution.index, self.timing.on_time,
-                self.timing.average_delay, self.timing.overdue]
-
-
-DEPARTMENT_HEADERS = [
-    _("Департамент"), _("Назначено"), _("Исполнено"), _("Частично исполнено"), _("В работе"),
-    _("Не исполнено"), _("Не оценено"), _("Индекс, %"), _("В срок, %"),
-    _("Средняя задержка, дн."), _("Просрочено"),
-]
+        return [*self.execution_values(), self.timing.on_time, self.timing.average_delay, self.timing.overdue]

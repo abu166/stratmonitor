@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 
 from apps.core.office_text import excel_text
 from apps.core.private_files import open_private
-from apps.analytics.metrics import DEPARTMENT_HEADERS, STATUS_LABELS
+from apps.analytics.metrics import DEPARTMENT_HEADERS, DIRECTION_HEADERS
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.exchange import COLUMNS, SHEET_NAME
 
@@ -91,7 +91,7 @@ class ExcelReportBuilder:
             fill=PatternFill("solid", fgColor="1F3864"),
         ))
         summary = book.create_sheet(_("Сводка"))
-        widths = [44, 24, 18, 25, 16, 18, 18, 16]
+        widths = [44, 24, 28, 18, 25, 16, 18, 18, 16]
         kpis = total.kpis()
         first_row = len(kpis) + 3
         self._layout(summary, widths, first_row=first_row)
@@ -100,8 +100,8 @@ class ExcelReportBuilder:
         for label, value, _is_percent in kpis:
             self._row(summary, cells, [label, value])
         summary.append([None])
-        self._table(summary, [_("Направление"), _("Мероприятий"), *STATUS_LABELS.values(), _("Индекс, %")],
-                    ([str(direction), stats.assigned, *stats.execution.counts.values(), stats.execution.index]
+        self._table(summary, DIRECTION_HEADERS,
+                    ([str(direction), *stats.execution_values()]
                      for direction, stats in directions), widths, first_row=first_row)
         self._table(book.create_sheet(_("Мероприятия")), [
             _("Код"), _("Направление"), _("Название"), _("Исполнители"), _("Цель"), _("Факт"),
@@ -110,7 +110,7 @@ class ExcelReportBuilder:
         ], data.event_rows(), [14, 30, 48, 36, 14, 14, 16, 15, 18, 12, 25, 42, 12, 25, 20, 16])
         self._table(book.create_sheet(_("Департаменты")), DEPARTMENT_HEADERS,
                     ([department.short_name, *stats.table_values()] for department, stats in departments),
-                    [28, 14, 15, 24, 14, 16, 15, 14, 14, 25, 15])
+                    [28, 16, 28, 15, 24, 14, 16, 15, 14, 14, 25, 15])
         evidence_headers = [_("Код"), _("Имя файла"), _("Версия"), _("Загрузил"), _("Дата загрузки"), "SHA-256"]
         widths = [15, 45, 12, 35, 18, 67]
         if evidence_paths is not None:

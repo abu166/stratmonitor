@@ -12,12 +12,12 @@ from docx.enum.style import WD_STYLE_TYPE
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Mm, Pt
+from docx.shared import Mm, Pt, RGBColor
 from lxml import etree
 
 from apps.core.office_text import INVALID_XML
 from apps.core.private_files import open_private
-from apps.analytics.metrics import STATUS_LABELS
+from apps.analytics.metrics import DIRECTION_HEADERS
 from apps.reports.deadlines import DeadlineResolver
 from apps.reports.exchange import period_title
 
@@ -66,14 +66,23 @@ def page_field(paragraph, name):
 
 
 def style_document(document):
-    for name in ("Normal", "Title", "Heading 1", "Heading 2", "Heading 3", "List Bullet", "Footer"):
+    headings = ("Title", "Heading 1", "Heading 2", "Heading 3")
+    for name in ("Normal", *headings, "List Bullet", "Footer"):
         style = document.styles[name]
         style.font.name, style.font.size = "Times New Roman", Pt(14)
+        style.font.color.rgb = RGBColor(0, 0, 0)
+        if name in headings:
+            style.font.bold = True
+            style.font.italic = False
         fonts = style.element.rPr.rFonts
         for attribute in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):
             fonts.attrib.pop(qn(f"w:{attribute}"), None)
         for attribute in ("eastAsia", "cs"):
             fonts.set(qn(f"w:{attribute}"), "Times New Roman")
+    title_properties = document.styles["Title"].element.pPr
+    title_border = title_properties.find(qn("w:pBdr"))
+    if title_border is not None:
+        title_properties.remove(title_border)
     table_text = document.styles.add_style(TABLE_PARAGRAPH_STYLE, WD_STYLE_TYPE.PARAGRAPH)
     table_text.base_style = document.styles["Normal"]
     table_text.font.name, table_text.font.size = "Times New Roman", Pt(12)
@@ -85,9 +94,22 @@ class WordReportBuilder:
     @staticmethod
     def _table(document, headers):
         table = document.add_table(rows=1, cols=len(headers))
-        table.style = "Light Shading Accent 1"
-        table.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
-        for cell, label in zip(table.rows[0].cells, headers, strict=True):
+        borders = OxmlElement("w:tblBorders")
+        for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+            border = OxmlElement(f"w:{edge}")
+            border.set(qn("w:val"), "single")
+            border.set(qn("w:sz"), "4")
+            border.set(qn("w:color"), "000000")
+            borders.append(border)
+        table._tbl.tblPr.insert_element_before(borders, "w:tblLook")
+
+        header = table.rows[0]
+        header._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
+        for cell, label in zip(header.cells, headers, strict=True):
+            shading = OxmlElement("w:shd")
+            shading.set(qn("w:val"), "clear")
+            shading.set(qn("w:fill"), "E7E7E7")
+            cell._tc.get_or_add_tcPr().append(shading)
             paragraph = cell.paragraphs[0]
             paragraph.style = TABLE_PARAGRAPH_STYLE
             paragraph.add_run(text(label)).bold = True
@@ -100,8 +122,12 @@ class WordReportBuilder:
             paragraph.style = TABLE_PARAGRAPH_STYLE
             paragraph.add_run(text(value))
 
-    def _small_table(self, document, headers, rows):
+    def _small_table(self, document, headers, rows, *, widths=None):
         table = self._table(document, headers)
+        if widths is not None:
+            table.autofit = False
+            for column, cell, width in zip(table.columns, table.rows[0].cells, widths, strict=True):
+                column.width = cell.width = Mm(width)
         for values in rows:
             self._fill(table.add_row().cells, values)
 
@@ -122,6 +148,7 @@ class WordReportBuilder:
             for child in element:
                 xml.write(child)
             row = table.add_row()
+            row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
             self._fill(row.cells, [""] * len(table.columns))
             runs = [cell.paragraphs[0].runs[0]._r for cell in row.cells]
             for report in data.report_rows(direction_id=direction.pk).iterator(chunk_size=500):
@@ -182,23 +209,29 @@ class WordReportBuilder:
                 WD_ALIGN_PARAGRAPH.CENTER
             )
         document.add_paragraph(data.date_range).alignment = WD_ALIGN_PARAGRAPH.CENTER
-        document.add_paragraph(_("Сформировано %(date)s") % {
+        title_end = document.add_paragraph(_("Сформировано %(date)s") % {
             "date": date_label(data.today),
-        }).alignment = WD_ALIGN_PARAGRAPH.CENTER
-        document.add_page_break()
+        })
+        title_end.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        landscape = document.add_section(WD_SECTION_START.NEW_PAGE)
+        landscape.orientation = WD_ORIENT.LANDSCAPE
+        landscape.page_width, landscape.page_height = Mm(297), Mm(210)
+        # Anchor the section break to the last title line instead of an empty paragraph.
+        section_break = document.paragraphs[-1]._p
+        title_end._p.set_sectPr(section_break.pPr.sectPr)
+        section_break.getparent().remove(section_break)
+
         document.add_heading(_("1. Сводка"), level=1)
         self._small_table(document, [_("Показатель"), _("Значение")], (
             (label, f"{text(value)}%" if is_percent and value is not None else value)
             for label, value, is_percent in total.kpis()
         ))
-        landscape = document.add_section(WD_SECTION_START.NEW_PAGE)
-        landscape.orientation = WD_ORIENT.LANDSCAPE
-        landscape.page_width, landscape.page_height = Mm(297), Mm(210)
         document.add_heading(_("1.1 Исполнение по направлениям"), level=2)
-        self._small_table(document, [_("Направление"), _("Мероприятий"), *STATUS_LABELS.values(), _("Индекс, %")], (
-            (str(direction), summary.assigned, *summary.execution.counts.values(), summary.execution.index)
-            for direction, summary in directions
-        ))
+        self._small_table(
+            document, DIRECTION_HEADERS,
+            ((str(direction), *summary.execution_values()) for direction, summary in directions),
+            widths=(42, 34, 38, 26, 27, 19, 27, 26, 22),
+        )
         package = BytesIO()
         document.save(package)
         with (ZipFile(package) as template, open_private(destination, "wb") as output,
