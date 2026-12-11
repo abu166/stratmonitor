@@ -10,10 +10,18 @@
     <ul class="people-list">
     {% for task in tasks %}
         {% with event=task.event %}<li class="task-entry"><div>
-            <a href="{% url 'plan:detail' event.pk %}?period={{ task.period.pk }}">{{ event.code }} · {{ event.title }}</a>
-            <p class="muted">{{ task.period }} · {% translate "Цель" %} · {% include "components/event_target.html" %}</p>
+            <a href="{% open_event event.pk task.period.pk %}">{{ event.code }} · {{ event.title }}</a>
+            <p class="muted">{{ task.period }} · {{ task.period.date_range }} · {{ task.period.intake_label }}</p>
+            <p class="muted">{% translate "Цель" %} · {% include "components/event_target.html" %}</p>
+            <p class="muted">{% translate "Срок мероприятия" %} · {{ event.deadline|date:"d.m.Y" }}</p>
             </div>
-            <div class="actions">{% report_state_badge task.state %}{% deadline_badge task.deadline %}</div>
+            <div class="actions">
+                {% report_state_badge task.state %}
+                <span>{% translate "Сдать отчёт до" %}</span>
+                {% if task.late is not None %}{{ task.deadline|date:"d.m.Y" }}{% submitted_badge task.late %}
+                {% elif task.awaiting_submission %}{% deadline_badge task.deadline %}
+                {% else %}{{ task.deadline|date:"d.m.Y" }}{% endif %}
+            </div>
         </li>{% endwith %}
     {% empty %}<li class="muted">{% translate "В этой группе пока нет задач." %}</li>{% endfor %}
     </ul>

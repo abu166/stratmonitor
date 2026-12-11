@@ -7,9 +7,9 @@
     {% if items %}
     <ul class="people-list">
         {% for item in items %}
-        <li><a class="wrap-anywhere" href="{{ item.url }}">{{ item.label }}</a> ·
-            {% if item.index is None %}{% translate "Нет данных" %}{% else %}{{ item.index|ru_number }} %{% endif %}
-            {% if item.onTime is not None and item.onTime != "" %} · {% translate "В срок" %} {{ item.onTime|ru_number }} %{% endif %}
+        <li><a class="wrap-anywhere" href="{{ item.url }}">{{ item.label }}</a>{% if item.period_detail %} <span class="muted">{{ item.period_detail }}</span>{% endif %} ·
+            {% if item.index is None %}{% translate "Нет данных" %}{% else %}{{ item.index|ru_percent }}{% endif %}
+            {% if item.onTime is not None and item.onTime != "" %} · {% translate "В срок" %} {{ item.onTime|ru_percent }}{% endif %}
         </li>
         {% endfor %}
     </ul>

@@ -1,48 +1,109 @@
 {% extends "layouts/base.html" %}
 {% load i18n ui %}
-{% block title %}{% translate "Предпросмотр импорта" %} · {% translate "СтратМонитор" %}{% endblock %}
+{% block title %}{% if confirming %}{% translate "Подтверждение импорта" %}{% elif form %}{% translate "Предпросмотр импорта" %}{% else %}{% translate "Результат импорта" %}{% endif %} · {% translate "СтратМонитор" %}{% endblock %}
 {% block content %}
 <a class="back-link" href="{% url 'imports' %}">{% translate "К списку импортов" %}</a>
 <div class="page-heading">
-    <h1>{% translate "Предпросмотр импорта" %}</h1>
-    {% if form and not batch.summary.exchange %}
+    <h1>{% if confirming %}{% translate "Подтверждение импорта" %}{% elif form %}{% translate "Предпросмотр импорта" %}{% else %}{% translate "Результат импорта" %}{% endif %}</h1>
+    {% if confirming %}
+        <a class="button" href="{% querystring confirm=None %}">{% translate "Вернуться к строкам" %}</a>
+    {% elif form and batch.summary.exchange %}
+        <a class="button" href="{% url 'import_mapping' batch.pk %}">{% translate "Изменить план" %}</a>
+    {% elif form %}
         <a class="button" href="{% url 'import_mapping' batch.pk %}?table={{ batch.summary.table }}{% if batch.summary.header_row %}&amp;header_row={{ batch.summary.header_row }}{% endif %}">{% translate "Изменить сопоставление" %}</a>
     {% else %}<p>{{ batch.get_status_display }}</p>{% endif %}
 </div>
 <p class="muted">{{ batch.original_name }}</p>
-<p>{% blocktranslate with create=batch.summary.create|default:"0" update=batch.summary.update|default:"0" skip=batch.summary.skip|default:"0" %}Создать: {{ create }} · Обновить: {{ update }} · Пропустить: {{ skip }}{% endblocktranslate %}</p>
-<div class="surface table-wrap">
-    <table>
+{% if reporting_period %}<p class="muted">{{ reporting_period.option_label }}</p>{% endif %}
+{% if selected_plan %}
+<p>{% blocktranslate with title=selected_plan.title id=selected_plan.pk %}Стратегический план: {{ title }} (ID {{ id }}){% endblocktranslate %}</p>
+{% elif batch.summary.exchange and form %}
+<p class="flash error" role="alert">{% translate "Стратегический план больше недоступен. Выберите план и сформируйте предпросмотр заново." %}</p>
+{% endif %}
+{% if not form %}
+<p>{% blocktranslate with applied=apply_counts.applied|default_if_none:"—" skipped=apply_counts.skipped|default_if_none:"—" %}Применено {{ applied }}, пропущено {{ skipped }}.{% endblocktranslate %}</p>
+{% elif page.preview_changed %}
+<p class="flash error" role="alert">{% translate "Сформируйте предпросмотр заново, чтобы проверить текущие данные." %}</p>
+{% elif not confirming %}
+<p>{% blocktranslate with applied=apply_counts.without_statuses skipped=apply_counts.skip_without %}Будет применено {{ applied }}, пропущено {{ skipped }}.{% endblocktranslate %}
+    {% if apply_counts.with_statuses != apply_counts.without_statuses %}
+        {% blocktranslate with applied=apply_counts.with_statuses %}При подтверждении статусов будет применено {{ applied }}.{% endblocktranslate %}
+    {% endif %}
+</p>
+{% endif %}
+{% if form and batch.summary.work_error %}<p class="flash error" role="alert">{{ batch.summary.work_error }}</p>{% endif %}
+{% if batch.summary.unknown_status_rows %}
+<p class="flash error">{% blocktranslate with rows=batch.summary.unknown_status_rows|length %}Нераспознанные статусы (строк: {{ rows }}). Они сохраняются как текст в комментарии, если отчёт доступен для редактирования.{% endblocktranslate %}</p>
+{% endif %}
+{% if not confirming %}
+<nav class="tabs" aria-label="{% translate 'Строки импорта' %}">
+    <a href="{% querystring errors=None page=None %}"{% if not errors_only %} aria-current="page"{% endif %}>{% translate "Все строки" %}</a>
+    <a href="{% querystring errors='1' page=None %}"{% if errors_only %} aria-current="page"{% endif %}>{% translate "Только ошибки" %}{% if batch.summary.error_count %} ({{ batch.summary.error_count }}){% endif %}</a>
+</nav>
+{% if page %}
+<div class="surface table-wrap" role="region" aria-label="{% translate 'Строки импорта' %}" tabindex="0">
+    <table class="wrap-anywhere">
         <thead><tr>
-            <th>{% translate "Строка" %}</th><th>{% translate "Мероприятие" %}</th><th>{% translate "Направление" %}</th>
-            <th>{% translate "Исполнители" %}</th><th>{% translate "Цель / факт" %}</th><th>{% translate "Срок" %}</th>
-            <th>{% translate "Статус и комментарий" %}</th><th>{% translate "Действие" %}</th><th>{% translate "Ошибки" %}</th>
+            <th scope="col">{% translate "Строка" %}</th><th scope="col">{% translate "Действие" %}</th>
+            <th scope="col">{% translate "Ошибки" %}</th><th scope="col">{% translate "Данные строки" %}</th>
         </tr></thead>
         <tbody>
             {% for row in page %}{% with item=row.parsed %}
             <tr>
-                <td>{{ row.row_number }}</td><td>{{ item.code }} · {{ item.title }}{% if item.period_key %}<br>{{ item.period_key }}{% endif %}</td><td>{{ item.direction_name }}</td>
-                <td>{% for recipient in item.executors %}{{ recipient.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
-                <td>{{ item.target|ru_number }} / {{ row.actual_display|ru_number }} {{ item.unit|default_if_none:"" }}</td>
-                <td>{{ row.deadline_display }}{% if item.report_deadline %}<br>{% translate "Срок сдачи отчёта" %} · {{ row.report_deadline_display }}{% endif %}</td>
-                <td>{{ item.status_text }}{% if row.status_display %}<br>{{ row.status_display }}{% endif %}
+                <th scope="row">{{ row.row_number }}</th><td>{{ row.get_action_display }}</td>
+                <td>
+                    {% for error in row.errors %}<p class="errorlist">{{ error }}</p>{% endfor %}
                     {% if item.unknown_status %}<p class="errorlist">{% translate "Статус не распознан." %}</p>{% endif %}
-                    {% if item.review_only %}<p class="muted">{% translate "Строка применяется только при подтверждении статусов." %}</p>{% endif %}{% if item.comment %}<p>{{ item.comment }}</p>{% endif %}{% if item.status_comment %}<p>{% translate "Комментарий ДСК" %} · {{ item.status_comment }}</p>{% endif %}</td>
-                <td>{{ row.get_action_display }}</td><td>{% for error in row.errors %}<p class="errorlist">{{ error }}</p>{% endfor %}</td>
+                    {% if not row.errors and not item.unknown_status %}—{% endif %}
+                </td>
+                <td>
+                    <details>
+                        <summary>{{ item.code }} · {{ item.title }}{% if row.display_period %} · {{ row.display_period }}{% elif item.period_key %} · {{ item.period_key }}{% endif %}</summary>
+                        <dl class="space-y-2 mt-2">
+                            {% if row.display_period %}<div><dt class="font-semibold">{% translate "Отчётный период" %}</dt><dd>{{ row.display_period.option_label }}</dd></div>{% endif %}
+                            <div><dt class="font-semibold">{% translate "Направление" %}</dt><dd>{{ item.direction_name|default:"—" }}</dd></div>
+                            <div><dt class="font-semibold">{% translate "Исполнители" %}</dt><dd>{% for recipient in item.executors %}{{ recipient.name }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</dd></div>
+                            <div><dt class="font-semibold">{% translate "Цель / факт" %}</dt><dd>{{ item.target|ru_number }} / {{ row.actual_display|ru_number }}{% if item.unit %} {{ item.unit }}{% endif %}</dd></div>
+                            <div><dt class="font-semibold">{% translate "Срок мероприятия" %}</dt><dd>{{ row.deadline_display }}</dd></div>
+                            {% if item.report_deadline %}<div><dt class="font-semibold">{% translate "Сдать отчёт до" %}</dt><dd>{{ row.report_deadline_display }}</dd></div>{% endif %}
+                            <div><dt class="font-semibold">{% translate "Статус и комментарий" %}</dt><dd>
+                                {% status_badge item.status|default:None %}
+                                {% if item.unknown_status %}<p>{{ item.status_text }}</p>{% endif %}
+                                {% if item.review_only %}<p class="muted">{% translate "Строка применяется только при подтверждении статусов." %}</p>{% endif %}
+                                {% if item.comment %}<p>{{ item.comment }}</p>{% endif %}
+                                {% if item.status_comment %}<p>{% translate "Комментарий ДСК" %} · {{ item.status_comment }}</p>{% endif %}
+                            </dd></div>
+                        </dl>
+                    </details>
+                </td>
             </tr>
             {% endwith %}{% endfor %}
         </tbody>
     </table>
 </div>
 {% include "components/pagination.html" %}
+{% elif errors_only %}{% empty_state _("Строк с ошибками нет.") %}
+{% else %}{% empty_state _("Строк нет.") %}{% endif %}
+{% endif %}
 {% if form %}
-<form method="post" class="surface form-stack form-width">
+{% if confirming %}
+<form method="post" class="surface form-stack form-width" data-import-confirm>
     {% csrf_token %}
     {% include "components/fields.html" %}
-    {% if batch.summary.unknown_status_rows %}
-        <p class="flash error" role="alert">{% blocktranslate with rows=batch.summary.unknown_status_rows|length %}Нераспознанные статусы (строк: {{ rows }}). Они сохраняются как текст в комментарии, если отчёт доступен для редактирования.{% endblocktranslate %}</p>
-    {% endif %}
-    <div><button type="submit" class="button primary">{% translate "Применить импорт" %}</button></div>
+    <div role="status">
+        <p data-apply-summary="no"{% if form.apply_statuses.value %} hidden{% endif %}>{% blocktranslate with applied=apply_counts.without_statuses skipped=apply_counts.skip_without %}Будет применено {{ applied }}, пропущено {{ skipped }}.{% endblocktranslate %}</p>
+        <p data-apply-summary="yes"{% if not form.apply_statuses.value %} hidden{% endif %}>{% blocktranslate with applied=apply_counts.with_statuses skipped=apply_counts.skip_with %}Будет применено {{ applied }}, пропущено {{ skipped }}.{% endblocktranslate %}</p>
+    </div>
+    {% if not needs_rebuild and not page.preview_changed %}<div><button type="submit" class="button primary">{% translate "Применить импорт" %}</button></div>{% endif %}
 </form>
+{% elif not needs_rebuild and not page.preview_changed %}
+<div><a class="button primary" href="{% querystring confirm='1' %}">{% translate "К подтверждению импорта" %}</a></div>
+{% endif %}
+    {% if rebuild_form %}
+    <form method="post" action="{% url 'import_generate_preview' batch.pk %}" class="actions">
+        {% csrf_token %}{{ rebuild_form.mapping_key }}{{ rebuild_form.preview_key }}
+        <button type="submit" class="button{% if needs_rebuild or page.preview_changed %} primary{% endif %}">{% translate "Сформировать предпросмотр заново" %}</button>
+    </form>
+    {% endif %}
 {% endif %}
 {% endblock %}

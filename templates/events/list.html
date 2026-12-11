@@ -9,23 +9,33 @@
 </div>
 {% filter_bar form %}
 {% if page.object_list %}
-<div class="surface table-wrap">
+<div class="surface table-wrap" role="region" aria-label="{% translate 'Список мероприятий' %}" tabindex="0">
 <table>
     <thead><tr>
         <th scope="col">{% translate "Код и мероприятие" %}</th><th scope="col">{% translate "Направление" %}</th>
         <th scope="col">{% translate "Цель" %}</th>
         <th scope="col">{% translate "Срок мероприятия" %}</th>
-        {% if period %}<th scope="col">{% translate "Срок отчёта" %}</th>{% endif %}<th scope="col">{% translate "Статус исполнения" %}</th>
+        {% if period %}<th scope="col">{% translate "Сдать отчёт до" %}</th>{% endif %}
+        <th scope="col">{% translate "Ответственный за отчёт" %}</th><th scope="col">{% translate "Статус исполнения" %}</th>
     </tr></thead>
     <tbody>
     {% for event in page %}
         <tr>
-            <td><span class="muted block">{{ event.code }}</span><a class="font-semibold" href="{% open_event event.pk period.pk %}">{{ event.title }}</a></td>
+            <th scope="row"><span class="muted block">{{ event.code }}</span><a class="font-semibold" href="{% open_event event.pk period.pk %}">{{ event.title }}</a></th>
             <td>{% direction_badge event.direction %}</td>
             <td>{% include "components/event_target.html" %}</td>
             <td class="whitespace-nowrap">{{ event.deadline|date:"d.m.Y" }}</td>
             {% if period %}<td class="whitespace-nowrap">{{ event.effective_deadline|date:"d.m.Y" }}</td>{% endif %}
-            <td>{% status_badge event.current_status %}</td>
+            <td><ul class="space-y-2">
+                {% for assignment, can_assign in event.responsible_rows %}
+                <li>
+                    {% if assignment.report_responsible != assignment.assignable %}<span class="muted block">{{ assignment.assignable }}</span>{% endif %}
+                    {% if assignment.report_responsible %}{{ assignment.report_responsible }}{% else %}{% translate "Не назначен" %}{% endif %}
+                    {% if can_assign %}<a class="block" href="{% change_responsible event.pk assignment.pk period.pk %}">{% translate "Изменить ответственного" %}</a>{% endif %}
+                </li>
+                {% empty %}<li>{% translate "Не назначен" %}</li>{% endfor %}
+            </ul></td>
+            <td><div class="space-y-1">{% status_badge event.current_status %}{% if period %}{% report_state_badge event.report_state %}{% endif %}</div></td>
         </tr>
     {% endfor %}
     </tbody>

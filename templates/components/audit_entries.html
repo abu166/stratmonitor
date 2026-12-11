@@ -1,12 +1,12 @@
 {% load i18n ui %}
 {% if page.entries %}
-<div class="surface table-wrap">
+<div class="surface table-wrap" role="region" aria-label="{% translate 'Записи журнала' %}" tabindex="0">
 <table>
     <thead><tr><th scope="col">{% translate "Дата и время" %}</th><th scope="col">{% translate "Пользователь" %}</th><th scope="col">{% translate "Действие" %}</th><th scope="col">{% translate "Запись" %}</th><th scope="col">{% translate "Изменения" %}</th></tr></thead>
     <tbody>
     {% for entry in page.entries %}
-        <tr><td class="whitespace-nowrap">{{ entry.created_at|date:"d.m.Y H:i" }}</td><td>{{ entry.user|default:"—" }}</td><td>{{ entry.get_action_display }}</td>
-        <td>{{ entry.get_subject_type_display }} #{{ entry.subject_id }}</td>
+        <tr><th scope="row" class="whitespace-nowrap">{{ entry.created_at|date:"d.m.Y H:i" }}</th><td>{{ entry.user|default:"—" }}</td><td>{{ entry.get_action_display }}</td>
+        <td>{{ entry.get_subject_type_display }}{% if entry.subject_id %} № {{ entry.subject_id }}{% endif %}</td>
         <td>
             {% if entry.changes or entry.ip or entry.user_agent %}
                 <details><summary>{% translate "Подробнее" %}</summary>

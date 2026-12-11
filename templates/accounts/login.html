@@ -11,5 +11,6 @@
         {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
         <button class="button primary" type="submit">{% translate "Войти" %}</button>
     </form>
+    <a href="{% url 'accounts:password_request' %}">{% translate "Забыли пароль?" %}</a>
 </section>
 {% endblock %}

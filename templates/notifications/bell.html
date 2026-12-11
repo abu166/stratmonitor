@@ -1,6 +1,6 @@
 {% load i18n %}
 <details class="notification-menu" name="topbar-disclosure" data-disclosure>
-    <summary class="notification-indicator icon-button w-auto px-2" aria-label="{% translate 'Непрочитанные уведомления' %}: {{ notification_unread_count }}">
+    <summary id="notification-bell" class="notification-indicator icon-button w-auto px-2" aria-label="{% translate 'Непрочитанные уведомления' %}: {{ notification_unread_count }}">
         <span class="bell" aria-hidden="true"></span><span class="unread-count">{{ notification_unread_count }}</span>
     </summary>
     <section class="notification-popover">
@@ -8,7 +8,7 @@
             <h2>{% translate "Уведомления" %}</h2>
             {% if notification_unread_count %}
             <form method="post" action="{% url 'notifications:read_all' %}">
-                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}#notification-bell">
                 <button type="submit" class="button compact">{% translate "Прочитать все" %}</button>
             </form>
             {% endif %}
@@ -25,9 +25,10 @@
                 {% endif %}
                 <p class="muted">{{ item.created_at|date:"d.m.Y H:i" }}</p>
                 {% if not item.read_at %}
+                <p class="font-semibold">{% translate "Не прочитано" %}</p>
                 <form method="post" action="{% url 'notifications:read' item.pk %}">
-                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-                    <button type="submit" class="text-sm text-navy hover:underline">{% translate "Отметить прочитанным" %}</button>
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}#notification-bell">
+                    <button type="submit" class="button compact">{% translate "Отметить прочитанным" %}</button>
                 </form>
                 {% endif %}
             </li>

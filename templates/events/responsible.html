@@ -2,14 +2,14 @@
 {% load i18n %}
 {% block title %}{% translate "Назначить ответственного · СтратМонитор" %}{% endblock %}
 {% block content %}
-<h1>{% translate "Назначить ответственного" %}</h1>
+<h1>{% translate "Изменить ответственного" %}</h1>
 <form class="surface form-stack form-width" method="post">
     {% csrf_token %}
     <p>{{ event }} · {{ assignment.assignable }}</p>
     {% include "components/fields.html" %}
     <div class="actions">
         <button class="button primary" type="submit">{% translate "Сохранить" %}</button>
-        <a class="button" href="{% url 'plan:detail' event.pk %}">{% translate "Отмена" %}</a>
+        <a class="button" href="{{ back_url }}">{% translate "Отмена" %}</a>
     </div>
 </form>
 {% endblock %}

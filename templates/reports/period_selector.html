@@ -8,7 +8,7 @@
         <select id="report-period" name="period">
             {% if not period %}<option value="">{% translate "Выберите период" %}</option>{% endif %}
             {% for option in periods %}
-            <option value="{{ option.pk }}" {% if option.pk == period.pk %}selected{% endif %}>{{ option }}</option>
+            <option value="{{ option.pk }}" {% if option.pk == period.pk %}selected{% endif %}>{{ option.option_label }}</option>
             {% endfor %}
         </select>
     </div>

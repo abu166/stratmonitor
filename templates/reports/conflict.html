@@ -1,0 +1,16 @@
+{% load i18n %}
+<section class="space-y-2" aria-labelledby="report-conflict-title">
+    <h3 id="report-conflict-title">{% translate "Отчёт изменился во время редактирования" %}</h3>
+    <div class="table-wrap" role="region" aria-labelledby="report-conflict-title" tabindex="0">
+        <table class="wrap-anywhere">
+            <thead><tr><th scope="col">{% translate "Поле" %}</th><th scope="col">{% translate "Ваши изменения" %}</th><th scope="col">{% translate "Актуальная версия" %}</th></tr></thead>
+            <tbody>
+            {% for label, submitted, current in conflict_values %}
+                <tr><th scope="row">{{ label }}</th><td>{{ submitted|default_if_none:"—"|linebreaksbr }}</td><td>{{ current|default_if_none:"—"|linebreaksbr }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if editable %}<p>{% translate "Проверьте поля ниже. При переносе они сохранятся в черновике." %}</p>{% endif %}
+    {% if draft_form.had_files %}<p>{% translate "Выберите файлы повторно, чтобы прикрепить их при переносе." %}</p>{% endif %}
+</section>

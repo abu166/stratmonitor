@@ -11,24 +11,37 @@
 </div>
 {% filter_bar form %}
 {% if page %}
-<div class="surface table-wrap">
+<div class="surface table-wrap" role="region" aria-label="{% translate 'Очередь проверки' %}" tabindex="0">
 <table>
-    <thead><tr><th>{% translate "Мероприятие" %}</th><th>{% translate "Направление" %}</th><th>{% translate "Фактическое значение" %}</th><th>{% translate "Период" %}</th><th>{% translate "Отправлен" %}</th></tr></thead>
+    <thead><tr>
+        <th scope="col">{% translate "Мероприятие" %}</th><th scope="col">{% translate "Направление" %}</th>
+        <th scope="col">{% translate "Фактическое значение" %}</th><th scope="col">{% translate "Период" %}</th>
+        <th scope="col">{% translate "Подтверждающие документы" %}</th><th scope="col">{% translate "Сдать отчёт до" %}</th>
+        <th scope="col">{% translate "Отправлен" %}</th><th scope="col">{% translate "В очереди" %}</th>
+    </tr></thead>
     <tbody>
     {% for report in page %}
     <tr>
-        <td><a href="{% open_event report.event_id report.reporting_period_id 'review' %}">{{ report.event.code }} · {{ report.event.title }}</a></td>
+        <th scope="row"><a href="{% open_event report.event_id report.reporting_period_id 'review' %}">{{ report.event.code }} · {{ report.event.title }}</a></th>
         <td>{% direction_badge report.event.direction %}</td>
         <td>{% include "components/report_actual.html" with event=report.event %}</td>
-        <td>{{ report.reporting_period }}</td>
-        <td>{{ report.submitted_at|date:"d.m.Y H:i" }}<br>{{ report.submitted_by }}</td>
+        <td>{{ report.reporting_period }}<br><span class="muted">{{ report.reporting_period.date_range }} · {{ report.reporting_period.intake_label }}</span></td>
+        <td>{{ report.file_count }}</td>
+        <td class="whitespace-nowrap">{{ report.queue_deadline|date:"d.m.Y" }}{% if report.submitted_at %}<br>{% submitted_badge report.queue_late %}{% endif %}</td>
+        <td>{{ report.submitted_at|date:"d.m.Y H:i" }}<br>{{ report.submitted_by }}
+            {% if report.returned_at %}<span class="badge bg-sky-100 text-sky-800">{% translate "Повторно" %}</span>{% endif %}
+        </td>
+        <td>{{ report.wait_days|ru_days }}</td>
     </tr>
     {% endfor %}
     </tbody>
 </table>
 </div>
 {% include "components/pagination.html" %}
+{% elif filtered %}
+    {% empty_state _("По выбранным фильтрам отчётов нет") %}
+    <a class="button" href="{% url 'review' %}">{% translate "Сбросить фильтры" %}</a>
 {% else %}
-    {% translate "Нет отчётов на проверке." as label %}{% empty_state label %}
+    {% empty_state _("Нет отчётов на проверке.") %}
 {% endif %}
 {% endblock %}

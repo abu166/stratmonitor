@@ -14,7 +14,12 @@
         <h2>{% translate "Исполнители" %}</h2>
         <p class="muted">{% translate "В каждом назначении выберите департамент или должностное лицо. Отметьте одного главного исполнителя." %}</p>
         {{ assignments.management_form }}
-        {{ assignments.non_form_errors }}
+        {% if assignments.non_form_errors %}
+        <div class="flash error" role="alert" tabindex="-1" data-error-summary>
+            <p class="font-semibold">{% translate "Проверьте назначения исполнителей" %}</p>
+            {{ assignments.non_form_errors }}
+        </div>
+        {% endif %}
         <div class="form-stack" data-assignment-rows>
             {% for assignment in assignments %}
             <fieldset class="assignment-row">{% include "components/fields.html" with form=assignment %}</fieldset>

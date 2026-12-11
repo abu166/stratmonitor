@@ -6,7 +6,8 @@
     <h1>{% if building %}{% translate "Подготовка предпросмотра" %}{% else %}{% translate "Применение импорта" %}{% endif %}</h1>
     <p>{{ batch.original_name }}</p>
     {% if pending %}
-        <p data-import-wait role="status">{{ job.get_status_display }}</p>
+        <p data-import-wait="{% url 'import_work_status' batch.pk %}" role="status" aria-atomic="true">{{ job.get_status_display }}</p>
+        <a class="button primary" data-import-destination hidden>{% translate "Открыть импорт" %}</a>
         <a class="button" href="{% url 'import_wait' batch.pk %}">{% translate "Обновить статус" %}</a>
     {% else %}
         <p role="alert">{{ batch.summary.work_error|default:_("Не удалось обработать импорт. Повторите попытку.") }}</p>

@@ -1,13 +1,13 @@
-{% load i18n %}
+{% load i18n ui %}
 <nav class="tabs" aria-label="{% translate 'Управление' %}">
     {% if is_admin_role %}
-        <a href="{% url 'adminpanel:users' %}">{% translate "Пользователи" %}</a>
-        <a href="{% url 'adminpanel:departments' %}">{% translate "Департаменты" %}</a>
-        <a href="{% url 'adminpanel:settings' %}">{% translate "Системные настройки" %}</a>
+        {% admin_nav_link "adminpanel:users" _("Пользователи") %}
+        {% admin_nav_link "adminpanel:departments" _("Департаменты") %}
+        {% admin_nav_link "adminpanel:settings" _("Системные настройки") %}
     {% endif %}
     {% if can_manage_periods %}
-        <a href="{% url 'adminpanel:periods' %}">{% translate "Отчётные периоды" %}</a>
-        <a href="{% url 'adminpanel:audit' %}">{% translate "Журнал аудита" %}</a>
+        {% admin_nav_link "adminpanel:periods" _("Отчётные периоды") %}
+        {% admin_nav_link "adminpanel:audit" _("Журнал аудита") %}
     {% endif %}
-    <a href="{% url 'adminpanel:contacts' %}">{% translate "Важные номера" %}</a>
+    {% admin_nav_link "adminpanel:contacts" _("Важные номера") %}
 </nav>

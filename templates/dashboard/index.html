@@ -4,14 +4,24 @@
 {% block content %}
 <div class="page-heading">
     <h1>{% translate "Главная" %}</h1>
-    {% if active_period %}<p class="muted">{{ active_period }}</p>{% endif %}
+    {% if active_period %}<p class="muted">{{ active_period.option_label }}</p>{% endif %}
 </div>
-{% filter_bar form %}
+{% if my_tasks %}
+<section class="surface space-y-2">
+    <h2><a href="{% url 'plan:tasks' %}">{% translate "Мои задачи" %}</a></h2>
+    <div class="actions">
+        <span>{% blocktranslate with count=my_tasks.to_fill %}Нужно заполнить — {{ count }}{% endblocktranslate %}</span>
+        <span>{% blocktranslate with count=my_tasks.returned %}Возвращено — {{ count }}{% endblocktranslate %}</span>
+        <span>{% blocktranslate with count=my_tasks.overdue %}Просрочено — {{ count }}{% endblocktranslate %}</span>
+    </div>
+</section>
+{% endif %}
+{% filter_bar form collapsible=True %}
 {% if summary %}
 <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
     {% for label, value, percent in summary.kpis %}
         {% if value is None %}{% kpi_tile label "—" %}
-        {% elif percent %}{% with formatted=value|ru_number|add:" %" %}{% kpi_tile label formatted %}{% endwith %}
+        {% elif percent %}{% with formatted=value|ru_percent %}{% kpi_tile label formatted %}{% endwith %}
         {% else %}{% kpi_tile label value|ru_number %}{% endif %}
     {% endfor %}
 </div>
@@ -20,7 +30,7 @@
     <p>{% translate "Исполнено, % = исполненные / оценённые × 100." %}</p>
     <p>{% blocktranslate with weight=partial_weight|ru_number %}Индекс исполнения = (исполненные + {{ weight }} × частично исполненные) / оценённые × 100.{% endblocktranslate %}</p>
     <p>{% translate "Всего мероприятий — число уникальных мероприятий по выбранным фильтрам." %}</p>
-    <p>{% translate "В просрочку входят обязательные отчёты в открытом периоде, у которых истёк срок сдачи и ещё требуется отправка. На проверке учитываются отчёты, отправленные в ДСК." %}</p>
+    <p>{% translate "В просрочку входят обязательные отчёты с истёкшим сроком, которые ещё требуется отправить. Показатель «Просрочено» и «Горящие сроки» учитывают все открытые периоды, пока не выбран отдельный период. Строки департаментов показывают просрочку за текущий или выбранный период." %}</p>
 </details>
 {% if summary.assigned or periods %}
 <div class="card-grid">
@@ -40,7 +50,7 @@
         <ul class="people-list">
             {% for event, deadline, period in urgent %}
             <li class="flex flex-wrap items-center justify-between gap-2">
-                <a href="{% url 'plan:detail' event.pk %}?period={{ period.pk }}">{{ event.code }} · {{ event.title }} · {{ period }}</a>
+                <a href="{% open_event event.pk period.pk %}">{{ event.code }} · {{ event.title }} · {{ period }}</a>
                 {% deadline_badge deadline %}
             </li>
             {% endfor %}
@@ -50,13 +60,16 @@
 <section class="space-y-3">
     <h2>{% translate "Департаменты" %}</h2>
     {% if departments %}
-        <div class="surface table-wrap">
+        <div class="surface table-wrap" role="region" aria-label="{% translate 'Показатели департаментов' %}" tabindex="0">
             <table>
                 <thead><tr>{% for label in department_headers %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
                 <tbody>
-                    {% for department, stats in departments %}
+                    {% for department, stats, overdue_url in department_rows %}
                         <tr><th scope="row">{{ department.short_name }}</th>
-                            {% for value in stats.table_values %}<td>{{ value|ru_number }}</td>{% endfor %}
+                            {% for value in stats.table_values %}<td>
+                                {% if forloop.last and overdue_url %}<a href="{{ overdue_url }}" aria-label="{% blocktranslate with name=department.short_name %}Просроченные отчёты · {{ name }} · {{ value }}{% endblocktranslate %}">{{ value|ru_number }}</a>
+                                {% else %}{{ value|ru_number }}{% endif %}
+                            </td>{% endfor %}
                         </tr>
                     {% endfor %}
                 </tbody>

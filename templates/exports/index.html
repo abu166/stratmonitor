@@ -8,32 +8,33 @@
     <div class="filter-grid">{% include "components/fields.html" %}</div>
     <button class="button primary" type="submit">{% translate "Запросить выгрузку" %}</button>
 </form>
+{% if queued %}<p class="flash" role="status">{% translate "Выгрузка поставлена в очередь." %} <a href="#export-{{ queued.pk }}">{% translate "Перейти к выгрузке" %}</a></p>{% endif %}
 <section class="space-y-3">
     <div class="page-heading">
         <h2>{% translate "Мои выгрузки" %}</h2>
         <a href="{{ request.get_full_path }}" class="button compact">{% translate "Обновить список" %}</a>
     </div>
     {% if page %}
-        <div class="surface table-wrap"><table>
+        <div class="surface table-wrap" role="region" aria-label="{% translate 'Мои выгрузки' %}" tabindex="0"><table>
             <thead><tr>
-                <th>{% translate "Запрошено" %}</th><th>{% translate "Диапазон" %}</th>
-                <th>{% translate "Формат" %}</th><th>{% translate "Статус" %}</th><th>{% translate "Файл" %}</th>
+                <th scope="col">{% translate "Запрошено" %}</th><th scope="col">{% translate "Диапазон" %}</th>
+                <th scope="col">{% translate "Формат" %}</th><th scope="col">{% translate "Статус" %}</th><th scope="col">{% translate "Файл" %}</th>
             </tr></thead>
             <tbody>
                 {% for export, regenerate_form in rows %}
-                <tr>
-                    <td>{{ export.created_at|date:"d.m.Y H:i" }}</td>
+                <tr id="export-{{ export.pk }}" tabindex="-1">
+                    <th scope="row">{{ export.created_at|date:"d.m.Y H:i" }}</th>
                     <td>{{ export.display_range }}</td>
                     <td>{{ export.get_format_display }}</td>
                     <td>{{ export.get_status_display }}{% if export.error %}<p class="errorlist">{{ export.error }}</p>{% endif %}</td>
                     <td>
                         {% if export.pk in available %}
                             <a href="{% url 'export_download' export.pk %}">{% translate "Скачать" %}</a>
-                        {% elif export.is_complete %}
-                            <p>{% translate "Сформируйте выгрузку заново." %}</p>
+                        {% elif export.is_complete or export.is_failed %}
+                            {% if export.is_complete %}<p>{% translate "Сформируйте выгрузку заново." %}</p>{% endif %}
                             <form method="post" action="{% url 'export_regenerate' export.pk %}">
                                 {% csrf_token %}{{ regenerate_form.token }}
-                                <button class="button compact" type="submit">{% translate "Сформировать заново" %}</button>
+                                <button class="button compact" type="submit">{% if export.is_failed %}{% translate "Повторить выгрузку" %}{% else %}{% translate "Сформировать заново" %}{% endif %}</button>
                             </form>
                         {% endif %}
                     </td>

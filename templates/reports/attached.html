@@ -1,0 +1,17 @@
+{% load i18n ui %}
+<section aria-labelledby="attached-title">
+    <h3 id="attached-title" class="font-semibold">{% translate "Прикреплённые документы" %}</h3>
+    <ul class="people-list">
+        {% for document in report_attachments %}
+        <li class="task-entry">
+            <div class="min-w-0 wrap-anywhere">
+                <a class="font-semibold" href="{% url 'plan:reports:download' event.pk document.pk %}">{{ document.original_name }}</a>
+                <p class="muted">{% blocktranslate with version=document.version size=document.size|ru_number %}Версия {{ version }} · {{ size }} Б{% endblocktranslate %} · {{ document.uploaded_by }} · {{ document.created_at|date:"d.m.Y H:i" }}</p>
+            </div>
+            {% if editable %}
+            <a class="button compact" href="{% url 'plan:reports:confirm_attachment_delete' event.pk document.pk %}{% querystring source='report' period=period.pk %}" aria-label="{% blocktranslate with name=document.original_name version=document.version %}Удалить версию {{ version }} файла «{{ name }}»{% endblocktranslate %}">{% translate "Удалить" %}</a>
+            {% endif %}
+        </li>
+        {% empty %}<li class="muted">{% translate "К отчёту пока не прикреплены документы." %}</li>{% endfor %}
+    </ul>
+</section>

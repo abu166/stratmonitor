@@ -1,8 +1,8 @@
 {% extends "layouts/base.html" %}
 {% load i18n ui %}
-{% block title %}{{ event.code }} · {% translate "СтратМонитор" %}{% endblock %}
+{% block title %}{{ event.title }} · {{ tab_label }} · {% translate "СтратМонитор" %}{% endblock %}
 {% block content %}
-<a class="back-link" href="{{ back_url }}">← {% if from_review %}{% translate "Проверка" %}{% else %}{% translate "Мероприятия" %}{% endif %}</a>
+<a class="back-link" href="{{ back_url }}">← {{ back_label }}</a>
 <div class="surface event-header">
     <div class="page-heading">
         <div class="min-w-0"><div class="actions"><span class="muted">{{ event.code }}</span>{% direction_badge event.direction %}</div>
@@ -25,9 +25,9 @@
         <h2>{% translate "Исполнители" %}</h2>
         <ul class="people-list">
         {% for assignment, can_assign in assignments %}
-            <li><strong>{{ assignment.assignable }}</strong>{% if assignment.is_lead %} <span class="badge bg-sky-100 text-sky-800">{% translate "Главный исполнитель" %}</span>{% else %} <span class="badge">{% translate "Соисполнитель" %}</span>{% endif %}
+            <li><strong>{{ assignment.assignable }}</strong>{% if assignment.is_lead %} <span class="badge bg-sky-100 text-sky-800">{% translate "Главный исполнитель" %}</span>{% else %} <span class="badge bg-slate-100 text-slate-700">{% translate "Соисполнитель" %}</span>{% endif %}
                 {% if assignment.responsible_user %}<p class="muted">{% translate "Ответственный сотрудник" %} · {{ assignment.responsible_user }}</p>{% endif %}
-                {% if can_assign %}<a href="{% url 'plan:responsible' event.pk assignment.pk %}">{% translate "Назначить ответственного" %}</a>{% endif %}
+                {% if can_assign %}<a href="{% change_responsible event.pk assignment.pk period.pk from_card=True %}">{% translate "Изменить ответственного" %}</a>{% endif %}
             </li>
         {% empty %}<li class="muted">{% translate "Исполнители не назначены." %}</li>{% endfor %}
         </ul>

@@ -1,0 +1,13 @@
+{% extends "layouts/base.html" %}
+{% load i18n ui %}
+{% block title %}{% translate "Слишком много запросов · СтратМонитор" %}{% endblock %}
+{% block content %}
+<section class="surface space-y-3">
+    <h1>{% translate "Слишком много запросов" %}</h1>
+    {% if retry_after %}
+    <p>{% blocktranslate with wait=retry_after|ru_seconds %}Повторите попытку через {{ wait }}.{% endblocktranslate %}</p>
+    {% else %}<p>{% translate "Уменьшите число файлов и повторите попытку." %}</p>{% endif %}
+    {% if choose_file %}<p>{% translate "Если вы загружали файл, выберите его повторно." %}</p>{% endif %}
+    <a class="button" href="{% if retry_url %}{{ retry_url }}{% else %}{% url 'home' %}{% endif %}">{% translate "Вернуться и повторить" %}</a>
+</section>
+{% endblock %}

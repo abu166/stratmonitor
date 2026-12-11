@@ -6,13 +6,18 @@
 <h1>{% translate "Сопоставление столбцов" %}</h1>
 <p class="muted">{{ batch.original_name }} · {{ batch.get_status_display }}</p>
 {% if batch.summary.exchange %}
-<p class="muted">{% translate "Лист «Обмен» распознан. План и период определяются по каждой строке." %}</p>
+<p class="muted">{% translate "Лист «Обмен» распознан. Выберите план для проверки строк файла." %}</p>
+<form method="post" class="surface form-stack form-width">
+    {% csrf_token %}
+    {% include "components/fields.html" with form=exchange_form %}
+    <div><button class="button primary" type="submit">{% translate "Сохранить план" %}</button></div>
+</form>
 {% endif %}
 {% if preview_form %}
 <form method="post" action="{% url 'import_generate_preview' batch.pk %}" class="surface form-stack form-width">
     {% csrf_token %}
     {% include "components/fields.html" with form=preview_form %}
-    <div><button class="button primary" type="submit">{% translate "Сформировать предпросмотр" %}</button></div>
+    <div><button class="button primary" type="submit">{% if preview_form.preview_key.value %}{% translate "Сформировать предпросмотр заново" %}{% else %}{% translate "Сформировать предпросмотр" %}{% endif %}</button></div>
 </form>
 {% endif %}
 {% if select %}

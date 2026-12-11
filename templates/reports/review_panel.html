@@ -1,16 +1,19 @@
 {% load i18n ui %}
 <section id="review" class="surface space-y-4">
     <h2>{% translate "Проверка ДСК" %}</h2>
+    {% for message in messages %}{% if "review-feedback" in message.tags %}<p class="flash" role="status">{{ message }}</p>{% endif %}{% endfor %}
     {% if status_form %}
     {% url 'plan:reports:status' event.pk period.pk as status_url %}
     <form method="post" action="{{ status_url|keep_origin:origin }}" class="form-stack form-width">
         {% csrf_token %}
+        {% include "components/error_summary.html" with form=status_form %}
         {{ status_form.non_field_errors }}
-        <fieldset class="space-y-2">
+        <fieldset id="{{ status_form.status.auto_id }}" class="space-y-2" tabindex="-1" aria-describedby="status-guidance{% if status_form.status.errors %} id_status-status_error{% endif %}"{% if status_form.status.errors %} aria-invalid="true"{% endif %}>
             <legend class="font-semibold">{{ status_form.status.label }}</legend>
+            <p id="status-guidance" class="muted">{% translate "Для статусов «ЧАСТИЧНО ИСПОЛНЕНО» и «НЕ ИСПОЛНЕНО» укажите комментарий. При изменении присвоенного статуса укажите причину." %}</p>
             <div class="actions">
                 {% for radio in status_form.status %}
-                <label for="{{ radio.id_for_label }}" class="flex cursor-pointer items-center gap-1">{{ radio.tag }}{% status_badge radio.data.value %}</label>
+                <label for="{{ radio.id_for_label }}" class="status-option">{{ radio.tag }}{% status_badge radio.data.value %}</label>
                 {% endfor %}
             </div>
             {{ status_form.status.errors }}
@@ -26,6 +29,7 @@
     {% url 'plan:reports:return' event.pk period.pk as return_url %}
     <form method="post" action="{{ return_url|keep_origin:origin }}" class="form-stack form-width border-t border-slate-200 pt-4">
         {% csrf_token %}{% include "components/fields.html" with form=return_form %}
+        <p class="muted">{% translate "Для возврата отчёта укажите, что нужно доработать." %}</p>
         <div><button type="submit" class="button">{% translate "Вернуть на доработку" %}</button></div>
     </form>
     {% endif %}

@@ -9,6 +9,7 @@
     <script type="module" src="{% static 'dist/app.js' %}"></script>
 </head>
 <body class="bg-slate-50 text-slate-900">
+<a class="skip-link" href="#content">{% translate "Перейти к основному содержанию" %}</a>
 {% if user.is_authenticated %}
 <div class="app-shell" x-data="siteNavigation" @keydown.escape.window="dismiss" @keydown.tab.window="trapFocus">
     <button class="mobile-overlay md:hidden" type="button" x-cloak x-show="opened" @click="close" tabindex="-1" aria-label="{% translate 'Закрыть меню' %}"></button>
@@ -45,11 +46,13 @@
                 </div>
             </details>
         </header>
-        <main class="app-content" id="content">
+        <main class="app-content" id="content" tabindex="-1">
 {% else %}
-<main class="auth-shell" id="content">
+<main class="auth-shell" id="content" tabindex="-1">
 {% endif %}
-            {% for message in messages %}<p class="flash {{ message.tags }}" role="status">{{ message }}</p>{% endfor %}
+            {% for message in messages %}
+                {% if not review_panel or "review-feedback" not in message.tags %}<p class="flash {{ message.tags }}" role="status">{{ message }}</p>{% endif %}
+            {% endfor %}
             {% block content %}{% endblock %}
         </main>
 {% if user.is_authenticated %}</div></div>{% endif %}

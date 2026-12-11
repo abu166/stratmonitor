@@ -1,19 +1,21 @@
 {% load i18n ui %}
 {% include "reports/period_selector.html" %}
 {% if period %}
-{% for error in report_errors %}<p class="flash error" role="alert">{{ error }}</p>{% endfor %}
+{% for error in report_errors %}<p class="flash error" role="alert" tabindex="-1" data-error-summary>{{ error }}</p>{% endfor %}
 <section class="surface space-y-4">
+    <h2>{% blocktranslate %}Отчёт за {{ period }}{% endblocktranslate %}</h2>
     <div class="actions">
         {% if report.pk %}{% report_state_badge report.state %}{% else %}{% report_state_badge None %}{% endif %}{% status_badge report.execution_status %}
-        {% deadline_badge deadline %}
-        {% if period.closed_at %}<span class="badge bg-slate-100 text-slate-700">{% translate "Период закрыт" %}</span>{% endif %}
+        {% if show_submission_timing %}{% submitted_badge submitted_late %}{% endif %}
     </div>
     <dl class="key-values">
+        <dt>{% translate "Сдать отчёт до" %}</dt>
+        <dd>{% if awaiting_submission %}{% deadline_badge deadline %}{% else %}{{ deadline|date:"d.m.Y" }}{% endif %}</dd>
         {% if not event.is_binary and progress is not None %}
-        <dt>{% translate "Прогресс" %}</dt><dd>{{ progress|ru_number }} %</dd>
+        <dt>{% translate "Прогресс" %}</dt><dd>{{ progress|ru_percent }}</dd>
         {% endif %}
         {% if report.submitted_at %}
-        <dt>{% translate "Отправлен" %}</dt><dd>{{ report.submitted_at|date:"d.m.Y H:i" }} · {{ report.submitted_by }}{% if submitted_late %} · {% translate "С опозданием" %}{% endif %}</dd>
+        <dt>{% translate "Отправлен" %}</dt><dd>{{ report.submitted_at|date:"d.m.Y H:i" }} · {{ report.submitted_by }}</dd>
         {% endif %}
         {% if report.return_comment %}
         <dt>{% translate "Комментарий для доработки" %}</dt><dd>{{ report.return_comment|linebreaksbr }}</dd>
@@ -22,17 +24,27 @@
         <dt>{% translate "Комментарий к статусу" %}</dt><dd>{{ report.status_comment|linebreaksbr }}</dd>
         {% endif %}
     </dl>
+    {% include "reports/attached.html" %}
+    {% if conflict_values %}{% include "reports/conflict.html" %}{% endif %}
     {% if editable %}
     {% url 'plan:reports:draft' event.pk period.pk as draft_url %}
-    <form method="post" enctype="multipart/form-data" action="{{ draft_url|keep_origin:origin }}" class="form-stack form-width">
+    {{ upload_budget|json_script:"report-upload-budget" }}
+    <form method="post" enctype="multipart/form-data" action="{{ draft_url|keep_origin:origin }}" class="form-stack form-width" data-report-upload>
         {% csrf_token %}{% include "components/fields.html" with form=draft_form %}
         <div class="actions">
+            {% if conflict_values %}
+            <button type="submit" class="button primary">{% translate "Перенести мои изменения" %}</button>
+            {% else %}
             <button type="submit" class="button">{% translate "Сохранить черновик" %}</button>
             {% if submittable %}
             {% url 'plan:reports:submit' event.pk period.pk as submit_url %}
             <button type="submit" class="button primary" formaction="{{ submit_url|keep_origin:origin }}">{% translate "Отправить на проверку" %}</button>
             {% else %}<p class="muted">{% blocktranslate with date=period.submission_opens_on|date:"d.m.Y" %}Приём отчётов начнётся {{ date }}.{% endblocktranslate %}</p>{% endif %}
+            {% endif %}
         </div>
+        {% if submittable and not conflict_values %}
+        <p class="muted">{% blocktranslate %}Будет отправлен отчёт за период «{{ period }}». После отправки редактирование станет доступно, если ДСК вернёт отчёт.{% endblocktranslate %}</p>
+        {% endif %}
     </form>
     {% elif report.pk %}
     <dl class="key-values">

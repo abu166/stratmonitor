@@ -20,6 +20,7 @@
 }
 
 @layer components {
+    .skip-link { @apply sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-white focus:p-3; }
     .app-shell { @apply min-h-screen md:grid md:grid-cols-[15rem_minmax(0,1fr)]; }
     .app-main { @apply min-w-0; }
     .sidebar { @apply fixed inset-y-0 left-0 z-40 flex w-60 -translate-x-full flex-col bg-navy text-white transition-transform md:sticky md:top-0 md:h-screen; }
@@ -30,10 +31,11 @@
     .brand { @apply flex min-w-0 items-center gap-2.5 text-lg font-semibold tracking-tight text-inherit hover:no-underline; }
     .brand-mark { @apply inline-grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-xs font-bold text-white; }
     .sidebar-nav { @apply overflow-y-auto px-3 py-4; }
-    .sidebar-nav a { @apply block rounded-lg px-3 py-2.5 text-sm text-slate-100 hover:bg-white/10 hover:no-underline; }
+    .sidebar-nav a { @apply flex min-h-11 items-center rounded-lg px-3 py-2.5 text-sm text-slate-100 hover:bg-white/10 hover:no-underline; }
     .sidebar-nav a[aria-current="page"] { @apply border-l-2 border-sky-300 bg-white/15 font-semibold; }
     .topbar { @apply relative z-20 flex min-h-16 items-center justify-end gap-4 border-b border-slate-200 bg-white px-4 md:px-8; }
-    .icon-button { @apply inline-grid size-9 min-w-9 place-items-center rounded-lg border border-slate-400/55 text-lg; }
+    .icon-button { @apply inline-grid size-11 min-w-11 place-items-center rounded-lg border border-slate-500 text-lg md:size-9 md:min-w-9; }
+    .sidebar .icon-button { @apply border-slate-300; }
     .notification-indicator { @apply flex shrink-0 items-center gap-1.5; }
     .bell { @apply relative inline-block h-4 w-3.5 rounded-t-full border-2 border-navy; }
     .bell::after { @apply absolute -bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-navy content-['']; }
@@ -45,7 +47,7 @@
     .calendar-table td { @apply px-3 py-2 md:h-24 md:border-r md:border-slate-200 md:px-1; }
     .calendar-table th { @apply px-1; }
     .user-menu { @apply relative min-w-0; }
-    .user-menu summary { @apply flex min-w-0 max-w-60 list-none items-center gap-2 text-sm font-semibold text-navy; }
+    .user-menu summary { @apply flex min-h-11 min-w-0 max-w-60 list-none items-center gap-2 text-sm font-semibold text-navy md:min-h-0; }
     .user-menu summary::-webkit-details-marker { display: none; }
     .user-menu summary span:first-child { @apply truncate; }
     .user-menu-popover { @apply absolute top-9 right-0 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-lg; }
@@ -62,9 +64,12 @@
     .form-width { @apply max-w-2xl; }
     .field { @apply min-w-0; }
     .field label { @apply mb-1 block text-sm font-medium text-slate-800; }
-    .field :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]) { @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900; }
+    .field :is(input,select,textarea):not([type="checkbox"]):not([type="radio"]) { @apply w-full rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm text-slate-900; }
     .field input[type="color"] { @apply min-h-10; }
     .field input[type="checkbox"] { @apply size-4 accent-navy; }
+    .status-option { @apply inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-500 px-2; }
+    .status-option:has(:checked) { @apply border-navy bg-sky-50 ring-2 ring-navy; }
+    .status-option input[type="radio"] { @apply size-4 shrink-0 appearance-auto accent-navy; }
     .field textarea { @apply min-h-24; }
     .help, .muted { @apply text-sm text-slate-600; }
     .help ul { @apply list-disc pl-5; }
@@ -72,10 +77,12 @@
     .flash { @apply rounded-lg bg-sky-50 p-3 text-navy; }
     .flash.error { @apply bg-rose-50; }
     .actions { @apply flex flex-wrap items-center gap-2; }
-    .button { @apply inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-navy hover:bg-slate-100 hover:no-underline disabled:cursor-not-allowed disabled:opacity-50; }
+    .button { @apply inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-slate-500 bg-white px-3 py-2 text-sm font-semibold text-navy hover:bg-slate-100 hover:no-underline disabled:cursor-not-allowed disabled:opacity-50 md:min-h-10; }
     .button.primary { @apply border-navy bg-navy text-white hover:bg-blue-900; }
     .button.danger { @apply border-rose-800 bg-rose-800 text-white hover:bg-rose-900; }
-    .button.compact { @apply min-h-8 px-2.5 py-1; }
+    .button.compact { @apply px-2.5 py-1 md:min-h-8; }
+    .dashboard-filters > summary { @apply mb-2 md:hidden; }
+    .dashboard-filters > summary::-webkit-details-marker { display: none; }
     .filter-grid { @apply grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4; }
     .filters { @apply space-y-3; }
     .table-wrap { @apply overflow-x-auto p-0 md:p-0; }
@@ -86,7 +93,7 @@
     .badge { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-snug font-semibold; }
     .direction-dot { @apply size-2.5 shrink-0 rounded-full; }
     .tabs { @apply flex flex-wrap gap-x-4 gap-y-1 border-b border-slate-200; }
-    .tabs a { @apply border-b-2 border-transparent px-1 py-2 text-sm font-semibold hover:no-underline; }
+    .tabs a { @apply inline-flex min-h-11 min-w-11 items-center justify-center border-b-2 border-transparent px-1 py-2 text-sm font-semibold hover:no-underline md:min-h-0 md:min-w-0; }
     .tabs a[aria-current="page"] { @apply border-accent text-navy; }
     .pagination { @apply flex flex-wrap items-center justify-center gap-3 text-sm text-slate-700; }
     .empty-state { @apply rounded-xl border border-dashed border-slate-300 bg-white px-4 py-6 text-center text-sm text-slate-600; }

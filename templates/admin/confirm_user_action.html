@@ -1,0 +1,13 @@
+{% extends "layouts/base.html" %}
+{% load i18n %}
+{% block title %}{% translate "Подтверждение действия · СтратМонитор" %}{% endblock %}
+{% block content %}
+{% if password %}
+    {% translate "Отправить ссылку «Установить пароль»" as title %}
+    {% blocktranslate asvar prompt with name=target.get_full_name %}Отправить ссылку для пользователя «{{ name }}»? Действующие сеансы завершатся, ранее отправленные ссылки перестанут действовать.{% endblocktranslate %}
+{% else %}
+    {% translate "Завершить все сеансы" as title %}
+    {% blocktranslate asvar prompt with name=target.get_full_name %}Завершить все сеансы пользователя «{{ name }}»? Ему потребуется войти снова.{% endblocktranslate %}
+{% endif %}
+{% include "components/confirm.html" with button_label=title %}
+{% endblock %}

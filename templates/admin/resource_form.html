@@ -2,8 +2,10 @@
 {% load i18n l10n %}
 {% block title %}{{ resource.singular }} · {% translate "СтратМонитор" %}{% endblock %}
 {% block content %}
+{% if resource.namespace == "adminpanel" %}{% include "admin/nav.html" %}{% endif %}
 <a class="back-link" href="{% url resource.list_url %}">← {{ resource.title }}</a>
 <h1>{% if object %}{{ object }}{% else %}{{ resource.singular }}{% endif %}</h1>
+{% if form.show_responsible_guidance %}<p><a href="{% url 'plan:index' %}?executor={{ object.pk|unlocalize }}">{% translate "Мероприятия этого сотрудника" %}</a></p>{% endif %}
 <form class="surface form-stack form-width" method="post">
     {% csrf_token %}
     {% if deleting %}<p>{% translate "Удалить эту запись?" %}</p>{% endif %}
@@ -15,13 +17,11 @@
     </div>
 </form>
 {% if object and resource.slug == "users" and not deleting %}
+<div class="actions">
 {% if object.is_active %}
-<form class="mt-4" method="post" action="{% url 'adminpanel:password_link' object.pk %}">
-    {% csrf_token %}<input type="hidden" name="revision" value="{{ object.revision|unlocalize }}"><button class="button" type="submit">{% translate "Отправить ссылку «Установить пароль»" %}</button>
-</form>
+<a class="button" href="{% url 'adminpanel:confirm_password_link' object.pk %}">{% translate "Отправить ссылку «Установить пароль»" %}</a>
 {% endif %}
-<form class="mt-4" method="post" action="{% url 'adminpanel:end_sessions' object.pk %}">
-    {% csrf_token %}<input type="hidden" name="revision" value="{{ object.revision|unlocalize }}"><button class="button" type="submit">{% translate "Завершить все сеансы" %}</button>
-</form>
+<a class="button" href="{% url 'adminpanel:confirm_end_sessions' object.pk %}">{% translate "Завершить все сеансы" %}</a>
+</div>
 {% endif %}
 {% endblock %}

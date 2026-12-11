@@ -1,4 +1,7 @@
 {% load i18n %}
+{% if collapsible %}<details class="dashboard-filters" data-responsive-filters open>
+    <summary class="button">{% translate "Фильтры" %}</summary>
+{% endif %}
 <form method="get" class="surface filters">
     <div class="filter-grid">
         {% include "components/fields.html" with form=form %}
@@ -8,3 +11,4 @@
         <a class="button" href="?">{% translate "Сбросить" %}</a>
     </div>
 </form>
+{% if collapsible %}</details>{% endif %}

@@ -1,3 +1,4 @@
+{% include "components/error_summary.html" %}
 {{ form.non_field_errors }}
 {% for hidden in form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
 {% for field in form.visible_fields %}

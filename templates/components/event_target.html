@@ -1,2 +1,2 @@
 {% load ui %}
-{% if event.is_binary %}{{ event.get_target_type_display }}{% else %}{{ event.target_value|ru_number }}{% if event.target_value is not None and event.unit %} {{ event.unit }}{% endif %}{% endif %}
+{% if event.is_binary %}{{ event.get_target_type_display }}{% else %}{{ event.target_value|ru_number }}{% if event.target_value is not None and event.unit %} {{ event.unit }}{% endif %}{% endif %}

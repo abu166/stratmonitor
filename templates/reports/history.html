@@ -2,6 +2,7 @@
 {% for history_period in history_periods %}
 <section class="surface space-y-3">
     <h2><a href="{% querystring period=history_period.pk tab=None before=None page=None %}">{{ history_period }}</a></h2>
+    <p class="muted">{{ history_period.date_range }} · {{ history_period.intake_label }}</p>
     {% for record in history_period.event_reports %}
     <div class="actions">{% report_state_badge record.state %}{% status_badge record.execution_status %}</div>
     {% if record.status_history.all %}
