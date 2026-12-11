@@ -1,0 +1,14 @@
+{
+  "audit_sort": "5 0 222 SCAN audit_logs USING INDEX audit_recent",
+  "audit_deep_page": "8 0 222 SCAN audit_logs USING INDEX audit_recent",
+  "audit_action_choices": "7 0 216 SCAN audit_logs\n9 0 0 USE TEMP B-TREE FOR DISTINCT",
+  "audit_action_date_filter": "5 0 222 SCAN audit_logs USING INDEX audit_recent",
+  "audit_action_range_filter": "5 0 202 SEARCH audit_logs USING INDEX audit_recent (created_at>?)",
+  "audit_action_date_count_input": "2 0 216 SCAN audit_logs",
+  "audit_event_journal": "5 0 222 SCAN audit_logs USING INDEX audit_recent",
+  "chat_poll": "6 0 50 SEARCH event_messages USING INDEX event_messages_event_id_b87c56bb (event_id=? AND rowid>?)\n15 0 45 SEARCH users USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN",
+  "notification_recent": "6 0 61 SEARCH notifications USING INDEX notification_recent (user_id=?)\n18 0 0 LIST SUBQUERY 1\n22 18 212 SCAN U0 USING INDEX live_event_deadline\n29 18 0 CREATE BLOOM FILTER\n42 0 0 CORRELATED SCALAR SUBQUERY 3\n47 42 61 SEARCH V0 USING INDEX notification_digest_entries_notification_id_99fb67b5 (notification_id=?)\n55 42 0 LIST SUBQUERY 2\n59 55 212 SCAN U0 USING INDEX live_event_deadline\n66 55 0 CREATE BLOOM FILTER\n80 0 45 SEARCH personal_events USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN",
+  "notification_unread_count_input": "4 0 61 SEARCH notifications USING INDEX notification_unread (user_id=? AND read_at=?)\n17 0 0 LIST SUBQUERY 1\n21 17 212 SCAN U0 USING INDEX live_event_deadline\n28 17 0 CREATE BLOOM FILTER\n41 0 0 CORRELATED SCALAR SUBQUERY 3\n46 41 61 SEARCH V0 USING INDEX notification_digest_entries_notification_id_99fb67b5 (notification_id=?)\n54 41 0 LIST SUBQUERY 2\n58 54 212 SCAN U0 USING INDEX live_event_deadline\n65 54 0 CREATE BLOOM FILTER\n79 0 45 SEARCH personal_events USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN",
+  "event_deadline": "4 0 152 SEARCH events USING INDEX live_event_deadline (deadline>? AND deadline<?)\n32 0 0 USE TEMP B-TREE FOR ORDER BY",
+  "review_period": "5 0 62 SEARCH event_reports USING INDEX report_review_queue (state=?)"
+}

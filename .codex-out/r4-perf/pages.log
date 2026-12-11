@@ -1,0 +1,181 @@
+Visible events {'dsk': 400, 'admin': 400, 'leader': 400, 'rector': 80, 'head': 30, 'staff': 71}
+DB counts {'Department': 40, 'User': 600, 'Event': 400, 'ReportingPeriod': 20, 'EventReport': 8000, 'Attachment': 15000, 'AuditLog': 200000, 'EventMessage': 50000, 'Notification': 100000} hot thread 5113
+Dashboard / analytics     dsk       19     240.20 ms 200
+Dashboard filtered        dsk       21      38.39 ms 200
+Events page 1             dsk       14      20.85 ms 200
+Events filtered + p2      dsk       15      22.98 ms 200
+Events unit + period      dsk       16      22.37 ms 200
+Event detail / report     dsk       16      13.71 ms 200
+Report form / selected    dsk       16      13.47 ms 200
+Event history             dsk       17      15.25 ms 200
+Event documents           dsk       16      16.62 ms 200
+Event journal             dsk       16     171.35 ms 200
+Review queue              dsk       12      16.54 ms 200
+Review period + unit      dsk       15      16.08 ms 200
+My tasks                  dsk        5       6.43 ms 403
+Calendar month            dsk       15      54.76 ms 200
+Chat thread latest        dsk       15      14.22 ms 200
+Chat thread older         dsk       15      14.04 ms 200
+Chat poll idle            dsk        5       2.01 ms 200
+Chat poll backlog         dsk        5       9.11 ms 200
+Contacts staff p2         dsk        9      10.34 ms 200
+Contacts departments      dsk        9       9.80 ms 200
+Contacts important        dsk        9       8.37 ms 200
+Notifications bell data   dsk        2       3.47 ms 
+Admin users               dsk        5       6.70 ms 403
+Audit page 1              dsk       11      95.19 ms 200
+Audit date + action       dsk       11     195.07 ms 200
+Audit deep page           dsk       11     141.88 ms 200
+Export list empty         dsk       10      12.26 ms 200
+Import list empty         dsk        8       8.60 ms 200
+Dashboard / analytics     admin     19     235.84 ms 200
+Dashboard filtered        admin     21      38.75 ms 200
+Events page 1             admin     14      19.79 ms 200
+Events filtered + p2      admin     15      21.60 ms 200
+Events unit + period      admin     16      22.03 ms 200
+Event detail / report     admin     17      12.85 ms 200
+Report form / selected    admin     17      12.63 ms 200
+Event history             admin     18      15.86 ms 200
+Event documents           admin     17      17.52 ms 200
+Event journal             admin     17     171.49 ms 200
+Review queue              admin      5       6.04 ms 403
+Review period + unit      admin      5       5.91 ms 403
+My tasks                  admin      5       5.83 ms 403
+Calendar month            admin     15      54.69 ms 200
+Chat thread latest        admin     16      13.71 ms 200
+Chat thread older         admin     16      13.55 ms 200
+Chat poll idle            admin      5       2.63 ms 200
+Chat poll backlog         admin      5       9.61 ms 200
+Contacts staff p2         admin      9      10.06 ms 200
+Contacts departments      admin      9       9.28 ms 200
+Contacts important        admin      9       7.80 ms 200
+Notifications bell data   admin      2       3.19 ms 
+Admin users               admin      9      12.24 ms 200
+Audit page 1              admin     11      85.42 ms 200
+Audit date + action       admin     11     196.25 ms 200
+Audit deep page           admin     11     144.56 ms 200
+Export list empty         admin      5       5.88 ms 403
+Import list empty         admin      5       5.99 ms 403
+Dashboard / analytics     leader    19     235.17 ms 200
+Dashboard filtered        leader    21      38.67 ms 200
+Events page 1             leader    14      20.44 ms 200
+Events filtered + p2      leader    15      21.95 ms 200
+Events unit + period      leader    16      21.21 ms 200
+Event detail / report     leader    16      11.24 ms 200
+Report form / selected    leader    16      11.45 ms 200
+Event history             leader    17      13.89 ms 200
+Event documents           leader    16      16.41 ms 200
+Event journal             leader    16     172.35 ms 200
+Review queue              leader     5       5.80 ms 403
+Review period + unit      leader     5       5.91 ms 403
+My tasks                  leader     5       5.72 ms 403
+Calendar month            leader    15      55.55 ms 200
+Chat thread latest        leader    15      13.27 ms 200
+Chat thread older         leader    15      13.19 ms 200
+Chat poll idle            leader     5       2.37 ms 200
+Chat poll backlog         leader     5       9.16 ms 200
+Contacts staff p2         leader     9       9.99 ms 200
+Contacts departments      leader     9       9.14 ms 200
+Contacts important        leader     9       7.87 ms 200
+Notifications bell data   leader     2       3.34 ms 
+Admin users               leader     5       5.98 ms 403
+Audit page 1              leader     5       6.07 ms 403
+Audit date + action       leader     5       5.55 ms 403
+Audit deep page           leader     5       5.82 ms 403
+Export list empty         leader    10      11.17 ms 200
+Import list empty         leader     5       5.62 ms 403
+Dashboard / analytics     rector    19      68.09 ms 200
+Dashboard filtered        rector    21      31.40 ms 200
+Events page 1             rector    14      23.64 ms 200
+Events filtered + p2      rector    15      25.10 ms 200
+Events unit + period      rector    16      23.64 ms 200
+Event detail / report     rector    18      16.34 ms 200
+Report form / selected    rector    18      17.66 ms 200
+Event history             rector    18      19.47 ms 200
+Event documents           rector    18      20.77 ms 200
+Event journal             rector    17     171.86 ms 200
+Review queue              rector     5       7.79 ms 403
+Review period + unit      rector     5       8.24 ms 403
+My tasks                  rector    16      35.14 ms 200
+Calendar month            rector    15      27.86 ms 200
+Chat thread latest        rector    16      18.38 ms 200
+Chat thread older         rector    16      18.37 ms 200
+Chat poll idle            rector     5       4.19 ms 200
+Chat poll backlog         rector     5      10.90 ms 200
+Contacts staff p2         rector     9      12.34 ms 200
+Contacts departments      rector     9      11.03 ms 200
+Contacts important        rector     9       9.94 ms 200
+Notifications bell data   rector     2       5.39 ms 
+Admin users               rector     5       8.43 ms 403
+Audit page 1              rector     5       7.85 ms 403
+Audit date + action       rector     5       8.55 ms 403
+Audit deep page           rector     5       8.03 ms 403
+Export list empty         rector     5       8.38 ms 403
+Import list empty         rector     5       8.09 ms 403
+Dashboard / analytics     head      19      40.98 ms 200
+Dashboard filtered        head      21      42.98 ms 200
+Events page 1             head      14      22.67 ms 200
+Events filtered + p2      head      15      22.17 ms 200
+Events unit + period      head      16      24.26 ms 200
+Event detail / report     head      18      16.90 ms 200
+Report form / selected    head      18      16.78 ms 200
+Event history             head      18      18.62 ms 200
+Event documents           head      18      20.25 ms 200
+Event journal             head      17     173.19 ms 200
+Review queue              head       5       7.71 ms 403
+Review period + unit      head       5       7.43 ms 403
+My tasks                  head      16      34.86 ms 200
+Calendar month            head      15      21.94 ms 200
+Chat thread latest        head      16      17.12 ms 200
+Chat thread older         head      16      17.67 ms 200
+Chat poll idle            head       5       3.89 ms 200
+Chat poll backlog         head       5      11.24 ms 200
+Contacts staff p2         head       9      11.85 ms 200
+Contacts departments      head       9      10.99 ms 200
+Contacts important        head       9       9.61 ms 200
+Notifications bell data   head       2       5.40 ms 
+Admin users               head       5       7.87 ms 403
+Audit page 1              head       5       8.09 ms 403
+Audit date + action       head       5       7.86 ms 403
+Audit deep page           head       5       8.09 ms 403
+Export list empty         head       5       7.50 ms 403
+Import list empty         head       5       7.64 ms 403
+Dashboard / analytics     staff     19      67.82 ms 200
+Dashboard filtered        staff     21      44.64 ms 200
+Events page 1             staff     14      25.86 ms 200
+Events filtered + p2      staff     15      26.99 ms 200
+Events unit + period      staff     16      26.99 ms 200
+Event detail / report     staff     18      17.92 ms 200
+Report form / selected    staff     18      17.47 ms 200
+Event history             staff     18      18.36 ms 200
+Event documents           staff     18      20.84 ms 200
+Event journal             staff     17     175.83 ms 200
+Review queue              staff      5       8.08 ms 403
+Review period + unit      staff      5       7.88 ms 403
+My tasks                  staff     16      35.63 ms 200
+Calendar month            staff     15      27.03 ms 200
+Chat thread latest        staff     16      17.35 ms 200
+Chat thread older         staff     16      18.02 ms 200
+Chat poll idle            staff      5       4.07 ms 200
+Chat poll backlog         staff      5      10.96 ms 200
+Contacts staff p2         staff      9      11.77 ms 200
+Contacts departments      staff      9      10.99 ms 200
+Contacts important        staff      9       9.35 ms 200
+Notifications bell data   staff      2       5.09 ms 
+Admin users               staff      5       8.30 ms 403
+Audit page 1              staff      5       7.59 ms 403
+Audit date + action       staff      5       8.13 ms 403
+Audit deep page           staff      5       8.16 ms 403
+Export list empty         staff      5       7.95 ms 403
+Import list empty         staff      5       8.51 ms 403
+Traceback (most recent call last):
+  File "/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/.codex-out/r4-perf/bench.py", line 474, in <module>
+    main()
+    ~~~~^^
+  File "/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/.codex-out/r4-perf/bench.py", line 469, in main
+    benchmark(root, *seed(root))
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/.codex-out/r4-perf/bench.py", line 378, in benchmark
+    values = {"mapping_key": batch.summary["mapping_key"]}
+                             ~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+KeyError: 'mapping_key'

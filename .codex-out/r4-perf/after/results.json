@@ -1,0 +1,8102 @@
+[
+  {
+    "case": "Dashboard / analytics",
+    "role": "dsk",
+    "queries": 19,
+    "ms": 65.911,
+    "cpu_ms": 52.948,
+    "sql_ms_execute": 12.165,
+    "status": 200,
+    "bytes": 61827,
+    "samples": [
+      {
+        "queries": 19,
+        "ms": 65.911,
+        "cpu_ms": 52.948,
+        "sql_ms_execute": 12.165,
+        "status": 200,
+        "bytes": 61827
+      },
+      {
+        "queries": 19,
+        "ms": 91.937,
+        "cpu_ms": 56.789,
+        "sql_ms_execute": 23.762,
+        "status": 200,
+        "bytes": 61827
+      },
+      {
+        "queries": 19,
+        "ms": 53.459,
+        "cpu_ms": 52.87,
+        "sql_ms_execute": 11.906,
+        "status": 200,
+        "bytes": 61827
+      }
+    ]
+  },
+  {
+    "case": "Dashboard filtered",
+    "role": "dsk",
+    "queries": 21,
+    "ms": 53.424,
+    "cpu_ms": 34.574,
+    "sql_ms_execute": 6.324,
+    "status": 200,
+    "bytes": 36749,
+    "samples": [
+      {
+        "queries": 21,
+        "ms": 65.719,
+        "cpu_ms": 34.418,
+        "sql_ms_execute": 15.921,
+        "status": 200,
+        "bytes": 36749
+      },
+      {
+        "queries": 21,
+        "ms": 53.424,
+        "cpu_ms": 34.574,
+        "sql_ms_execute": 6.324,
+        "status": 200,
+        "bytes": 36749
+      },
+      {
+        "queries": 21,
+        "ms": 29.654,
+        "cpu_ms": 29.309,
+        "sql_ms_execute": 5.36,
+        "status": 200,
+        "bytes": 36749
+      }
+    ]
+  },
+  {
+    "case": "Events page 1",
+    "role": "dsk",
+    "queries": 14,
+    "ms": 25.62,
+    "cpu_ms": 22.239,
+    "sql_ms_execute": 3.81,
+    "status": 200,
+    "bytes": 37100,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 25.62,
+        "cpu_ms": 22.239,
+        "sql_ms_execute": 3.81,
+        "status": 200,
+        "bytes": 37100
+      },
+      {
+        "queries": 14,
+        "ms": 22.36,
+        "cpu_ms": 22.181,
+        "sql_ms_execute": 4.111,
+        "status": 200,
+        "bytes": 37100
+      },
+      {
+        "queries": 14,
+        "ms": 28.835,
+        "cpu_ms": 25.521,
+        "sql_ms_execute": 4.009,
+        "status": 200,
+        "bytes": 37100
+      }
+    ]
+  },
+  {
+    "case": "Events filtered + p2",
+    "role": "dsk",
+    "queries": 15,
+    "ms": 46.399,
+    "cpu_ms": 27.541,
+    "sql_ms_execute": 8.332,
+    "status": 200,
+    "bytes": 42629,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 55.624,
+        "cpu_ms": 27.868,
+        "sql_ms_execute": 4.673,
+        "status": 200,
+        "bytes": 42629
+      },
+      {
+        "queries": 15,
+        "ms": 24.014,
+        "cpu_ms": 23.554,
+        "sql_ms_execute": 4.368,
+        "status": 200,
+        "bytes": 42629
+      },
+      {
+        "queries": 15,
+        "ms": 46.399,
+        "cpu_ms": 27.541,
+        "sql_ms_execute": 8.332,
+        "status": 200,
+        "bytes": 42629
+      }
+    ]
+  },
+  {
+    "case": "Events unit + period",
+    "role": "dsk",
+    "queries": 16,
+    "ms": 50.18,
+    "cpu_ms": 26.501,
+    "sql_ms_execute": 5.389,
+    "status": 200,
+    "bytes": 38036,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 50.266,
+        "cpu_ms": 27.459,
+        "sql_ms_execute": 9.468,
+        "status": 200,
+        "bytes": 38036
+      },
+      {
+        "queries": 16,
+        "ms": 50.18,
+        "cpu_ms": 26.501,
+        "sql_ms_execute": 5.389,
+        "status": 200,
+        "bytes": 38036
+      },
+      {
+        "queries": 16,
+        "ms": 23.274,
+        "cpu_ms": 23.155,
+        "sql_ms_execute": 4.076,
+        "status": 200,
+        "bytes": 38036
+      }
+    ]
+  },
+  {
+    "case": "Event detail / report",
+    "role": "dsk",
+    "queries": 15,
+    "ms": 17.14,
+    "cpu_ms": 15.837,
+    "sql_ms_execute": 2.861,
+    "status": 200,
+    "bytes": 17099,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 17.14,
+        "cpu_ms": 15.837,
+        "sql_ms_execute": 2.861,
+        "status": 200,
+        "bytes": 17099
+      },
+      {
+        "queries": 15,
+        "ms": 16.726,
+        "cpu_ms": 15.179,
+        "sql_ms_execute": 2.808,
+        "status": 200,
+        "bytes": 17099
+      },
+      {
+        "queries": 15,
+        "ms": 18.85,
+        "cpu_ms": 18.454,
+        "sql_ms_execute": 2.816,
+        "status": 200,
+        "bytes": 17099
+      }
+    ]
+  },
+  {
+    "case": "Report form / selected",
+    "role": "dsk",
+    "queries": 15,
+    "ms": 14.484,
+    "cpu_ms": 14.379,
+    "sql_ms_execute": 2.499,
+    "status": 200,
+    "bytes": 17224,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 14.484,
+        "cpu_ms": 14.379,
+        "sql_ms_execute": 2.499,
+        "status": 200,
+        "bytes": 17224
+      },
+      {
+        "queries": 15,
+        "ms": 14.255,
+        "cpu_ms": 14.15,
+        "sql_ms_execute": 2.536,
+        "status": 200,
+        "bytes": 17224
+      },
+      {
+        "queries": 15,
+        "ms": 47.058,
+        "cpu_ms": 18.392,
+        "sql_ms_execute": 4.87,
+        "status": 200,
+        "bytes": 17224
+      }
+    ]
+  },
+  {
+    "case": "Event history",
+    "role": "dsk",
+    "queries": 16,
+    "ms": 26.3,
+    "cpu_ms": 17.858,
+    "sql_ms_execute": 3.301,
+    "status": 200,
+    "bytes": 23377,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 32.715,
+        "cpu_ms": 23.948,
+        "sql_ms_execute": 3.434,
+        "status": 200,
+        "bytes": 23377
+      },
+      {
+        "queries": 16,
+        "ms": 26.3,
+        "cpu_ms": 17.858,
+        "sql_ms_execute": 3.301,
+        "status": 200,
+        "bytes": 23377
+      },
+      {
+        "queries": 16,
+        "ms": 20.858,
+        "cpu_ms": 16.841,
+        "sql_ms_execute": 3.153,
+        "status": 200,
+        "bytes": 23377
+      }
+    ]
+  },
+  {
+    "case": "Event documents",
+    "role": "dsk",
+    "queries": 18,
+    "ms": 15.556,
+    "cpu_ms": 14.368,
+    "sql_ms_execute": 3.799,
+    "status": 200,
+    "bytes": 14778,
+    "samples": [
+      {
+        "queries": 18,
+        "ms": 16.975,
+        "cpu_ms": 14.773,
+        "sql_ms_execute": 2.748,
+        "status": 200,
+        "bytes": 14778
+      },
+      {
+        "queries": 18,
+        "ms": 14.771,
+        "cpu_ms": 14.179,
+        "sql_ms_execute": 2.951,
+        "status": 200,
+        "bytes": 14778
+      },
+      {
+        "queries": 18,
+        "ms": 15.556,
+        "cpu_ms": 14.368,
+        "sql_ms_execute": 3.799,
+        "status": 200,
+        "bytes": 14778
+      }
+    ]
+  },
+  {
+    "case": "Event journal",
+    "role": "dsk",
+    "queries": 14,
+    "ms": 27.952,
+    "cpu_ms": 19.08,
+    "sql_ms_execute": 3.131,
+    "status": 200,
+    "bytes": 33914,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 28.051,
+        "cpu_ms": 20.801,
+        "sql_ms_execute": 2.993,
+        "status": 200,
+        "bytes": 33914
+      },
+      {
+        "queries": 14,
+        "ms": 27.952,
+        "cpu_ms": 19.08,
+        "sql_ms_execute": 3.131,
+        "status": 200,
+        "bytes": 33914
+      },
+      {
+        "queries": 14,
+        "ms": 19.334,
+        "cpu_ms": 17.918,
+        "sql_ms_execute": 2.606,
+        "status": 200,
+        "bytes": 33914
+      }
+    ]
+  },
+  {
+    "case": "Review queue",
+    "role": "dsk",
+    "queries": 12,
+    "ms": 20.247,
+    "cpu_ms": 18.808,
+    "sql_ms_execute": 3.623,
+    "status": 200,
+    "bytes": 26846,
+    "samples": [
+      {
+        "queries": 12,
+        "ms": 27.188,
+        "cpu_ms": 21.836,
+        "sql_ms_execute": 4.667,
+        "status": 200,
+        "bytes": 26846
+      },
+      {
+        "queries": 12,
+        "ms": 20.247,
+        "cpu_ms": 18.808,
+        "sql_ms_execute": 3.623,
+        "status": 200,
+        "bytes": 26846
+      },
+      {
+        "queries": 12,
+        "ms": 18.693,
+        "cpu_ms": 17.955,
+        "sql_ms_execute": 4.261,
+        "status": 200,
+        "bytes": 26846
+      }
+    ]
+  },
+  {
+    "case": "Review period + unit",
+    "role": "dsk",
+    "queries": 15,
+    "ms": 20.022,
+    "cpu_ms": 18.59,
+    "sql_ms_execute": 5.512,
+    "status": 200,
+    "bytes": 19526,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 20.022,
+        "cpu_ms": 18.59,
+        "sql_ms_execute": 5.512,
+        "status": 200,
+        "bytes": 19526
+      },
+      {
+        "queries": 15,
+        "ms": 34.542,
+        "cpu_ms": 19.252,
+        "sql_ms_execute": 4.606,
+        "status": 200,
+        "bytes": 19526
+      },
+      {
+        "queries": 15,
+        "ms": 17.661,
+        "cpu_ms": 17.567,
+        "sql_ms_execute": 4.374,
+        "status": 200,
+        "bytes": 19526
+      }
+    ]
+  },
+  {
+    "case": "My tasks",
+    "role": "dsk",
+    "queries": 5,
+    "ms": 14.106,
+    "cpu_ms": 7.964,
+    "sql_ms_execute": 6.562,
+    "status": 403,
+    "bytes": 9056,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 17.716,
+        "cpu_ms": 8.53,
+        "sql_ms_execute": 4.418,
+        "status": 403,
+        "bytes": 9056
+      },
+      {
+        "queries": 5,
+        "ms": 6.706,
+        "cpu_ms": 6.706,
+        "sql_ms_execute": 1.914,
+        "status": 403,
+        "bytes": 9056
+      },
+      {
+        "queries": 5,
+        "ms": 14.106,
+        "cpu_ms": 7.964,
+        "sql_ms_execute": 6.562,
+        "status": 403,
+        "bytes": 9056
+      }
+    ]
+  },
+  {
+    "case": "Calendar month",
+    "role": "dsk",
+    "queries": 15,
+    "ms": 67.778,
+    "cpu_ms": 38.784,
+    "sql_ms_execute": 12.356,
+    "status": 200,
+    "bytes": 53612,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 83.369,
+        "cpu_ms": 45.781,
+        "sql_ms_execute": 6.168,
+        "status": 200,
+        "bytes": 53612
+      },
+      {
+        "queries": 15,
+        "ms": 67.778,
+        "cpu_ms": 38.784,
+        "sql_ms_execute": 12.356,
+        "status": 200,
+        "bytes": 53612
+      },
+      {
+        "queries": 15,
+        "ms": 42.346,
+        "cpu_ms": 38.513,
+        "sql_ms_execute": 4.979,
+        "status": 200,
+        "bytes": 53612
+      }
+    ]
+  },
+  {
+    "case": "Chat thread latest",
+    "role": "dsk",
+    "queries": 14,
+    "ms": 14.873,
+    "cpu_ms": 14.763,
+    "sql_ms_execute": 2.556,
+    "status": 200,
+    "bytes": 24746,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 14.873,
+        "cpu_ms": 14.763,
+        "sql_ms_execute": 2.556,
+        "status": 200,
+        "bytes": 24746
+      },
+      {
+        "queries": 14,
+        "ms": 41.939,
+        "cpu_ms": 21.105,
+        "sql_ms_execute": 2.917,
+        "status": 200,
+        "bytes": 24746
+      },
+      {
+        "queries": 14,
+        "ms": 14.702,
+        "cpu_ms": 14.597,
+        "sql_ms_execute": 2.608,
+        "status": 200,
+        "bytes": 24746
+      }
+    ]
+  },
+  {
+    "case": "Chat thread older",
+    "role": "dsk",
+    "queries": 14,
+    "ms": 28.781,
+    "cpu_ms": 17.169,
+    "sql_ms_execute": 8.064,
+    "status": 200,
+    "bytes": 24780,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 33.154,
+        "cpu_ms": 22.08,
+        "sql_ms_execute": 3.668,
+        "status": 200,
+        "bytes": 24780
+      },
+      {
+        "queries": 14,
+        "ms": 27.76,
+        "cpu_ms": 17.754,
+        "sql_ms_execute": 2.743,
+        "status": 200,
+        "bytes": 24780
+      },
+      {
+        "queries": 14,
+        "ms": 28.781,
+        "cpu_ms": 17.169,
+        "sql_ms_execute": 8.064,
+        "status": 200,
+        "bytes": 24780
+      }
+    ]
+  },
+  {
+    "case": "Chat poll idle",
+    "role": "dsk",
+    "queries": 4,
+    "ms": 5.221,
+    "cpu_ms": 3.158,
+    "sql_ms_execute": 0.321,
+    "status": 200,
+    "bytes": 16,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 5.221,
+        "cpu_ms": 3.158,
+        "sql_ms_execute": 0.321,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 5.281,
+        "cpu_ms": 2.601,
+        "sql_ms_execute": 0.237,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 2.17,
+        "cpu_ms": 2.17,
+        "sql_ms_execute": 0.198,
+        "status": 200,
+        "bytes": 16
+      }
+    ]
+  },
+  {
+    "case": "Chat poll backlog",
+    "role": "dsk",
+    "queries": 4,
+    "ms": 24.461,
+    "cpu_ms": 13.276,
+    "sql_ms_execute": 0.433,
+    "status": 200,
+    "bytes": 24456,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 34.053,
+        "cpu_ms": 12.344,
+        "sql_ms_execute": 0.345,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 10.1,
+        "cpu_ms": 9.996,
+        "sql_ms_execute": 0.186,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 24.461,
+        "cpu_ms": 13.276,
+        "sql_ms_execute": 0.433,
+        "status": 200,
+        "bytes": 24456
+      }
+    ]
+  },
+  {
+    "case": "Contacts staff p2",
+    "role": "dsk",
+    "queries": 9,
+    "ms": 11.818,
+    "cpu_ms": 11.123,
+    "sql_ms_execute": 2.489,
+    "status": 200,
+    "bytes": 23619,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 15.247,
+        "cpu_ms": 13.689,
+        "sql_ms_execute": 3.215,
+        "status": 200,
+        "bytes": 23619
+      },
+      {
+        "queries": 9,
+        "ms": 11.818,
+        "cpu_ms": 11.123,
+        "sql_ms_execute": 2.489,
+        "status": 200,
+        "bytes": 23619
+      },
+      {
+        "queries": 9,
+        "ms": 11.249,
+        "cpu_ms": 11.14,
+        "sql_ms_execute": 2.483,
+        "status": 200,
+        "bytes": 23619
+      }
+    ]
+  },
+  {
+    "case": "Contacts departments",
+    "role": "dsk",
+    "queries": 9,
+    "ms": 11.832,
+    "cpu_ms": 10.371,
+    "sql_ms_execute": 3.693,
+    "status": 200,
+    "bytes": 20585,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 11.832,
+        "cpu_ms": 10.371,
+        "sql_ms_execute": 3.693,
+        "status": 200,
+        "bytes": 20585
+      },
+      {
+        "queries": 9,
+        "ms": 10.261,
+        "cpu_ms": 10.152,
+        "sql_ms_execute": 2.244,
+        "status": 200,
+        "bytes": 20585
+      },
+      {
+        "queries": 9,
+        "ms": 12.103,
+        "cpu_ms": 10.475,
+        "sql_ms_execute": 2.324,
+        "status": 200,
+        "bytes": 20585
+      }
+    ]
+  },
+  {
+    "case": "Contacts important",
+    "role": "dsk",
+    "queries": 9,
+    "ms": 11.812,
+    "cpu_ms": 9.047,
+    "sql_ms_execute": 2.283,
+    "status": 200,
+    "bytes": 11670,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 11.812,
+        "cpu_ms": 9.047,
+        "sql_ms_execute": 2.283,
+        "status": 200,
+        "bytes": 11670
+      },
+      {
+        "queries": 9,
+        "ms": 24.272,
+        "cpu_ms": 10.729,
+        "sql_ms_execute": 2.585,
+        "status": 200,
+        "bytes": 11670
+      },
+      {
+        "queries": 9,
+        "ms": 9.854,
+        "cpu_ms": 8.916,
+        "sql_ms_execute": 2.435,
+        "status": 200,
+        "bytes": 11670
+      }
+    ]
+  },
+  {
+    "case": "Notifications bell data",
+    "role": "dsk",
+    "queries": 2,
+    "ms": 4.272,
+    "cpu_ms": 4.114,
+    "sql_ms_execute": 2.165,
+    "status": null,
+    "bytes": 10,
+    "samples": [
+      {
+        "queries": 2,
+        "ms": 4.272,
+        "cpu_ms": 4.114,
+        "sql_ms_execute": 2.165,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 3.9,
+        "cpu_ms": 3.899,
+        "sql_ms_execute": 1.818,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 5.56,
+        "cpu_ms": 5.499,
+        "sql_ms_execute": 2.164,
+        "status": null,
+        "bytes": 10
+      }
+    ]
+  },
+  {
+    "case": "Admin users",
+    "role": "dsk",
+    "queries": 5,
+    "ms": 8.305,
+    "cpu_ms": 7.365,
+    "sql_ms_execute": 2.881,
+    "status": 403,
+    "bytes": 9131,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.192,
+        "cpu_ms": 7.308,
+        "sql_ms_execute": 1.967,
+        "status": 403,
+        "bytes": 9131
+      },
+      {
+        "queries": 5,
+        "ms": 8.585,
+        "cpu_ms": 7.707,
+        "sql_ms_execute": 2.462,
+        "status": 403,
+        "bytes": 9131
+      },
+      {
+        "queries": 5,
+        "ms": 8.305,
+        "cpu_ms": 7.365,
+        "sql_ms_execute": 2.881,
+        "status": 403,
+        "bytes": 9131
+      }
+    ]
+  },
+  {
+    "case": "Audit page 1",
+    "role": "dsk",
+    "queries": 9,
+    "ms": 73.812,
+    "cpu_ms": 40.242,
+    "sql_ms_execute": 4.426,
+    "status": 200,
+    "bytes": 78139,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 70.248,
+        "cpu_ms": 39.255,
+        "sql_ms_execute": 7.22,
+        "status": 200,
+        "bytes": 78139
+      },
+      {
+        "queries": 9,
+        "ms": 78.174,
+        "cpu_ms": 37.976,
+        "sql_ms_execute": 2.563,
+        "status": 200,
+        "bytes": 78139
+      },
+      {
+        "queries": 9,
+        "ms": 73.812,
+        "cpu_ms": 40.242,
+        "sql_ms_execute": 4.426,
+        "status": 200,
+        "bytes": 78139
+      }
+    ]
+  },
+  {
+    "case": "Audit date + action",
+    "role": "dsk",
+    "queries": 9,
+    "ms": 104.393,
+    "cpu_ms": 43.835,
+    "sql_ms_execute": 6.171,
+    "status": 200,
+    "bytes": 78393,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 41.42,
+        "cpu_ms": 36.364,
+        "sql_ms_execute": 2.665,
+        "status": 200,
+        "bytes": 78393
+      },
+      {
+        "queries": 9,
+        "ms": 104.393,
+        "cpu_ms": 43.835,
+        "sql_ms_execute": 6.171,
+        "status": 200,
+        "bytes": 78393
+      },
+      {
+        "queries": 9,
+        "ms": 116.794,
+        "cpu_ms": 50.994,
+        "sql_ms_execute": 41.066,
+        "status": 200,
+        "bytes": 78393
+      }
+    ]
+  },
+  {
+    "case": "Audit deep page",
+    "role": "dsk",
+    "queries": 9,
+    "ms": 52.745,
+    "cpu_ms": 39.681,
+    "sql_ms_execute": 3.13,
+    "status": 200,
+    "bytes": 78832,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 52.745,
+        "cpu_ms": 39.681,
+        "sql_ms_execute": 3.13,
+        "status": 200,
+        "bytes": 78832
+      },
+      {
+        "queries": 9,
+        "ms": 36.754,
+        "cpu_ms": 36.264,
+        "sql_ms_execute": 3.295,
+        "status": 200,
+        "bytes": 78832
+      },
+      {
+        "queries": 9,
+        "ms": 94.217,
+        "cpu_ms": 41.8,
+        "sql_ms_execute": 3.053,
+        "status": 200,
+        "bytes": 78832
+      }
+    ]
+  },
+  {
+    "case": "Export list empty",
+    "role": "dsk",
+    "queries": 10,
+    "ms": 31.63,
+    "cpu_ms": 16.27,
+    "sql_ms_execute": 6.546,
+    "status": 200,
+    "bytes": 13669,
+    "samples": [
+      {
+        "queries": 10,
+        "ms": 31.63,
+        "cpu_ms": 16.27,
+        "sql_ms_execute": 6.546,
+        "status": 200,
+        "bytes": 13669
+      },
+      {
+        "queries": 10,
+        "ms": 37.722,
+        "cpu_ms": 21.707,
+        "sql_ms_execute": 6.892,
+        "status": 200,
+        "bytes": 13669
+      },
+      {
+        "queries": 10,
+        "ms": 20.325,
+        "cpu_ms": 16.475,
+        "sql_ms_execute": 3.158,
+        "status": 200,
+        "bytes": 13669
+      }
+    ]
+  },
+  {
+    "case": "Import list empty",
+    "role": "dsk",
+    "queries": 8,
+    "ms": 9.534,
+    "cpu_ms": 9.423,
+    "sql_ms_execute": 2.558,
+    "status": 200,
+    "bytes": 9742,
+    "samples": [
+      {
+        "queries": 8,
+        "ms": 8.76,
+        "cpu_ms": 8.635,
+        "sql_ms_execute": 2.316,
+        "status": 200,
+        "bytes": 9742
+      },
+      {
+        "queries": 8,
+        "ms": 19.453,
+        "cpu_ms": 10.844,
+        "sql_ms_execute": 2.794,
+        "status": 200,
+        "bytes": 9742
+      },
+      {
+        "queries": 8,
+        "ms": 9.534,
+        "cpu_ms": 9.423,
+        "sql_ms_execute": 2.558,
+        "status": 200,
+        "bytes": 9742
+      }
+    ]
+  },
+  {
+    "case": "Dashboard / analytics",
+    "role": "admin",
+    "queries": 19,
+    "ms": 86.481,
+    "cpu_ms": 56.263,
+    "sql_ms_execute": 24.289,
+    "status": 200,
+    "bytes": 61486,
+    "samples": [
+      {
+        "queries": 19,
+        "ms": 63.178,
+        "cpu_ms": 55.314,
+        "sql_ms_execute": 13.342,
+        "status": 200,
+        "bytes": 61486
+      },
+      {
+        "queries": 19,
+        "ms": 86.481,
+        "cpu_ms": 56.263,
+        "sql_ms_execute": 24.289,
+        "status": 200,
+        "bytes": 61486
+      },
+      {
+        "queries": 19,
+        "ms": 92.729,
+        "cpu_ms": 56.266,
+        "sql_ms_execute": 29.596,
+        "status": 200,
+        "bytes": 61486
+      }
+    ]
+  },
+  {
+    "case": "Dashboard filtered",
+    "role": "admin",
+    "queries": 21,
+    "ms": 38.135,
+    "cpu_ms": 33.355,
+    "sql_ms_execute": 5.391,
+    "status": 200,
+    "bytes": 36408,
+    "samples": [
+      {
+        "queries": 21,
+        "ms": 88.393,
+        "cpu_ms": 40.971,
+        "sql_ms_execute": 8.375,
+        "status": 200,
+        "bytes": 36408
+      },
+      {
+        "queries": 21,
+        "ms": 38.135,
+        "cpu_ms": 33.355,
+        "sql_ms_execute": 5.391,
+        "status": 200,
+        "bytes": 36408
+      },
+      {
+        "queries": 21,
+        "ms": 31.604,
+        "cpu_ms": 30.85,
+        "sql_ms_execute": 5.263,
+        "status": 200,
+        "bytes": 36408
+      }
+    ]
+  },
+  {
+    "case": "Events page 1",
+    "role": "admin",
+    "queries": 14,
+    "ms": 28.787,
+    "cpu_ms": 25.206,
+    "sql_ms_execute": 5.984,
+    "status": 200,
+    "bytes": 36383,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 34.89,
+        "cpu_ms": 23.578,
+        "sql_ms_execute": 5.306,
+        "status": 200,
+        "bytes": 36383
+      },
+      {
+        "queries": 14,
+        "ms": 21.443,
+        "cpu_ms": 21.333,
+        "sql_ms_execute": 3.58,
+        "status": 200,
+        "bytes": 36383
+      },
+      {
+        "queries": 14,
+        "ms": 28.787,
+        "cpu_ms": 25.206,
+        "sql_ms_execute": 5.984,
+        "status": 200,
+        "bytes": 36383
+      }
+    ]
+  },
+  {
+    "case": "Events filtered + p2",
+    "role": "admin",
+    "queries": 15,
+    "ms": 26.295,
+    "cpu_ms": 24.855,
+    "sql_ms_execute": 4.757,
+    "status": 200,
+    "bytes": 41912,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 35.259,
+        "cpu_ms": 25.019,
+        "sql_ms_execute": 5.369,
+        "status": 200,
+        "bytes": 41912
+      },
+      {
+        "queries": 15,
+        "ms": 23.468,
+        "cpu_ms": 22.786,
+        "sql_ms_execute": 3.928,
+        "status": 200,
+        "bytes": 41912
+      },
+      {
+        "queries": 15,
+        "ms": 26.295,
+        "cpu_ms": 24.855,
+        "sql_ms_execute": 4.757,
+        "status": 200,
+        "bytes": 41912
+      }
+    ]
+  },
+  {
+    "case": "Events unit + period",
+    "role": "admin",
+    "queries": 16,
+    "ms": 26.781,
+    "cpu_ms": 23.639,
+    "sql_ms_execute": 6.291,
+    "status": 200,
+    "bytes": 37319,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 26.356,
+        "cpu_ms": 24.965,
+        "sql_ms_execute": 3.942,
+        "status": 200,
+        "bytes": 37319
+      },
+      {
+        "queries": 16,
+        "ms": 31.31,
+        "cpu_ms": 25.58,
+        "sql_ms_execute": 6.66,
+        "status": 200,
+        "bytes": 37319
+      },
+      {
+        "queries": 16,
+        "ms": 26.781,
+        "cpu_ms": 23.639,
+        "sql_ms_execute": 6.291,
+        "status": 200,
+        "bytes": 37319
+      }
+    ]
+  },
+  {
+    "case": "Event detail / report",
+    "role": "admin",
+    "queries": 15,
+    "ms": 16.603,
+    "cpu_ms": 14.778,
+    "sql_ms_execute": 2.361,
+    "status": 200,
+    "bytes": 13782,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 13.284,
+        "cpu_ms": 13.132,
+        "sql_ms_execute": 2.383,
+        "status": 200,
+        "bytes": 13782
+      },
+      {
+        "queries": 15,
+        "ms": 18.196,
+        "cpu_ms": 13.743,
+        "sql_ms_execute": 2.391,
+        "status": 200,
+        "bytes": 13782
+      },
+      {
+        "queries": 15,
+        "ms": 16.603,
+        "cpu_ms": 14.778,
+        "sql_ms_execute": 2.361,
+        "status": 200,
+        "bytes": 13782
+      }
+    ]
+  },
+  {
+    "case": "Report form / selected",
+    "role": "admin",
+    "queries": 15,
+    "ms": 22.46,
+    "cpu_ms": 14.914,
+    "sql_ms_execute": 2.569,
+    "status": 200,
+    "bytes": 13907,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 22.46,
+        "cpu_ms": 14.914,
+        "sql_ms_execute": 2.569,
+        "status": 200,
+        "bytes": 13907
+      },
+      {
+        "queries": 15,
+        "ms": 21.616,
+        "cpu_ms": 15.166,
+        "sql_ms_execute": 4.22,
+        "status": 200,
+        "bytes": 13907
+      },
+      {
+        "queries": 15,
+        "ms": 59.319,
+        "cpu_ms": 19.764,
+        "sql_ms_execute": 3.374,
+        "status": 200,
+        "bytes": 13907
+      }
+    ]
+  },
+  {
+    "case": "Event history",
+    "role": "admin",
+    "queries": 16,
+    "ms": 16.985,
+    "cpu_ms": 16.294,
+    "sql_ms_execute": 2.506,
+    "status": 200,
+    "bytes": 22558,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 16.2,
+        "cpu_ms": 15.764,
+        "sql_ms_execute": 2.327,
+        "status": 200,
+        "bytes": 22558
+      },
+      {
+        "queries": 16,
+        "ms": 28.672,
+        "cpu_ms": 18.517,
+        "sql_ms_execute": 2.792,
+        "status": 200,
+        "bytes": 22558
+      },
+      {
+        "queries": 16,
+        "ms": 16.985,
+        "cpu_ms": 16.294,
+        "sql_ms_execute": 2.506,
+        "status": 200,
+        "bytes": 22558
+      }
+    ]
+  },
+  {
+    "case": "Event documents",
+    "role": "admin",
+    "queries": 18,
+    "ms": 14.29,
+    "cpu_ms": 13.744,
+    "sql_ms_execute": 2.463,
+    "status": 200,
+    "bytes": 13744,
+    "samples": [
+      {
+        "queries": 18,
+        "ms": 19.555,
+        "cpu_ms": 16.002,
+        "sql_ms_execute": 2.987,
+        "status": 200,
+        "bytes": 13744
+      },
+      {
+        "queries": 18,
+        "ms": 13.316,
+        "cpu_ms": 13.214,
+        "sql_ms_execute": 2.168,
+        "status": 200,
+        "bytes": 13744
+      },
+      {
+        "queries": 18,
+        "ms": 14.29,
+        "cpu_ms": 13.744,
+        "sql_ms_execute": 2.463,
+        "status": 200,
+        "bytes": 13744
+      }
+    ]
+  },
+  {
+    "case": "Event journal",
+    "role": "admin",
+    "queries": 14,
+    "ms": 21.287,
+    "cpu_ms": 19.434,
+    "sql_ms_execute": 2.582,
+    "status": 200,
+    "bytes": 33095,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 19.015,
+        "cpu_ms": 18.293,
+        "sql_ms_execute": 2.345,
+        "status": 200,
+        "bytes": 33095
+      },
+      {
+        "queries": 14,
+        "ms": 21.287,
+        "cpu_ms": 19.434,
+        "sql_ms_execute": 2.582,
+        "status": 200,
+        "bytes": 33095
+      },
+      {
+        "queries": 14,
+        "ms": 33.75,
+        "cpu_ms": 20.376,
+        "sql_ms_execute": 5.866,
+        "status": 200,
+        "bytes": 33095
+      }
+    ]
+  },
+  {
+    "case": "Review queue",
+    "role": "admin",
+    "queries": 5,
+    "ms": 7.412,
+    "cpu_ms": 6.921,
+    "sql_ms_execute": 2.169,
+    "status": 403,
+    "bytes": 8685,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.206,
+        "cpu_ms": 6.74,
+        "sql_ms_execute": 3.064,
+        "status": 403,
+        "bytes": 8685
+      },
+      {
+        "queries": 5,
+        "ms": 7.412,
+        "cpu_ms": 6.921,
+        "sql_ms_execute": 2.169,
+        "status": 403,
+        "bytes": 8685
+      },
+      {
+        "queries": 5,
+        "ms": 7.157,
+        "cpu_ms": 6.655,
+        "sql_ms_execute": 1.68,
+        "status": 403,
+        "bytes": 8685
+      }
+    ]
+  },
+  {
+    "case": "Review period + unit",
+    "role": "admin",
+    "queries": 5,
+    "ms": 6.423,
+    "cpu_ms": 6.423,
+    "sql_ms_execute": 1.579,
+    "status": 403,
+    "bytes": 8820,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 6.397,
+        "cpu_ms": 6.397,
+        "sql_ms_execute": 1.557,
+        "status": 403,
+        "bytes": 8820
+      },
+      {
+        "queries": 5,
+        "ms": 9.925,
+        "cpu_ms": 8.957,
+        "sql_ms_execute": 2.331,
+        "status": 403,
+        "bytes": 8820
+      },
+      {
+        "queries": 5,
+        "ms": 6.423,
+        "cpu_ms": 6.423,
+        "sql_ms_execute": 1.579,
+        "status": 403,
+        "bytes": 8820
+      }
+    ]
+  },
+  {
+    "case": "My tasks",
+    "role": "admin",
+    "queries": 5,
+    "ms": 6.217,
+    "cpu_ms": 6.217,
+    "sql_ms_execute": 1.57,
+    "status": 403,
+    "bytes": 8715,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 10.979,
+        "cpu_ms": 6.769,
+        "sql_ms_execute": 1.799,
+        "status": 403,
+        "bytes": 8715
+      },
+      {
+        "queries": 5,
+        "ms": 6.192,
+        "cpu_ms": 6.192,
+        "sql_ms_execute": 1.545,
+        "status": 403,
+        "bytes": 8715
+      },
+      {
+        "queries": 5,
+        "ms": 6.217,
+        "cpu_ms": 6.217,
+        "sql_ms_execute": 1.57,
+        "status": 403,
+        "bytes": 8715
+      }
+    ]
+  },
+  {
+    "case": "Calendar month",
+    "role": "admin",
+    "queries": 15,
+    "ms": 83.995,
+    "cpu_ms": 39.776,
+    "sql_ms_execute": 3.886,
+    "status": 200,
+    "bytes": 53271,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 91.591,
+        "cpu_ms": 41.766,
+        "sql_ms_execute": 5.828,
+        "status": 200,
+        "bytes": 53271
+      },
+      {
+        "queries": 15,
+        "ms": 70.117,
+        "cpu_ms": 41.534,
+        "sql_ms_execute": 4.042,
+        "status": 200,
+        "bytes": 53271
+      },
+      {
+        "queries": 15,
+        "ms": 83.995,
+        "cpu_ms": 39.776,
+        "sql_ms_execute": 3.886,
+        "status": 200,
+        "bytes": 53271
+      }
+    ]
+  },
+  {
+    "case": "Chat thread latest",
+    "role": "admin",
+    "queries": 14,
+    "ms": 19.953,
+    "cpu_ms": 17.985,
+    "sql_ms_execute": 5.581,
+    "status": 200,
+    "bytes": 23284,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 14.582,
+        "cpu_ms": 14.468,
+        "sql_ms_execute": 2.24,
+        "status": 200,
+        "bytes": 23284
+      },
+      {
+        "queries": 14,
+        "ms": 19.953,
+        "cpu_ms": 17.985,
+        "sql_ms_execute": 5.581,
+        "status": 200,
+        "bytes": 23284
+      },
+      {
+        "queries": 14,
+        "ms": 26.284,
+        "cpu_ms": 17.047,
+        "sql_ms_execute": 2.481,
+        "status": 200,
+        "bytes": 23284
+      }
+    ]
+  },
+  {
+    "case": "Chat thread older",
+    "role": "admin",
+    "queries": 14,
+    "ms": 22.382,
+    "cpu_ms": 16.905,
+    "sql_ms_execute": 3.874,
+    "status": 200,
+    "bytes": 23318,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 16.055,
+        "cpu_ms": 15.425,
+        "sql_ms_execute": 2.654,
+        "status": 200,
+        "bytes": 23318
+      },
+      {
+        "queries": 14,
+        "ms": 22.382,
+        "cpu_ms": 16.905,
+        "sql_ms_execute": 3.874,
+        "status": 200,
+        "bytes": 23318
+      },
+      {
+        "queries": 14,
+        "ms": 30.166,
+        "cpu_ms": 16.495,
+        "sql_ms_execute": 2.391,
+        "status": 200,
+        "bytes": 23318
+      }
+    ]
+  },
+  {
+    "case": "Chat poll idle",
+    "role": "admin",
+    "queries": 4,
+    "ms": 3.481,
+    "cpu_ms": 3.115,
+    "sql_ms_execute": 0.605,
+    "status": 200,
+    "bytes": 16,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 3.481,
+        "cpu_ms": 3.115,
+        "sql_ms_execute": 0.605,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 4.108,
+        "cpu_ms": 3.953,
+        "sql_ms_execute": 0.387,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 2.813,
+        "cpu_ms": 2.812,
+        "sql_ms_execute": 0.22,
+        "status": 200,
+        "bytes": 16
+      }
+    ]
+  },
+  {
+    "case": "Chat poll backlog",
+    "role": "admin",
+    "queries": 4,
+    "ms": 13.58,
+    "cpu_ms": 11.908,
+    "sql_ms_execute": 0.253,
+    "status": 200,
+    "bytes": 24456,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 20.339,
+        "cpu_ms": 12.074,
+        "sql_ms_execute": 0.27,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 13.58,
+        "cpu_ms": 11.908,
+        "sql_ms_execute": 0.253,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 11.689,
+        "cpu_ms": 10.853,
+        "sql_ms_execute": 0.235,
+        "status": 200,
+        "bytes": 24456
+      }
+    ]
+  },
+  {
+    "case": "Contacts staff p2",
+    "role": "admin",
+    "queries": 9,
+    "ms": 14.733,
+    "cpu_ms": 10.947,
+    "sql_ms_execute": 2.3,
+    "status": 200,
+    "bytes": 23278,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 27.979,
+        "cpu_ms": 12.108,
+        "sql_ms_execute": 3.351,
+        "status": 200,
+        "bytes": 23278
+      },
+      {
+        "queries": 9,
+        "ms": 13.522,
+        "cpu_ms": 11.749,
+        "sql_ms_execute": 3.74,
+        "status": 200,
+        "bytes": 23278
+      },
+      {
+        "queries": 9,
+        "ms": 14.733,
+        "cpu_ms": 10.947,
+        "sql_ms_execute": 2.3,
+        "status": 200,
+        "bytes": 23278
+      }
+    ]
+  },
+  {
+    "case": "Contacts departments",
+    "role": "admin",
+    "queries": 9,
+    "ms": 9.92,
+    "cpu_ms": 9.761,
+    "sql_ms_execute": 1.954,
+    "status": 200,
+    "bytes": 20244,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 36.667,
+        "cpu_ms": 13.037,
+        "sql_ms_execute": 6.43,
+        "status": 200,
+        "bytes": 20244
+      },
+      {
+        "queries": 9,
+        "ms": 9.92,
+        "cpu_ms": 9.761,
+        "sql_ms_execute": 1.954,
+        "status": 200,
+        "bytes": 20244
+      },
+      {
+        "queries": 9,
+        "ms": 9.776,
+        "cpu_ms": 9.669,
+        "sql_ms_execute": 1.935,
+        "status": 200,
+        "bytes": 20244
+      }
+    ]
+  },
+  {
+    "case": "Contacts important",
+    "role": "admin",
+    "queries": 9,
+    "ms": 12.649,
+    "cpu_ms": 8.796,
+    "sql_ms_execute": 5.025,
+    "status": 200,
+    "bytes": 11329,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 12.649,
+        "cpu_ms": 8.796,
+        "sql_ms_execute": 5.025,
+        "status": 200,
+        "bytes": 11329
+      },
+      {
+        "queries": 9,
+        "ms": 14.628,
+        "cpu_ms": 9.966,
+        "sql_ms_execute": 3.355,
+        "status": 200,
+        "bytes": 11329
+      },
+      {
+        "queries": 9,
+        "ms": 9.939,
+        "cpu_ms": 8.957,
+        "sql_ms_execute": 2.865,
+        "status": 200,
+        "bytes": 11329
+      }
+    ]
+  },
+  {
+    "case": "Notifications bell data",
+    "role": "admin",
+    "queries": 2,
+    "ms": 5.247,
+    "cpu_ms": 3.679,
+    "sql_ms_execute": 1.472,
+    "status": null,
+    "bytes": 10,
+    "samples": [
+      {
+        "queries": 2,
+        "ms": 3.455,
+        "cpu_ms": 3.456,
+        "sql_ms_execute": 1.439,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 5.247,
+        "cpu_ms": 3.679,
+        "sql_ms_execute": 1.472,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 16.54,
+        "cpu_ms": 4.228,
+        "sql_ms_execute": 6.414,
+        "status": null,
+        "bytes": 10
+      }
+    ]
+  },
+  {
+    "case": "Admin users",
+    "role": "admin",
+    "queries": 9,
+    "ms": 19.414,
+    "cpu_ms": 16.275,
+    "sql_ms_execute": 4.374,
+    "status": 200,
+    "bytes": 25689,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 19.414,
+        "cpu_ms": 16.275,
+        "sql_ms_execute": 4.374,
+        "status": 200,
+        "bytes": 25689
+      },
+      {
+        "queries": 9,
+        "ms": 23.849,
+        "cpu_ms": 18.066,
+        "sql_ms_execute": 4.224,
+        "status": 200,
+        "bytes": 25689
+      },
+      {
+        "queries": 9,
+        "ms": 16.165,
+        "cpu_ms": 12.982,
+        "sql_ms_execute": 2.514,
+        "status": 200,
+        "bytes": 25689
+      }
+    ]
+  },
+  {
+    "case": "Audit page 1",
+    "role": "admin",
+    "queries": 9,
+    "ms": 65.304,
+    "cpu_ms": 41.215,
+    "sql_ms_execute": 2.639,
+    "status": 200,
+    "bytes": 78016,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 35.755,
+        "cpu_ms": 35.314,
+        "sql_ms_execute": 2.319,
+        "status": 200,
+        "bytes": 78016
+      },
+      {
+        "queries": 9,
+        "ms": 109.679,
+        "cpu_ms": 41.617,
+        "sql_ms_execute": 3.17,
+        "status": 200,
+        "bytes": 78016
+      },
+      {
+        "queries": 9,
+        "ms": 65.304,
+        "cpu_ms": 41.215,
+        "sql_ms_execute": 2.639,
+        "status": 200,
+        "bytes": 78016
+      }
+    ]
+  },
+  {
+    "case": "Audit date + action",
+    "role": "admin",
+    "queries": 9,
+    "ms": 52.286,
+    "cpu_ms": 37.299,
+    "sql_ms_execute": 2.314,
+    "status": 200,
+    "bytes": 78270,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 52.286,
+        "cpu_ms": 37.299,
+        "sql_ms_execute": 2.314,
+        "status": 200,
+        "bytes": 78270
+      },
+      {
+        "queries": 9,
+        "ms": 63.727,
+        "cpu_ms": 38.228,
+        "sql_ms_execute": 2.428,
+        "status": 200,
+        "bytes": 78270
+      },
+      {
+        "queries": 9,
+        "ms": 42.713,
+        "cpu_ms": 36.714,
+        "sql_ms_execute": 2.546,
+        "status": 200,
+        "bytes": 78270
+      }
+    ]
+  },
+  {
+    "case": "Audit deep page",
+    "role": "admin",
+    "queries": 9,
+    "ms": 66.771,
+    "cpu_ms": 40.091,
+    "sql_ms_execute": 3.734,
+    "status": 200,
+    "bytes": 78709,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 99.206,
+        "cpu_ms": 41.09,
+        "sql_ms_execute": 4.031,
+        "status": 200,
+        "bytes": 78709
+      },
+      {
+        "queries": 9,
+        "ms": 59.171,
+        "cpu_ms": 40.188,
+        "sql_ms_execute": 5.828,
+        "status": 200,
+        "bytes": 78709
+      },
+      {
+        "queries": 9,
+        "ms": 66.771,
+        "cpu_ms": 40.091,
+        "sql_ms_execute": 3.734,
+        "status": 200,
+        "bytes": 78709
+      }
+    ]
+  },
+  {
+    "case": "Export list empty",
+    "role": "admin",
+    "queries": 5,
+    "ms": 16.127,
+    "cpu_ms": 8.199,
+    "sql_ms_execute": 1.587,
+    "status": 403,
+    "bytes": 8690,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 21.338,
+        "cpu_ms": 7.849,
+        "sql_ms_execute": 1.595,
+        "status": 403,
+        "bytes": 8690
+      },
+      {
+        "queries": 5,
+        "ms": 14.894,
+        "cpu_ms": 11.501,
+        "sql_ms_execute": 2.104,
+        "status": 403,
+        "bytes": 8690
+      },
+      {
+        "queries": 5,
+        "ms": 16.127,
+        "cpu_ms": 8.199,
+        "sql_ms_execute": 1.587,
+        "status": 403,
+        "bytes": 8690
+      }
+    ]
+  },
+  {
+    "case": "Import list empty",
+    "role": "admin",
+    "queries": 5,
+    "ms": 6.276,
+    "cpu_ms": 6.276,
+    "sql_ms_execute": 1.551,
+    "status": 403,
+    "bytes": 8690,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 6.276,
+        "cpu_ms": 6.276,
+        "sql_ms_execute": 1.551,
+        "status": 403,
+        "bytes": 8690
+      },
+      {
+        "queries": 5,
+        "ms": 6.188,
+        "cpu_ms": 6.188,
+        "sql_ms_execute": 1.533,
+        "status": 403,
+        "bytes": 8690
+      },
+      {
+        "queries": 5,
+        "ms": 16.553,
+        "cpu_ms": 7.595,
+        "sql_ms_execute": 8.94,
+        "status": 403,
+        "bytes": 8690
+      }
+    ]
+  },
+  {
+    "case": "Dashboard / analytics",
+    "role": "leader",
+    "queries": 19,
+    "ms": 115.68,
+    "cpu_ms": 63.962,
+    "sql_ms_execute": 24.164,
+    "status": 200,
+    "bytes": 60543,
+    "samples": [
+      {
+        "queries": 19,
+        "ms": 119.311,
+        "cpu_ms": 60.79,
+        "sql_ms_execute": 32.623,
+        "status": 200,
+        "bytes": 60543
+      },
+      {
+        "queries": 19,
+        "ms": 115.68,
+        "cpu_ms": 63.962,
+        "sql_ms_execute": 24.164,
+        "status": 200,
+        "bytes": 60543
+      },
+      {
+        "queries": 19,
+        "ms": 58.735,
+        "cpu_ms": 53.132,
+        "sql_ms_execute": 12.929,
+        "status": 200,
+        "bytes": 60543
+      }
+    ]
+  },
+  {
+    "case": "Dashboard filtered",
+    "role": "leader",
+    "queries": 21,
+    "ms": 36.303,
+    "cpu_ms": 34.652,
+    "sql_ms_execute": 6.917,
+    "status": 200,
+    "bytes": 35411,
+    "samples": [
+      {
+        "queries": 21,
+        "ms": 29.949,
+        "cpu_ms": 29.457,
+        "sql_ms_execute": 5.151,
+        "status": 200,
+        "bytes": 35411
+      },
+      {
+        "queries": 21,
+        "ms": 85.18,
+        "cpu_ms": 36.618,
+        "sql_ms_execute": 20.76,
+        "status": 200,
+        "bytes": 35411
+      },
+      {
+        "queries": 21,
+        "ms": 36.303,
+        "cpu_ms": 34.652,
+        "sql_ms_execute": 6.917,
+        "status": 200,
+        "bytes": 35411
+      }
+    ]
+  },
+  {
+    "case": "Events page 1",
+    "role": "leader",
+    "queries": 14,
+    "ms": 28.147,
+    "cpu_ms": 23.051,
+    "sql_ms_execute": 3.702,
+    "status": 200,
+    "bytes": 35426,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 25.3,
+        "cpu_ms": 22.085,
+        "sql_ms_execute": 3.804,
+        "status": 200,
+        "bytes": 35426
+      },
+      {
+        "queries": 14,
+        "ms": 28.147,
+        "cpu_ms": 23.051,
+        "sql_ms_execute": 3.702,
+        "status": 200,
+        "bytes": 35426
+      },
+      {
+        "queries": 14,
+        "ms": 28.783,
+        "cpu_ms": 22.405,
+        "sql_ms_execute": 3.567,
+        "status": 200,
+        "bytes": 35426
+      }
+    ]
+  },
+  {
+    "case": "Events filtered + p2",
+    "role": "leader",
+    "queries": 15,
+    "ms": 42.481,
+    "cpu_ms": 31.625,
+    "sql_ms_execute": 8.654,
+    "status": 200,
+    "bytes": 40693,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 105.05,
+        "cpu_ms": 37.097,
+        "sql_ms_execute": 15.057,
+        "status": 200,
+        "bytes": 40693
+      },
+      {
+        "queries": 15,
+        "ms": 39.93,
+        "cpu_ms": 32.006,
+        "sql_ms_execute": 8.805,
+        "status": 200,
+        "bytes": 40693
+      },
+      {
+        "queries": 15,
+        "ms": 42.481,
+        "cpu_ms": 31.625,
+        "sql_ms_execute": 8.654,
+        "status": 200,
+        "bytes": 40693
+      }
+    ]
+  },
+  {
+    "case": "Events unit + period",
+    "role": "leader",
+    "queries": 16,
+    "ms": 30.223,
+    "cpu_ms": 24.598,
+    "sql_ms_execute": 4.72,
+    "status": 200,
+    "bytes": 36308,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 28.68,
+        "cpu_ms": 23.184,
+        "sql_ms_execute": 3.761,
+        "status": 200,
+        "bytes": 36308
+      },
+      {
+        "queries": 16,
+        "ms": 30.223,
+        "cpu_ms": 24.598,
+        "sql_ms_execute": 4.72,
+        "status": 200,
+        "bytes": 36308
+      },
+      {
+        "queries": 16,
+        "ms": 45.895,
+        "cpu_ms": 28.992,
+        "sql_ms_execute": 4.205,
+        "status": 200,
+        "bytes": 36308
+      }
+    ]
+  },
+  {
+    "case": "Event detail / report",
+    "role": "leader",
+    "queries": 15,
+    "ms": 16.623,
+    "cpu_ms": 13.365,
+    "sql_ms_execute": 2.416,
+    "status": 200,
+    "bytes": 12821,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 16.623,
+        "cpu_ms": 13.365,
+        "sql_ms_execute": 2.416,
+        "status": 200,
+        "bytes": 12821
+      },
+      {
+        "queries": 15,
+        "ms": 13.134,
+        "cpu_ms": 12.655,
+        "sql_ms_execute": 2.427,
+        "status": 200,
+        "bytes": 12821
+      },
+      {
+        "queries": 15,
+        "ms": 32.468,
+        "cpu_ms": 19.056,
+        "sql_ms_execute": 6.411,
+        "status": 200,
+        "bytes": 12821
+      }
+    ]
+  },
+  {
+    "case": "Report form / selected",
+    "role": "leader",
+    "queries": 15,
+    "ms": 12.675,
+    "cpu_ms": 12.531,
+    "sql_ms_execute": 2.384,
+    "status": 200,
+    "bytes": 12896,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 12.214,
+        "cpu_ms": 12.122,
+        "sql_ms_execute": 2.217,
+        "status": 200,
+        "bytes": 12896
+      },
+      {
+        "queries": 15,
+        "ms": 12.675,
+        "cpu_ms": 12.531,
+        "sql_ms_execute": 2.384,
+        "status": 200,
+        "bytes": 12896
+      },
+      {
+        "queries": 15,
+        "ms": 29.709,
+        "cpu_ms": 15.514,
+        "sql_ms_execute": 4.416,
+        "status": 200,
+        "bytes": 12896
+      }
+    ]
+  },
+  {
+    "case": "Event history",
+    "role": "leader",
+    "queries": 16,
+    "ms": 27.718,
+    "cpu_ms": 17.832,
+    "sql_ms_execute": 2.761,
+    "status": 200,
+    "bytes": 21573,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 35.207,
+        "cpu_ms": 24.963,
+        "sql_ms_execute": 5.145,
+        "status": 200,
+        "bytes": 21573
+      },
+      {
+        "queries": 16,
+        "ms": 27.718,
+        "cpu_ms": 17.832,
+        "sql_ms_execute": 2.761,
+        "status": 200,
+        "bytes": 21573
+      },
+      {
+        "queries": 16,
+        "ms": 24.638,
+        "cpu_ms": 21.121,
+        "sql_ms_execute": 3.305,
+        "status": 200,
+        "bytes": 21573
+      }
+    ]
+  },
+  {
+    "case": "Event documents",
+    "role": "leader",
+    "queries": 18,
+    "ms": 20.049,
+    "cpu_ms": 16.749,
+    "sql_ms_execute": 3.318,
+    "status": 200,
+    "bytes": 12755,
+    "samples": [
+      {
+        "queries": 18,
+        "ms": 21.364,
+        "cpu_ms": 15.282,
+        "sql_ms_execute": 2.615,
+        "status": 200,
+        "bytes": 12755
+      },
+      {
+        "queries": 18,
+        "ms": 14.185,
+        "cpu_ms": 13.226,
+        "sql_ms_execute": 2.377,
+        "status": 200,
+        "bytes": 12755
+      },
+      {
+        "queries": 18,
+        "ms": 20.049,
+        "cpu_ms": 16.749,
+        "sql_ms_execute": 3.318,
+        "status": 200,
+        "bytes": 12755
+      }
+    ]
+  },
+  {
+    "case": "Event journal",
+    "role": "leader",
+    "queries": 14,
+    "ms": 17.936,
+    "cpu_ms": 17.63,
+    "sql_ms_execute": 2.364,
+    "status": 200,
+    "bytes": 32110,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 19.758,
+        "cpu_ms": 17.318,
+        "sql_ms_execute": 2.256,
+        "status": 200,
+        "bytes": 32110
+      },
+      {
+        "queries": 14,
+        "ms": 17.936,
+        "cpu_ms": 17.63,
+        "sql_ms_execute": 2.364,
+        "status": 200,
+        "bytes": 32110
+      },
+      {
+        "queries": 14,
+        "ms": 17.479,
+        "cpu_ms": 17.181,
+        "sql_ms_execute": 2.322,
+        "status": 200,
+        "bytes": 32110
+      }
+    ]
+  },
+  {
+    "case": "Review queue",
+    "role": "leader",
+    "queries": 5,
+    "ms": 9.73,
+    "cpu_ms": 8.623,
+    "sql_ms_execute": 2.031,
+    "status": 403,
+    "bytes": 7728,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 14.083,
+        "cpu_ms": 8.251,
+        "sql_ms_execute": 1.659,
+        "status": 403,
+        "bytes": 7728
+      },
+      {
+        "queries": 5,
+        "ms": 9.73,
+        "cpu_ms": 8.623,
+        "sql_ms_execute": 2.031,
+        "status": 403,
+        "bytes": 7728
+      },
+      {
+        "queries": 5,
+        "ms": 9.407,
+        "cpu_ms": 7.669,
+        "sql_ms_execute": 2.131,
+        "status": 403,
+        "bytes": 7728
+      }
+    ]
+  },
+  {
+    "case": "Review period + unit",
+    "role": "leader",
+    "queries": 5,
+    "ms": 8.476,
+    "cpu_ms": 7.011,
+    "sql_ms_execute": 2.695,
+    "status": 403,
+    "bytes": 7809,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 9.681,
+        "cpu_ms": 8.473,
+        "sql_ms_execute": 3.374,
+        "status": 403,
+        "bytes": 7809
+      },
+      {
+        "queries": 5,
+        "ms": 8.476,
+        "cpu_ms": 7.011,
+        "sql_ms_execute": 2.695,
+        "status": 403,
+        "bytes": 7809
+      },
+      {
+        "queries": 5,
+        "ms": 6.587,
+        "cpu_ms": 6.513,
+        "sql_ms_execute": 1.597,
+        "status": 403,
+        "bytes": 7809
+      }
+    ]
+  },
+  {
+    "case": "My tasks",
+    "role": "leader",
+    "queries": 5,
+    "ms": 6.366,
+    "cpu_ms": 6.365,
+    "sql_ms_execute": 1.609,
+    "status": 403,
+    "bytes": 7746,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 6.242,
+        "cpu_ms": 6.242,
+        "sql_ms_execute": 1.584,
+        "status": 403,
+        "bytes": 7746
+      },
+      {
+        "queries": 5,
+        "ms": 6.366,
+        "cpu_ms": 6.365,
+        "sql_ms_execute": 1.609,
+        "status": 403,
+        "bytes": 7746
+      },
+      {
+        "queries": 5,
+        "ms": 10.724,
+        "cpu_ms": 10.567,
+        "sql_ms_execute": 2.303,
+        "status": 403,
+        "bytes": 7746
+      }
+    ]
+  },
+  {
+    "case": "Calendar month",
+    "role": "leader",
+    "queries": 15,
+    "ms": 85.553,
+    "cpu_ms": 46.071,
+    "sql_ms_execute": 4.543,
+    "status": 200,
+    "bytes": 52282,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 91.037,
+        "cpu_ms": 48.902,
+        "sql_ms_execute": 6.789,
+        "status": 200,
+        "bytes": 52282
+      },
+      {
+        "queries": 15,
+        "ms": 85.553,
+        "cpu_ms": 46.071,
+        "sql_ms_execute": 4.543,
+        "status": 200,
+        "bytes": 52282
+      },
+      {
+        "queries": 15,
+        "ms": 44.204,
+        "cpu_ms": 39.122,
+        "sql_ms_execute": 3.763,
+        "status": 200,
+        "bytes": 52282
+      }
+    ]
+  },
+  {
+    "case": "Chat thread latest",
+    "role": "leader",
+    "queries": 14,
+    "ms": 21.814,
+    "cpu_ms": 17.406,
+    "sql_ms_execute": 3.734,
+    "status": 200,
+    "bytes": 22948,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 14.528,
+        "cpu_ms": 14.429,
+        "sql_ms_execute": 2.356,
+        "status": 200,
+        "bytes": 22948
+      },
+      {
+        "queries": 14,
+        "ms": 37.591,
+        "cpu_ms": 20.298,
+        "sql_ms_execute": 3.541,
+        "status": 200,
+        "bytes": 22948
+      },
+      {
+        "queries": 14,
+        "ms": 21.814,
+        "cpu_ms": 17.406,
+        "sql_ms_execute": 3.734,
+        "status": 200,
+        "bytes": 22948
+      }
+    ]
+  },
+  {
+    "case": "Chat thread older",
+    "role": "leader",
+    "queries": 14,
+    "ms": 14.933,
+    "cpu_ms": 14.138,
+    "sql_ms_execute": 2.312,
+    "status": 200,
+    "bytes": 22948,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 27.149,
+        "cpu_ms": 21.191,
+        "sql_ms_execute": 3.734,
+        "status": 200,
+        "bytes": 22948
+      },
+      {
+        "queries": 14,
+        "ms": 14.357,
+        "cpu_ms": 14.125,
+        "sql_ms_execute": 2.465,
+        "status": 200,
+        "bytes": 22948
+      },
+      {
+        "queries": 14,
+        "ms": 14.933,
+        "cpu_ms": 14.138,
+        "sql_ms_execute": 2.312,
+        "status": 200,
+        "bytes": 22948
+      }
+    ]
+  },
+  {
+    "case": "Chat poll idle",
+    "role": "leader",
+    "queries": 4,
+    "ms": 3.248,
+    "cpu_ms": 2.53,
+    "sql_ms_execute": 0.227,
+    "status": 200,
+    "bytes": 16,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 3.248,
+        "cpu_ms": 2.53,
+        "sql_ms_execute": 0.227,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 4.704,
+        "cpu_ms": 2.625,
+        "sql_ms_execute": 0.24,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 2.29,
+        "cpu_ms": 2.29,
+        "sql_ms_execute": 0.21,
+        "status": 200,
+        "bytes": 16
+      }
+    ]
+  },
+  {
+    "case": "Chat poll backlog",
+    "role": "leader",
+    "queries": 4,
+    "ms": 13.461,
+    "cpu_ms": 10.668,
+    "sql_ms_execute": 0.223,
+    "status": 200,
+    "bytes": 24456,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 12.061,
+        "cpu_ms": 11.202,
+        "sql_ms_execute": 0.313,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 20.556,
+        "cpu_ms": 10.947,
+        "sql_ms_execute": 0.31,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 13.461,
+        "cpu_ms": 10.668,
+        "sql_ms_execute": 0.223,
+        "status": 200,
+        "bytes": 24456
+      }
+    ]
+  },
+  {
+    "case": "Contacts staff p2",
+    "role": "leader",
+    "queries": 9,
+    "ms": 18.123,
+    "cpu_ms": 12.236,
+    "sql_ms_execute": 4.64,
+    "status": 200,
+    "bytes": 22275,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 18.123,
+        "cpu_ms": 12.236,
+        "sql_ms_execute": 4.64,
+        "status": 200,
+        "bytes": 22275
+      },
+      {
+        "queries": 9,
+        "ms": 20.623,
+        "cpu_ms": 15.509,
+        "sql_ms_execute": 6.231,
+        "status": 200,
+        "bytes": 22275
+      },
+      {
+        "queries": 9,
+        "ms": 13.657,
+        "cpu_ms": 12.631,
+        "sql_ms_execute": 3.36,
+        "status": 200,
+        "bytes": 22275
+      }
+    ]
+  },
+  {
+    "case": "Contacts departments",
+    "role": "leader",
+    "queries": 9,
+    "ms": 12.544,
+    "cpu_ms": 10.8,
+    "sql_ms_execute": 2.142,
+    "status": 200,
+    "bytes": 19251,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 15.531,
+        "cpu_ms": 10.337,
+        "sql_ms_execute": 2.046,
+        "status": 200,
+        "bytes": 19251
+      },
+      {
+        "queries": 9,
+        "ms": 9.915,
+        "cpu_ms": 9.807,
+        "sql_ms_execute": 2.058,
+        "status": 200,
+        "bytes": 19251
+      },
+      {
+        "queries": 9,
+        "ms": 12.544,
+        "cpu_ms": 10.8,
+        "sql_ms_execute": 2.142,
+        "status": 200,
+        "bytes": 19251
+      }
+    ]
+  },
+  {
+    "case": "Contacts important",
+    "role": "leader",
+    "queries": 9,
+    "ms": 12.206,
+    "cpu_ms": 9.2,
+    "sql_ms_execute": 2.185,
+    "status": 200,
+    "bytes": 10238,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 12.206,
+        "cpu_ms": 9.2,
+        "sql_ms_execute": 2.185,
+        "status": 200,
+        "bytes": 10238
+      },
+      {
+        "queries": 9,
+        "ms": 14.535,
+        "cpu_ms": 11.712,
+        "sql_ms_execute": 2.89,
+        "status": 200,
+        "bytes": 10238
+      },
+      {
+        "queries": 9,
+        "ms": 11.32,
+        "cpu_ms": 8.99,
+        "sql_ms_execute": 2.403,
+        "status": 200,
+        "bytes": 10238
+      }
+    ]
+  },
+  {
+    "case": "Notifications bell data",
+    "role": "leader",
+    "queries": 2,
+    "ms": 5.948,
+    "cpu_ms": 4.996,
+    "sql_ms_execute": 2.186,
+    "status": null,
+    "bytes": 10,
+    "samples": [
+      {
+        "queries": 2,
+        "ms": 5.948,
+        "cpu_ms": 4.996,
+        "sql_ms_execute": 2.186,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 3.389,
+        "cpu_ms": 3.388,
+        "sql_ms_execute": 1.428,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 13.934,
+        "cpu_ms": 4.136,
+        "sql_ms_execute": 8.166,
+        "status": null,
+        "bytes": 10
+      }
+    ]
+  },
+  {
+    "case": "Admin users",
+    "role": "leader",
+    "queries": 5,
+    "ms": 7.105,
+    "cpu_ms": 6.506,
+    "sql_ms_execute": 2.235,
+    "status": 403,
+    "bytes": 7791,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 21.751,
+        "cpu_ms": 7.321,
+        "sql_ms_execute": 3.384,
+        "status": 403,
+        "bytes": 7791
+      },
+      {
+        "queries": 5,
+        "ms": 6.378,
+        "cpu_ms": 6.376,
+        "sql_ms_execute": 1.599,
+        "status": 403,
+        "bytes": 7791
+      },
+      {
+        "queries": 5,
+        "ms": 7.105,
+        "cpu_ms": 6.506,
+        "sql_ms_execute": 2.235,
+        "status": 403,
+        "bytes": 7791
+      }
+    ]
+  },
+  {
+    "case": "Audit page 1",
+    "role": "leader",
+    "queries": 5,
+    "ms": 6.655,
+    "cpu_ms": 6.489,
+    "sql_ms_execute": 1.838,
+    "status": 403,
+    "bytes": 7770,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 22.477,
+        "cpu_ms": 10.949,
+        "sql_ms_execute": 8.215,
+        "status": 403,
+        "bytes": 7770
+      },
+      {
+        "queries": 5,
+        "ms": 6.3,
+        "cpu_ms": 6.3,
+        "sql_ms_execute": 1.604,
+        "status": 403,
+        "bytes": 7770
+      },
+      {
+        "queries": 5,
+        "ms": 6.655,
+        "cpu_ms": 6.489,
+        "sql_ms_execute": 1.838,
+        "status": 403,
+        "bytes": 7770
+      }
+    ]
+  },
+  {
+    "case": "Audit date + action",
+    "role": "leader",
+    "queries": 5,
+    "ms": 6.296,
+    "cpu_ms": 6.295,
+    "sql_ms_execute": 1.621,
+    "status": 403,
+    "bytes": 7956,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 6.245,
+        "cpu_ms": 6.243,
+        "sql_ms_execute": 1.601,
+        "status": 403,
+        "bytes": 7956
+      },
+      {
+        "queries": 5,
+        "ms": 6.482,
+        "cpu_ms": 6.482,
+        "sql_ms_execute": 1.7,
+        "status": 403,
+        "bytes": 7956
+      },
+      {
+        "queries": 5,
+        "ms": 6.296,
+        "cpu_ms": 6.295,
+        "sql_ms_execute": 1.621,
+        "status": 403,
+        "bytes": 7956
+      }
+    ]
+  },
+  {
+    "case": "Audit deep page",
+    "role": "leader",
+    "queries": 5,
+    "ms": 7.805,
+    "cpu_ms": 6.473,
+    "sql_ms_execute": 1.59,
+    "status": 403,
+    "bytes": 8133,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.888,
+        "cpu_ms": 7.208,
+        "sql_ms_execute": 1.93,
+        "status": 403,
+        "bytes": 8133
+      },
+      {
+        "queries": 5,
+        "ms": 7.805,
+        "cpu_ms": 6.473,
+        "sql_ms_execute": 1.59,
+        "status": 403,
+        "bytes": 8133
+      },
+      {
+        "queries": 5,
+        "ms": 6.747,
+        "cpu_ms": 6.619,
+        "sql_ms_execute": 1.793,
+        "status": 403,
+        "bytes": 8133
+      }
+    ]
+  },
+  {
+    "case": "Export list empty",
+    "role": "leader",
+    "queries": 10,
+    "ms": 18.203,
+    "cpu_ms": 15.473,
+    "sql_ms_execute": 2.844,
+    "status": 200,
+    "bytes": 12369,
+    "samples": [
+      {
+        "queries": 10,
+        "ms": 18.203,
+        "cpu_ms": 15.473,
+        "sql_ms_execute": 2.844,
+        "status": 200,
+        "bytes": 12369
+      },
+      {
+        "queries": 10,
+        "ms": 16.344,
+        "cpu_ms": 15.69,
+        "sql_ms_execute": 3.229,
+        "status": 200,
+        "bytes": 12369
+      },
+      {
+        "queries": 10,
+        "ms": 22.723,
+        "cpu_ms": 13.242,
+        "sql_ms_execute": 2.425,
+        "status": 200,
+        "bytes": 12369
+      }
+    ]
+  },
+  {
+    "case": "Import list empty",
+    "role": "leader",
+    "queries": 5,
+    "ms": 7.371,
+    "cpu_ms": 6.894,
+    "sql_ms_execute": 2.094,
+    "status": 403,
+    "bytes": 7731,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 7.371,
+        "cpu_ms": 6.894,
+        "sql_ms_execute": 2.094,
+        "status": 403,
+        "bytes": 7731
+      },
+      {
+        "queries": 5,
+        "ms": 6.197,
+        "cpu_ms": 6.196,
+        "sql_ms_execute": 1.581,
+        "status": 403,
+        "bytes": 7731
+      },
+      {
+        "queries": 5,
+        "ms": 9.3,
+        "cpu_ms": 8.293,
+        "sql_ms_execute": 2.056,
+        "status": 403,
+        "bytes": 7731
+      }
+    ]
+  },
+  {
+    "case": "Dashboard / analytics",
+    "role": "rector",
+    "queries": 19,
+    "ms": 62.375,
+    "cpu_ms": 46.16,
+    "sql_ms_execute": 12.711,
+    "status": 200,
+    "bytes": 44440,
+    "samples": [
+      {
+        "queries": 19,
+        "ms": 72.285,
+        "cpu_ms": 45.962,
+        "sql_ms_execute": 8.285,
+        "status": 200,
+        "bytes": 44440
+      },
+      {
+        "queries": 19,
+        "ms": 50.54,
+        "cpu_ms": 43.169,
+        "sql_ms_execute": 9.547,
+        "status": 200,
+        "bytes": 44440
+      },
+      {
+        "queries": 19,
+        "ms": 62.375,
+        "cpu_ms": 46.16,
+        "sql_ms_execute": 12.711,
+        "status": 200,
+        "bytes": 44440
+      }
+    ]
+  },
+  {
+    "case": "Dashboard filtered",
+    "role": "rector",
+    "queries": 21,
+    "ms": 39.971,
+    "cpu_ms": 33.694,
+    "sql_ms_execute": 8.921,
+    "status": 200,
+    "bytes": 29929,
+    "samples": [
+      {
+        "queries": 21,
+        "ms": 45.637,
+        "cpu_ms": 32.518,
+        "sql_ms_execute": 5.395,
+        "status": 200,
+        "bytes": 29929
+      },
+      {
+        "queries": 21,
+        "ms": 37.756,
+        "cpu_ms": 34.758,
+        "sql_ms_execute": 7.146,
+        "status": 200,
+        "bytes": 29929
+      },
+      {
+        "queries": 21,
+        "ms": 39.971,
+        "cpu_ms": 33.694,
+        "sql_ms_execute": 8.921,
+        "status": 200,
+        "bytes": 29929
+      }
+    ]
+  },
+  {
+    "case": "Events page 1",
+    "role": "rector",
+    "queries": 14,
+    "ms": 29.37,
+    "cpu_ms": 25.679,
+    "sql_ms_execute": 4.154,
+    "status": 200,
+    "bytes": 35060,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 29.37,
+        "cpu_ms": 25.679,
+        "sql_ms_execute": 4.154,
+        "status": 200,
+        "bytes": 35060
+      },
+      {
+        "queries": 14,
+        "ms": 33.212,
+        "cpu_ms": 25.302,
+        "sql_ms_execute": 4.181,
+        "status": 200,
+        "bytes": 35060
+      },
+      {
+        "queries": 14,
+        "ms": 26.083,
+        "cpu_ms": 25.125,
+        "sql_ms_execute": 4.427,
+        "status": 200,
+        "bytes": 35060
+      }
+    ]
+  },
+  {
+    "case": "Events filtered + p2",
+    "role": "rector",
+    "queries": 15,
+    "ms": 26.556,
+    "cpu_ms": 26.457,
+    "sql_ms_execute": 4.613,
+    "status": 200,
+    "bytes": 40935,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 26.556,
+        "cpu_ms": 26.457,
+        "sql_ms_execute": 4.613,
+        "status": 200,
+        "bytes": 40935
+      },
+      {
+        "queries": 15,
+        "ms": 26.536,
+        "cpu_ms": 26.454,
+        "sql_ms_execute": 4.544,
+        "status": 200,
+        "bytes": 40935
+      },
+      {
+        "queries": 15,
+        "ms": 28.384,
+        "cpu_ms": 27.792,
+        "sql_ms_execute": 4.645,
+        "status": 200,
+        "bytes": 40935
+      }
+    ]
+  },
+  {
+    "case": "Events unit + period",
+    "role": "rector",
+    "queries": 16,
+    "ms": 55.187,
+    "cpu_ms": 31.316,
+    "sql_ms_execute": 5.4,
+    "status": 200,
+    "bytes": 25510,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 55.187,
+        "cpu_ms": 31.316,
+        "sql_ms_execute": 5.4,
+        "status": 200,
+        "bytes": 25510
+      },
+      {
+        "queries": 16,
+        "ms": 95.195,
+        "cpu_ms": 32.478,
+        "sql_ms_execute": 9.465,
+        "status": 200,
+        "bytes": 25510
+      },
+      {
+        "queries": 16,
+        "ms": 39.928,
+        "cpu_ms": 27.985,
+        "sql_ms_execute": 8.722,
+        "status": 200,
+        "bytes": 25510
+      }
+    ]
+  },
+  {
+    "case": "Event detail / report",
+    "role": "rector",
+    "queries": 16,
+    "ms": 20.209,
+    "cpu_ms": 17.773,
+    "sql_ms_execute": 4.625,
+    "status": 200,
+    "bytes": 16612,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 20.209,
+        "cpu_ms": 17.773,
+        "sql_ms_execute": 4.625,
+        "status": 200,
+        "bytes": 16612
+      },
+      {
+        "queries": 16,
+        "ms": 19.293,
+        "cpu_ms": 17.77,
+        "sql_ms_execute": 2.87,
+        "status": 200,
+        "bytes": 16612
+      },
+      {
+        "queries": 16,
+        "ms": 27.427,
+        "cpu_ms": 19.152,
+        "sql_ms_execute": 5.717,
+        "status": 200,
+        "bytes": 16612
+      }
+    ]
+  },
+  {
+    "case": "Report form / selected",
+    "role": "rector",
+    "queries": 16,
+    "ms": 18.506,
+    "cpu_ms": 17.33,
+    "sql_ms_execute": 3.98,
+    "status": 200,
+    "bytes": 16812,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 18.506,
+        "cpu_ms": 17.33,
+        "sql_ms_execute": 3.98,
+        "status": 200,
+        "bytes": 16812
+      },
+      {
+        "queries": 16,
+        "ms": 18.341,
+        "cpu_ms": 17.465,
+        "sql_ms_execute": 3.165,
+        "status": 200,
+        "bytes": 16812
+      },
+      {
+        "queries": 16,
+        "ms": 18.925,
+        "cpu_ms": 18.456,
+        "sql_ms_execute": 2.889,
+        "status": 200,
+        "bytes": 16812
+      }
+    ]
+  },
+  {
+    "case": "Event history",
+    "role": "rector",
+    "queries": 16,
+    "ms": 25.092,
+    "cpu_ms": 19.778,
+    "sql_ms_execute": 2.814,
+    "status": 200,
+    "bytes": 23879,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 19.302,
+        "cpu_ms": 19.023,
+        "sql_ms_execute": 2.909,
+        "status": 200,
+        "bytes": 23879
+      },
+      {
+        "queries": 16,
+        "ms": 25.092,
+        "cpu_ms": 19.778,
+        "sql_ms_execute": 2.814,
+        "status": 200,
+        "bytes": 23879
+      },
+      {
+        "queries": 16,
+        "ms": 31.339,
+        "cpu_ms": 23.235,
+        "sql_ms_execute": 6.915,
+        "status": 200,
+        "bytes": 23879
+      }
+    ]
+  },
+  {
+    "case": "Event documents",
+    "role": "rector",
+    "queries": 19,
+    "ms": 38.949,
+    "cpu_ms": 20.5,
+    "sql_ms_execute": 8.69,
+    "status": 200,
+    "bytes": 15286,
+    "samples": [
+      {
+        "queries": 19,
+        "ms": 38.949,
+        "cpu_ms": 20.5,
+        "sql_ms_execute": 8.69,
+        "status": 200,
+        "bytes": 15286
+      },
+      {
+        "queries": 19,
+        "ms": 23.969,
+        "cpu_ms": 19.02,
+        "sql_ms_execute": 6.3,
+        "status": 200,
+        "bytes": 15286
+      },
+      {
+        "queries": 19,
+        "ms": 38.98,
+        "cpu_ms": 19.632,
+        "sql_ms_execute": 2.921,
+        "status": 200,
+        "bytes": 15286
+      }
+    ]
+  },
+  {
+    "case": "Event journal",
+    "role": "rector",
+    "queries": 14,
+    "ms": 32.345,
+    "cpu_ms": 22.396,
+    "sql_ms_execute": 2.754,
+    "status": 200,
+    "bytes": 34416,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 28.607,
+        "cpu_ms": 21.853,
+        "sql_ms_execute": 4.15,
+        "status": 200,
+        "bytes": 34416
+      },
+      {
+        "queries": 14,
+        "ms": 32.345,
+        "cpu_ms": 22.396,
+        "sql_ms_execute": 2.754,
+        "status": 200,
+        "bytes": 34416
+      },
+      {
+        "queries": 14,
+        "ms": 83.365,
+        "cpu_ms": 32.07,
+        "sql_ms_execute": 17.508,
+        "status": 200,
+        "bytes": 34416
+      }
+    ]
+  },
+  {
+    "case": "Review queue",
+    "role": "rector",
+    "queries": 5,
+    "ms": 10.148,
+    "cpu_ms": 9.041,
+    "sql_ms_execute": 2.127,
+    "status": 403,
+    "bytes": 9964,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 10.148,
+        "cpu_ms": 9.041,
+        "sql_ms_execute": 2.127,
+        "status": 403,
+        "bytes": 9964
+      },
+      {
+        "queries": 5,
+        "ms": 10.4,
+        "cpu_ms": 8.94,
+        "sql_ms_execute": 3.546,
+        "status": 403,
+        "bytes": 9964
+      },
+      {
+        "queries": 5,
+        "ms": 8.921,
+        "cpu_ms": 8.764,
+        "sql_ms_execute": 1.993,
+        "status": 403,
+        "bytes": 9964
+      }
+    ]
+  },
+  {
+    "case": "Review period + unit",
+    "role": "rector",
+    "queries": 5,
+    "ms": 23.744,
+    "cpu_ms": 13.017,
+    "sql_ms_execute": 5.077,
+    "status": 403,
+    "bytes": 10180,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 25.673,
+        "cpu_ms": 11.235,
+        "sql_ms_execute": 2.113,
+        "status": 403,
+        "bytes": 10180
+      },
+      {
+        "queries": 5,
+        "ms": 23.744,
+        "cpu_ms": 13.017,
+        "sql_ms_execute": 5.077,
+        "status": 403,
+        "bytes": 10180
+      },
+      {
+        "queries": 5,
+        "ms": 12.796,
+        "cpu_ms": 11.417,
+        "sql_ms_execute": 2.352,
+        "status": 403,
+        "bytes": 10180
+      }
+    ]
+  },
+  {
+    "case": "My tasks",
+    "role": "rector",
+    "queries": 16,
+    "ms": 73.047,
+    "cpu_ms": 50.614,
+    "sql_ms_execute": 19.955,
+    "status": 200,
+    "bytes": 47153,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 73.047,
+        "cpu_ms": 50.614,
+        "sql_ms_execute": 19.955,
+        "status": 200,
+        "bytes": 47153
+      },
+      {
+        "queries": 16,
+        "ms": 63.018,
+        "cpu_ms": 44.104,
+        "sql_ms_execute": 13.338,
+        "status": 200,
+        "bytes": 47153
+      },
+      {
+        "queries": 16,
+        "ms": 86.181,
+        "cpu_ms": 51.313,
+        "sql_ms_execute": 23.93,
+        "status": 200,
+        "bytes": 47153
+      }
+    ]
+  },
+  {
+    "case": "Calendar month",
+    "role": "rector",
+    "queries": 15,
+    "ms": 31.006,
+    "cpu_ms": 28.451,
+    "sql_ms_execute": 4.142,
+    "status": 200,
+    "bytes": 34074,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 31.006,
+        "cpu_ms": 28.451,
+        "sql_ms_execute": 4.142,
+        "status": 200,
+        "bytes": 34074
+      },
+      {
+        "queries": 15,
+        "ms": 27.747,
+        "cpu_ms": 25.274,
+        "sql_ms_execute": 4.25,
+        "status": 200,
+        "bytes": 34074
+      },
+      {
+        "queries": 15,
+        "ms": 35.67,
+        "cpu_ms": 29.956,
+        "sql_ms_execute": 6.213,
+        "status": 200,
+        "bytes": 34074
+      }
+    ]
+  },
+  {
+    "case": "Chat thread latest",
+    "role": "rector",
+    "queries": 14,
+    "ms": 31.962,
+    "cpu_ms": 21.244,
+    "sql_ms_execute": 3.858,
+    "status": 200,
+    "bytes": 25239,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 25.033,
+        "cpu_ms": 19.816,
+        "sql_ms_execute": 3.244,
+        "status": 200,
+        "bytes": 25239
+      },
+      {
+        "queries": 14,
+        "ms": 31.962,
+        "cpu_ms": 21.244,
+        "sql_ms_execute": 3.858,
+        "status": 200,
+        "bytes": 25239
+      },
+      {
+        "queries": 14,
+        "ms": 57.56,
+        "cpu_ms": 20.774,
+        "sql_ms_execute": 3.456,
+        "status": 200,
+        "bytes": 25239
+      }
+    ]
+  },
+  {
+    "case": "Chat thread older",
+    "role": "rector",
+    "queries": 14,
+    "ms": 33.408,
+    "cpu_ms": 22.452,
+    "sql_ms_execute": 2.916,
+    "status": 200,
+    "bytes": 25324,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 33.408,
+        "cpu_ms": 22.452,
+        "sql_ms_execute": 2.916,
+        "status": 200,
+        "bytes": 25324
+      },
+      {
+        "queries": 14,
+        "ms": 25.486,
+        "cpu_ms": 20.59,
+        "sql_ms_execute": 3.875,
+        "status": 200,
+        "bytes": 25324
+      },
+      {
+        "queries": 14,
+        "ms": 34.744,
+        "cpu_ms": 24.32,
+        "sql_ms_execute": 4.498,
+        "status": 200,
+        "bytes": 25324
+      }
+    ]
+  },
+  {
+    "case": "Chat poll idle",
+    "role": "rector",
+    "queries": 4,
+    "ms": 12.715,
+    "cpu_ms": 4.155,
+    "sql_ms_execute": 7.262,
+    "status": 200,
+    "bytes": 16,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 16.297,
+        "cpu_ms": 6.594,
+        "sql_ms_execute": 0.818,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 12.715,
+        "cpu_ms": 4.155,
+        "sql_ms_execute": 7.262,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 3.337,
+        "cpu_ms": 3.336,
+        "sql_ms_execute": 0.208,
+        "status": 200,
+        "bytes": 16
+      }
+    ]
+  },
+  {
+    "case": "Chat poll backlog",
+    "role": "rector",
+    "queries": 4,
+    "ms": 12.517,
+    "cpu_ms": 11.686,
+    "sql_ms_execute": 0.225,
+    "status": 200,
+    "bytes": 24456,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 11.908,
+        "cpu_ms": 11.733,
+        "sql_ms_execute": 0.298,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 12.517,
+        "cpu_ms": 11.686,
+        "sql_ms_execute": 0.225,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 18.905,
+        "cpu_ms": 13.961,
+        "sql_ms_execute": 2.942,
+        "status": 200,
+        "bytes": 24456
+      }
+    ]
+  },
+  {
+    "case": "Contacts staff p2",
+    "role": "rector",
+    "queries": 9,
+    "ms": 15.047,
+    "cpu_ms": 14.682,
+    "sql_ms_execute": 2.7,
+    "status": 200,
+    "bytes": 24626,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 15.047,
+        "cpu_ms": 14.682,
+        "sql_ms_execute": 2.7,
+        "status": 200,
+        "bytes": 24626
+      },
+      {
+        "queries": 9,
+        "ms": 16.301,
+        "cpu_ms": 13.508,
+        "sql_ms_execute": 2.528,
+        "status": 200,
+        "bytes": 24626
+      },
+      {
+        "queries": 9,
+        "ms": 14.041,
+        "cpu_ms": 13.128,
+        "sql_ms_execute": 3.46,
+        "status": 200,
+        "bytes": 24626
+      }
+    ]
+  },
+  {
+    "case": "Contacts departments",
+    "role": "rector",
+    "queries": 9,
+    "ms": 17.985,
+    "cpu_ms": 14.06,
+    "sql_ms_execute": 4.677,
+    "status": 200,
+    "bytes": 21577,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 12.064,
+        "cpu_ms": 11.961,
+        "sql_ms_execute": 2.419,
+        "status": 200,
+        "bytes": 21577
+      },
+      {
+        "queries": 9,
+        "ms": 23.775,
+        "cpu_ms": 14.255,
+        "sql_ms_execute": 3.602,
+        "status": 200,
+        "bytes": 21577
+      },
+      {
+        "queries": 9,
+        "ms": 17.985,
+        "cpu_ms": 14.06,
+        "sql_ms_execute": 4.677,
+        "status": 200,
+        "bytes": 21577
+      }
+    ]
+  },
+  {
+    "case": "Contacts important",
+    "role": "rector",
+    "queries": 9,
+    "ms": 13.296,
+    "cpu_ms": 10.599,
+    "sql_ms_execute": 4.954,
+    "status": 200,
+    "bytes": 12554,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 14.427,
+        "cpu_ms": 10.757,
+        "sql_ms_execute": 2.332,
+        "status": 200,
+        "bytes": 12554
+      },
+      {
+        "queries": 9,
+        "ms": 13.296,
+        "cpu_ms": 10.599,
+        "sql_ms_execute": 4.954,
+        "status": 200,
+        "bytes": 12554
+      },
+      {
+        "queries": 9,
+        "ms": 10.625,
+        "cpu_ms": 10.51,
+        "sql_ms_execute": 2.355,
+        "status": 200,
+        "bytes": 12554
+      }
+    ]
+  },
+  {
+    "case": "Notifications bell data",
+    "role": "rector",
+    "queries": 2,
+    "ms": 13.41,
+    "cpu_ms": 6.248,
+    "sql_ms_execute": 2.897,
+    "status": null,
+    "bytes": 10,
+    "samples": [
+      {
+        "queries": 2,
+        "ms": 5.387,
+        "cpu_ms": 5.387,
+        "sql_ms_execute": 1.786,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 13.41,
+        "cpu_ms": 6.248,
+        "sql_ms_execute": 2.897,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 14.044,
+        "cpu_ms": 8.376,
+        "sql_ms_execute": 3.205,
+        "status": null,
+        "bytes": 10
+      }
+    ]
+  },
+  {
+    "case": "Admin users",
+    "role": "rector",
+    "queries": 5,
+    "ms": 11.319,
+    "cpu_ms": 10.991,
+    "sql_ms_execute": 1.984,
+    "status": 403,
+    "bytes": 10132,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 16.651,
+        "cpu_ms": 10.776,
+        "sql_ms_execute": 1.967,
+        "status": 403,
+        "bytes": 10132
+      },
+      {
+        "queries": 5,
+        "ms": 11.319,
+        "cpu_ms": 10.991,
+        "sql_ms_execute": 1.984,
+        "status": 403,
+        "bytes": 10132
+      },
+      {
+        "queries": 5,
+        "ms": 8.474,
+        "cpu_ms": 8.474,
+        "sql_ms_execute": 1.915,
+        "status": 403,
+        "bytes": 10132
+      }
+    ]
+  },
+  {
+    "case": "Audit page 1",
+    "role": "rector",
+    "queries": 5,
+    "ms": 14.365,
+    "cpu_ms": 10.594,
+    "sql_ms_execute": 2.198,
+    "status": 403,
+    "bytes": 10076,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 11.031,
+        "cpu_ms": 9.701,
+        "sql_ms_execute": 2.886,
+        "status": 403,
+        "bytes": 10076
+      },
+      {
+        "queries": 5,
+        "ms": 14.365,
+        "cpu_ms": 10.594,
+        "sql_ms_execute": 2.198,
+        "status": 403,
+        "bytes": 10076
+      },
+      {
+        "queries": 5,
+        "ms": 19.472,
+        "cpu_ms": 14.305,
+        "sql_ms_execute": 6.127,
+        "status": 403,
+        "bytes": 10076
+      }
+    ]
+  },
+  {
+    "case": "Audit date + action",
+    "role": "rector",
+    "queries": 5,
+    "ms": 16.603,
+    "cpu_ms": 10.417,
+    "sql_ms_execute": 4.014,
+    "status": 403,
+    "bytes": 10572,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 12.084,
+        "cpu_ms": 10.07,
+        "sql_ms_execute": 2.003,
+        "status": 403,
+        "bytes": 10572
+      },
+      {
+        "queries": 5,
+        "ms": 16.603,
+        "cpu_ms": 10.417,
+        "sql_ms_execute": 4.014,
+        "status": 403,
+        "bytes": 10572
+      },
+      {
+        "queries": 5,
+        "ms": 49.541,
+        "cpu_ms": 14.467,
+        "sql_ms_execute": 2.432,
+        "status": 403,
+        "bytes": 10572
+      }
+    ]
+  },
+  {
+    "case": "Audit deep page",
+    "role": "rector",
+    "queries": 5,
+    "ms": 15.236,
+    "cpu_ms": 10.399,
+    "sql_ms_execute": 4.74,
+    "status": 403,
+    "bytes": 11044,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.477,
+        "cpu_ms": 8.476,
+        "sql_ms_execute": 1.938,
+        "status": 403,
+        "bytes": 11044
+      },
+      {
+        "queries": 5,
+        "ms": 22.901,
+        "cpu_ms": 13.293,
+        "sql_ms_execute": 2.223,
+        "status": 403,
+        "bytes": 11044
+      },
+      {
+        "queries": 5,
+        "ms": 15.236,
+        "cpu_ms": 10.399,
+        "sql_ms_execute": 4.74,
+        "status": 403,
+        "bytes": 11044
+      }
+    ]
+  },
+  {
+    "case": "Export list empty",
+    "role": "rector",
+    "queries": 5,
+    "ms": 20.645,
+    "cpu_ms": 9.919,
+    "sql_ms_execute": 3.441,
+    "status": 403,
+    "bytes": 9972,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 22.29,
+        "cpu_ms": 11.887,
+        "sql_ms_execute": 2.111,
+        "status": 403,
+        "bytes": 9972
+      },
+      {
+        "queries": 5,
+        "ms": 14.15,
+        "cpu_ms": 11.973,
+        "sql_ms_execute": 2.115,
+        "status": 403,
+        "bytes": 9972
+      },
+      {
+        "queries": 5,
+        "ms": 20.645,
+        "cpu_ms": 9.919,
+        "sql_ms_execute": 3.441,
+        "status": 403,
+        "bytes": 9972
+      }
+    ]
+  },
+  {
+    "case": "Import list empty",
+    "role": "rector",
+    "queries": 5,
+    "ms": 10.241,
+    "cpu_ms": 9.078,
+    "sql_ms_execute": 3.481,
+    "status": 403,
+    "bytes": 9972,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 9.345,
+        "cpu_ms": 8.9,
+        "sql_ms_execute": 2.017,
+        "status": 403,
+        "bytes": 9972
+      },
+      {
+        "queries": 5,
+        "ms": 10.241,
+        "cpu_ms": 9.078,
+        "sql_ms_execute": 3.481,
+        "status": 403,
+        "bytes": 9972
+      },
+      {
+        "queries": 5,
+        "ms": 18.012,
+        "cpu_ms": 12.675,
+        "sql_ms_execute": 3.551,
+        "status": 403,
+        "bytes": 9972
+      }
+    ]
+  },
+  {
+    "case": "Dashboard / analytics",
+    "role": "head",
+    "queries": 19,
+    "ms": 56.642,
+    "cpu_ms": 41.54,
+    "sql_ms_execute": 6.303,
+    "status": 200,
+    "bytes": 32324,
+    "samples": [
+      {
+        "queries": 19,
+        "ms": 56.642,
+        "cpu_ms": 41.54,
+        "sql_ms_execute": 6.303,
+        "status": 200,
+        "bytes": 32324
+      },
+      {
+        "queries": 19,
+        "ms": 89.224,
+        "cpu_ms": 44.761,
+        "sql_ms_execute": 12.036,
+        "status": 200,
+        "bytes": 32324
+      },
+      {
+        "queries": 19,
+        "ms": 45.467,
+        "cpu_ms": 40.148,
+        "sql_ms_execute": 8.35,
+        "status": 200,
+        "bytes": 32324
+      }
+    ]
+  },
+  {
+    "case": "Dashboard filtered",
+    "role": "head",
+    "queries": 21,
+    "ms": 72.089,
+    "cpu_ms": 46.591,
+    "sql_ms_execute": 12.699,
+    "status": 200,
+    "bytes": 32327,
+    "samples": [
+      {
+        "queries": 21,
+        "ms": 68.466,
+        "cpu_ms": 40.926,
+        "sql_ms_execute": 6.358,
+        "status": 200,
+        "bytes": 32327
+      },
+      {
+        "queries": 21,
+        "ms": 72.089,
+        "cpu_ms": 46.591,
+        "sql_ms_execute": 12.699,
+        "status": 200,
+        "bytes": 32327
+      },
+      {
+        "queries": 21,
+        "ms": 87.089,
+        "cpu_ms": 54.458,
+        "sql_ms_execute": 12.11,
+        "status": 200,
+        "bytes": 32327
+      }
+    ]
+  },
+  {
+    "case": "Events page 1",
+    "role": "head",
+    "queries": 14,
+    "ms": 30.506,
+    "cpu_ms": 24.615,
+    "sql_ms_execute": 3.97,
+    "status": 200,
+    "bytes": 29526,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 45.269,
+        "cpu_ms": 32.316,
+        "sql_ms_execute": 7.898,
+        "status": 200,
+        "bytes": 29526
+      },
+      {
+        "queries": 14,
+        "ms": 29.19,
+        "cpu_ms": 26.693,
+        "sql_ms_execute": 6.67,
+        "status": 200,
+        "bytes": 29526
+      },
+      {
+        "queries": 14,
+        "ms": 30.506,
+        "cpu_ms": 24.615,
+        "sql_ms_execute": 3.97,
+        "status": 200,
+        "bytes": 29526
+      }
+    ]
+  },
+  {
+    "case": "Events filtered + p2",
+    "role": "head",
+    "queries": 15,
+    "ms": 47.52,
+    "cpu_ms": 34.201,
+    "sql_ms_execute": 7.899,
+    "status": 200,
+    "bytes": 17536,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 47.52,
+        "cpu_ms": 34.201,
+        "sql_ms_execute": 7.899,
+        "status": 200,
+        "bytes": 17536
+      },
+      {
+        "queries": 15,
+        "ms": 35.413,
+        "cpu_ms": 26.061,
+        "sql_ms_execute": 5.85,
+        "status": 200,
+        "bytes": 17536
+      },
+      {
+        "queries": 15,
+        "ms": 66.713,
+        "cpu_ms": 30.299,
+        "sql_ms_execute": 7.831,
+        "status": 200,
+        "bytes": 17536
+      }
+    ]
+  },
+  {
+    "case": "Events unit + period",
+    "role": "head",
+    "queries": 16,
+    "ms": 46.717,
+    "cpu_ms": 31.298,
+    "sql_ms_execute": 9.469,
+    "status": 200,
+    "bytes": 30359,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 46.717,
+        "cpu_ms": 31.298,
+        "sql_ms_execute": 9.469,
+        "status": 200,
+        "bytes": 30359
+      },
+      {
+        "queries": 16,
+        "ms": 30.401,
+        "cpu_ms": 25.968,
+        "sql_ms_execute": 5.913,
+        "status": 200,
+        "bytes": 30359
+      },
+      {
+        "queries": 16,
+        "ms": 61.883,
+        "cpu_ms": 30.821,
+        "sql_ms_execute": 6.135,
+        "status": 200,
+        "bytes": 30359
+      }
+    ]
+  },
+  {
+    "case": "Event detail / report",
+    "role": "head",
+    "queries": 16,
+    "ms": 29.889,
+    "cpu_ms": 21.241,
+    "sql_ms_execute": 5.972,
+    "status": 200,
+    "bytes": 13521,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 29.889,
+        "cpu_ms": 21.241,
+        "sql_ms_execute": 5.972,
+        "status": 200,
+        "bytes": 13521
+      },
+      {
+        "queries": 16,
+        "ms": 24.636,
+        "cpu_ms": 20.237,
+        "sql_ms_execute": 5.505,
+        "status": 200,
+        "bytes": 13521
+      },
+      {
+        "queries": 16,
+        "ms": 65.971,
+        "cpu_ms": 23.909,
+        "sql_ms_execute": 4.604,
+        "status": 200,
+        "bytes": 13521
+      }
+    ]
+  },
+  {
+    "case": "Report form / selected",
+    "role": "head",
+    "queries": 16,
+    "ms": 34.278,
+    "cpu_ms": 22.333,
+    "sql_ms_execute": 4.58,
+    "status": 200,
+    "bytes": 13546,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 34.278,
+        "cpu_ms": 22.333,
+        "sql_ms_execute": 4.58,
+        "status": 200,
+        "bytes": 13546
+      },
+      {
+        "queries": 16,
+        "ms": 31.772,
+        "cpu_ms": 22.229,
+        "sql_ms_execute": 8.486,
+        "status": 200,
+        "bytes": 13546
+      },
+      {
+        "queries": 16,
+        "ms": 58.677,
+        "cpu_ms": 21.462,
+        "sql_ms_execute": 4.127,
+        "status": 200,
+        "bytes": 13546
+      }
+    ]
+  },
+  {
+    "case": "Event history",
+    "role": "head",
+    "queries": 16,
+    "ms": 33.161,
+    "cpu_ms": 22.099,
+    "sql_ms_execute": 5.548,
+    "status": 200,
+    "bytes": 20704,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 33.161,
+        "cpu_ms": 22.099,
+        "sql_ms_execute": 5.548,
+        "status": 200,
+        "bytes": 20704
+      },
+      {
+        "queries": 16,
+        "ms": 52.606,
+        "cpu_ms": 22.06,
+        "sql_ms_execute": 2.912,
+        "status": 200,
+        "bytes": 20704
+      },
+      {
+        "queries": 16,
+        "ms": 28.743,
+        "cpu_ms": 20.715,
+        "sql_ms_execute": 5.316,
+        "status": 200,
+        "bytes": 20704
+      }
+    ]
+  },
+  {
+    "case": "Event documents",
+    "role": "head",
+    "queries": 19,
+    "ms": 33.365,
+    "cpu_ms": 26.812,
+    "sql_ms_execute": 4.817,
+    "status": 200,
+    "bytes": 12097,
+    "samples": [
+      {
+        "queries": 19,
+        "ms": 37.994,
+        "cpu_ms": 23.822,
+        "sql_ms_execute": 3.337,
+        "status": 200,
+        "bytes": 12097
+      },
+      {
+        "queries": 19,
+        "ms": 32.331,
+        "cpu_ms": 20.94,
+        "sql_ms_execute": 8.962,
+        "status": 200,
+        "bytes": 12097
+      },
+      {
+        "queries": 19,
+        "ms": 33.365,
+        "cpu_ms": 26.812,
+        "sql_ms_execute": 4.817,
+        "status": 200,
+        "bytes": 12097
+      }
+    ]
+  },
+  {
+    "case": "Event journal",
+    "role": "head",
+    "queries": 14,
+    "ms": 36.383,
+    "cpu_ms": 23.826,
+    "sql_ms_execute": 2.662,
+    "status": 200,
+    "bytes": 31241,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 24.075,
+        "cpu_ms": 22.186,
+        "sql_ms_execute": 2.935,
+        "status": 200,
+        "bytes": 31241
+      },
+      {
+        "queries": 14,
+        "ms": 53.706,
+        "cpu_ms": 32.535,
+        "sql_ms_execute": 6.328,
+        "status": 200,
+        "bytes": 31241
+      },
+      {
+        "queries": 14,
+        "ms": 36.383,
+        "cpu_ms": 23.826,
+        "sql_ms_execute": 2.662,
+        "status": 200,
+        "bytes": 31241
+      }
+    ]
+  },
+  {
+    "case": "Review queue",
+    "role": "head",
+    "queries": 5,
+    "ms": 10.816,
+    "cpu_ms": 9.797,
+    "sql_ms_execute": 1.696,
+    "status": 403,
+    "bytes": 6789,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.132,
+        "cpu_ms": 8.132,
+        "sql_ms_execute": 1.731,
+        "status": 403,
+        "bytes": 6789
+      },
+      {
+        "queries": 5,
+        "ms": 26.009,
+        "cpu_ms": 14.96,
+        "sql_ms_execute": 2.986,
+        "status": 403,
+        "bytes": 6789
+      },
+      {
+        "queries": 5,
+        "ms": 10.816,
+        "cpu_ms": 9.797,
+        "sql_ms_execute": 1.696,
+        "status": 403,
+        "bytes": 6789
+      }
+    ]
+  },
+  {
+    "case": "Review period + unit",
+    "role": "head",
+    "queries": 5,
+    "ms": 13.965,
+    "cpu_ms": 9.325,
+    "sql_ms_execute": 2.72,
+    "status": 403,
+    "bytes": 6816,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 13.965,
+        "cpu_ms": 9.325,
+        "sql_ms_execute": 2.72,
+        "status": 403,
+        "bytes": 6816
+      },
+      {
+        "queries": 5,
+        "ms": 10.991,
+        "cpu_ms": 9.307,
+        "sql_ms_execute": 1.976,
+        "status": 403,
+        "bytes": 6816
+      },
+      {
+        "queries": 5,
+        "ms": 25.714,
+        "cpu_ms": 11.04,
+        "sql_ms_execute": 12.56,
+        "status": 403,
+        "bytes": 6816
+      }
+    ]
+  },
+  {
+    "case": "My tasks",
+    "role": "head",
+    "queries": 16,
+    "ms": 65.747,
+    "cpu_ms": 40.029,
+    "sql_ms_execute": 19.958,
+    "status": 200,
+    "bytes": 43999,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 56.638,
+        "cpu_ms": 43.323,
+        "sql_ms_execute": 11.458,
+        "status": 200,
+        "bytes": 43999
+      },
+      {
+        "queries": 16,
+        "ms": 65.747,
+        "cpu_ms": 40.029,
+        "sql_ms_execute": 19.958,
+        "status": 200,
+        "bytes": 43999
+      },
+      {
+        "queries": 16,
+        "ms": 79.21,
+        "cpu_ms": 47.24,
+        "sql_ms_execute": 10.598,
+        "status": 200,
+        "bytes": 43999
+      }
+    ]
+  },
+  {
+    "case": "Calendar month",
+    "role": "head",
+    "queries": 15,
+    "ms": 39.016,
+    "cpu_ms": 30.902,
+    "sql_ms_execute": 6.745,
+    "status": 200,
+    "bytes": 25328,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 65.421,
+        "cpu_ms": 27.227,
+        "sql_ms_execute": 15.162,
+        "status": 200,
+        "bytes": 25328
+      },
+      {
+        "queries": 15,
+        "ms": 38.095,
+        "cpu_ms": 24.664,
+        "sql_ms_execute": 3.76,
+        "status": 200,
+        "bytes": 25328
+      },
+      {
+        "queries": 15,
+        "ms": 39.016,
+        "cpu_ms": 30.902,
+        "sql_ms_execute": 6.745,
+        "status": 200,
+        "bytes": 25328
+      }
+    ]
+  },
+  {
+    "case": "Chat thread latest",
+    "role": "head",
+    "queries": 14,
+    "ms": 27.679,
+    "cpu_ms": 21.125,
+    "sql_ms_execute": 4.192,
+    "status": 200,
+    "bytes": 22085,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 27.679,
+        "cpu_ms": 21.125,
+        "sql_ms_execute": 4.192,
+        "status": 200,
+        "bytes": 22085
+      },
+      {
+        "queries": 14,
+        "ms": 24.26,
+        "cpu_ms": 18.978,
+        "sql_ms_execute": 3.158,
+        "status": 200,
+        "bytes": 22085
+      },
+      {
+        "queries": 14,
+        "ms": 30.83,
+        "cpu_ms": 23.586,
+        "sql_ms_execute": 3.129,
+        "status": 200,
+        "bytes": 22085
+      }
+    ]
+  },
+  {
+    "case": "Chat thread older",
+    "role": "head",
+    "queries": 14,
+    "ms": 33.291,
+    "cpu_ms": 21.408,
+    "sql_ms_execute": 3.42,
+    "status": 200,
+    "bytes": 22051,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 33.291,
+        "cpu_ms": 21.408,
+        "sql_ms_execute": 3.42,
+        "status": 200,
+        "bytes": 22051
+      },
+      {
+        "queries": 14,
+        "ms": 35.905,
+        "cpu_ms": 23.295,
+        "sql_ms_execute": 2.833,
+        "status": 200,
+        "bytes": 22051
+      },
+      {
+        "queries": 14,
+        "ms": 22.077,
+        "cpu_ms": 19.351,
+        "sql_ms_execute": 2.683,
+        "status": 200,
+        "bytes": 22051
+      }
+    ]
+  },
+  {
+    "case": "Chat poll idle",
+    "role": "head",
+    "queries": 4,
+    "ms": 3.546,
+    "cpu_ms": 3.545,
+    "sql_ms_execute": 0.241,
+    "status": 200,
+    "bytes": 16,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 3.42,
+        "cpu_ms": 3.42,
+        "sql_ms_execute": 0.221,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 3.546,
+        "cpu_ms": 3.545,
+        "sql_ms_execute": 0.241,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 55.995,
+        "cpu_ms": 7.159,
+        "sql_ms_execute": 4.054,
+        "status": 200,
+        "bytes": 16
+      }
+    ]
+  },
+  {
+    "case": "Chat poll backlog",
+    "role": "head",
+    "queries": 4,
+    "ms": 14.434,
+    "cpu_ms": 11.499,
+    "sql_ms_execute": 0.306,
+    "status": 200,
+    "bytes": 24456,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 12.746,
+        "cpu_ms": 11.911,
+        "sql_ms_execute": 0.238,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 18.934,
+        "cpu_ms": 12.089,
+        "sql_ms_execute": 0.286,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 14.434,
+        "cpu_ms": 11.499,
+        "sql_ms_execute": 0.306,
+        "status": 200,
+        "bytes": 24456
+      }
+    ]
+  },
+  {
+    "case": "Contacts staff p2",
+    "role": "head",
+    "queries": 9,
+    "ms": 18.863,
+    "cpu_ms": 13.907,
+    "sql_ms_execute": 2.607,
+    "status": 200,
+    "bytes": 21290,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 18.863,
+        "cpu_ms": 13.907,
+        "sql_ms_execute": 2.607,
+        "status": 200,
+        "bytes": 21290
+      },
+      {
+        "queries": 9,
+        "ms": 23.23,
+        "cpu_ms": 16.75,
+        "sql_ms_execute": 3.54,
+        "status": 200,
+        "bytes": 21290
+      },
+      {
+        "queries": 9,
+        "ms": 15.091,
+        "cpu_ms": 13.387,
+        "sql_ms_execute": 2.504,
+        "status": 200,
+        "bytes": 21290
+      }
+    ]
+  },
+  {
+    "case": "Contacts departments",
+    "role": "head",
+    "queries": 9,
+    "ms": 13.981,
+    "cpu_ms": 13.037,
+    "sql_ms_execute": 2.606,
+    "status": 200,
+    "bytes": 18276,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 20.827,
+        "cpu_ms": 13.857,
+        "sql_ms_execute": 3.164,
+        "status": 200,
+        "bytes": 18276
+      },
+      {
+        "queries": 9,
+        "ms": 13.981,
+        "cpu_ms": 13.037,
+        "sql_ms_execute": 2.606,
+        "status": 200,
+        "bytes": 18276
+      },
+      {
+        "queries": 9,
+        "ms": 12.883,
+        "cpu_ms": 12.274,
+        "sql_ms_execute": 2.378,
+        "status": 200,
+        "bytes": 18276
+      }
+    ]
+  },
+  {
+    "case": "Contacts important",
+    "role": "head",
+    "queries": 9,
+    "ms": 15.33,
+    "cpu_ms": 11.622,
+    "sql_ms_execute": 2.218,
+    "status": 200,
+    "bytes": 9267,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 19.981,
+        "cpu_ms": 14.868,
+        "sql_ms_execute": 3.596,
+        "status": 200,
+        "bytes": 9267
+      },
+      {
+        "queries": 9,
+        "ms": 10.505,
+        "cpu_ms": 10.087,
+        "sql_ms_execute": 2.161,
+        "status": 200,
+        "bytes": 9267
+      },
+      {
+        "queries": 9,
+        "ms": 15.33,
+        "cpu_ms": 11.622,
+        "sql_ms_execute": 2.218,
+        "status": 200,
+        "bytes": 9267
+      }
+    ]
+  },
+  {
+    "case": "Notifications bell data",
+    "role": "head",
+    "queries": 2,
+    "ms": 5.419,
+    "cpu_ms": 5.419,
+    "sql_ms_execute": 1.61,
+    "status": null,
+    "bytes": 10,
+    "samples": [
+      {
+        "queries": 2,
+        "ms": 5.419,
+        "cpu_ms": 5.419,
+        "sql_ms_execute": 1.61,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 15.13,
+        "cpu_ms": 6.073,
+        "sql_ms_execute": 1.609,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 5.296,
+        "cpu_ms": 5.297,
+        "sql_ms_execute": 1.598,
+        "status": null,
+        "bytes": 10
+      }
+    ]
+  },
+  {
+    "case": "Admin users",
+    "role": "head",
+    "queries": 5,
+    "ms": 8.045,
+    "cpu_ms": 8.046,
+    "sql_ms_execute": 1.731,
+    "status": 403,
+    "bytes": 6810,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.045,
+        "cpu_ms": 8.046,
+        "sql_ms_execute": 1.731,
+        "status": 403,
+        "bytes": 6810
+      },
+      {
+        "queries": 5,
+        "ms": 7.96,
+        "cpu_ms": 7.96,
+        "sql_ms_execute": 1.741,
+        "status": 403,
+        "bytes": 6810
+      },
+      {
+        "queries": 5,
+        "ms": 8.093,
+        "cpu_ms": 8.092,
+        "sql_ms_execute": 1.763,
+        "status": 403,
+        "bytes": 6810
+      }
+    ]
+  },
+  {
+    "case": "Audit page 1",
+    "role": "head",
+    "queries": 5,
+    "ms": 8.214,
+    "cpu_ms": 8.214,
+    "sql_ms_execute": 1.796,
+    "status": 403,
+    "bytes": 6803,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.206,
+        "cpu_ms": 8.206,
+        "sql_ms_execute": 1.743,
+        "status": 403,
+        "bytes": 6803
+      },
+      {
+        "queries": 5,
+        "ms": 8.214,
+        "cpu_ms": 8.214,
+        "sql_ms_execute": 1.796,
+        "status": 403,
+        "bytes": 6803
+      },
+      {
+        "queries": 5,
+        "ms": 9.937,
+        "cpu_ms": 8.951,
+        "sql_ms_execute": 2.608,
+        "status": 403,
+        "bytes": 6803
+      }
+    ]
+  },
+  {
+    "case": "Audit date + action",
+    "role": "head",
+    "queries": 5,
+    "ms": 8.434,
+    "cpu_ms": 8.23,
+    "sql_ms_execute": 2.0,
+    "status": 403,
+    "bytes": 6865,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.434,
+        "cpu_ms": 8.23,
+        "sql_ms_execute": 2.0,
+        "status": 403,
+        "bytes": 6865
+      },
+      {
+        "queries": 5,
+        "ms": 9.045,
+        "cpu_ms": 8.898,
+        "sql_ms_execute": 2.328,
+        "status": 403,
+        "bytes": 6865
+      },
+      {
+        "queries": 5,
+        "ms": 8.119,
+        "cpu_ms": 8.087,
+        "sql_ms_execute": 1.725,
+        "status": 403,
+        "bytes": 6865
+      }
+    ]
+  },
+  {
+    "case": "Audit deep page",
+    "role": "head",
+    "queries": 5,
+    "ms": 8.463,
+    "cpu_ms": 8.363,
+    "sql_ms_execute": 1.891,
+    "status": 403,
+    "bytes": 6924,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.463,
+        "cpu_ms": 8.363,
+        "sql_ms_execute": 1.891,
+        "status": 403,
+        "bytes": 6924
+      },
+      {
+        "queries": 5,
+        "ms": 30.656,
+        "cpu_ms": 9.531,
+        "sql_ms_execute": 9.748,
+        "status": 403,
+        "bytes": 6924
+      },
+      {
+        "queries": 5,
+        "ms": 8.278,
+        "cpu_ms": 8.279,
+        "sql_ms_execute": 1.791,
+        "status": 403,
+        "bytes": 6924
+      }
+    ]
+  },
+  {
+    "case": "Export list empty",
+    "role": "head",
+    "queries": 5,
+    "ms": 19.334,
+    "cpu_ms": 10.19,
+    "sql_ms_execute": 2.677,
+    "status": 403,
+    "bytes": 6790,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.293,
+        "cpu_ms": 8.276,
+        "sql_ms_execute": 1.831,
+        "status": 403,
+        "bytes": 6790
+      },
+      {
+        "queries": 5,
+        "ms": 28.3,
+        "cpu_ms": 12.04,
+        "sql_ms_execute": 8.782,
+        "status": 403,
+        "bytes": 6790
+      },
+      {
+        "queries": 5,
+        "ms": 19.334,
+        "cpu_ms": 10.19,
+        "sql_ms_execute": 2.677,
+        "status": 403,
+        "bytes": 6790
+      }
+    ]
+  },
+  {
+    "case": "Import list empty",
+    "role": "head",
+    "queries": 5,
+    "ms": 11.271,
+    "cpu_ms": 9.467,
+    "sql_ms_execute": 3.728,
+    "status": 403,
+    "bytes": 6790,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 12.66,
+        "cpu_ms": 9.749,
+        "sql_ms_execute": 2.688,
+        "status": 403,
+        "bytes": 6790
+      },
+      {
+        "queries": 5,
+        "ms": 11.271,
+        "cpu_ms": 9.467,
+        "sql_ms_execute": 3.728,
+        "status": 403,
+        "bytes": 6790
+      },
+      {
+        "queries": 5,
+        "ms": 8.441,
+        "cpu_ms": 8.347,
+        "sql_ms_execute": 1.795,
+        "status": 403,
+        "bytes": 6790
+      }
+    ]
+  },
+  {
+    "case": "Dashboard / analytics",
+    "role": "staff",
+    "queries": 19,
+    "ms": 88.408,
+    "cpu_ms": 49.959,
+    "sql_ms_execute": 13.562,
+    "status": 200,
+    "bytes": 57618,
+    "samples": [
+      {
+        "queries": 19,
+        "ms": 56.681,
+        "cpu_ms": 43.415,
+        "sql_ms_execute": 6.971,
+        "status": 200,
+        "bytes": 57618
+      },
+      {
+        "queries": 19,
+        "ms": 88.408,
+        "cpu_ms": 49.959,
+        "sql_ms_execute": 13.562,
+        "status": 200,
+        "bytes": 57618
+      },
+      {
+        "queries": 19,
+        "ms": 113.192,
+        "cpu_ms": 52.804,
+        "sql_ms_execute": 18.163,
+        "status": 200,
+        "bytes": 57618
+      }
+    ]
+  },
+  {
+    "case": "Dashboard filtered",
+    "role": "staff",
+    "queries": 21,
+    "ms": 41.287,
+    "cpu_ms": 37.211,
+    "sql_ms_execute": 6.839,
+    "status": 200,
+    "bytes": 35382,
+    "samples": [
+      {
+        "queries": 21,
+        "ms": 41.287,
+        "cpu_ms": 37.211,
+        "sql_ms_execute": 6.839,
+        "status": 200,
+        "bytes": 35382
+      },
+      {
+        "queries": 21,
+        "ms": 37.705,
+        "cpu_ms": 35.962,
+        "sql_ms_execute": 6.188,
+        "status": 200,
+        "bytes": 35382
+      },
+      {
+        "queries": 21,
+        "ms": 43.963,
+        "cpu_ms": 40.974,
+        "sql_ms_execute": 6.989,
+        "status": 200,
+        "bytes": 35382
+      }
+    ]
+  },
+  {
+    "case": "Events page 1",
+    "role": "staff",
+    "queries": 14,
+    "ms": 39.721,
+    "cpu_ms": 29.375,
+    "sql_ms_execute": 4.843,
+    "status": 200,
+    "bytes": 35431,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 39.721,
+        "cpu_ms": 29.375,
+        "sql_ms_execute": 4.843,
+        "status": 200,
+        "bytes": 35431
+      },
+      {
+        "queries": 14,
+        "ms": 36.497,
+        "cpu_ms": 28.399,
+        "sql_ms_execute": 6.789,
+        "status": 200,
+        "bytes": 35431
+      },
+      {
+        "queries": 14,
+        "ms": 60.24,
+        "cpu_ms": 31.904,
+        "sql_ms_execute": 6.014,
+        "status": 200,
+        "bytes": 35431
+      }
+    ]
+  },
+  {
+    "case": "Events filtered + p2",
+    "role": "staff",
+    "queries": 15,
+    "ms": 30.878,
+    "cpu_ms": 29.044,
+    "sql_ms_execute": 4.819,
+    "status": 200,
+    "bytes": 40627,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 30.878,
+        "cpu_ms": 29.044,
+        "sql_ms_execute": 4.819,
+        "status": 200,
+        "bytes": 40627
+      },
+      {
+        "queries": 15,
+        "ms": 105.915,
+        "cpu_ms": 32.791,
+        "sql_ms_execute": 6.487,
+        "status": 200,
+        "bytes": 40627
+      },
+      {
+        "queries": 15,
+        "ms": 28.709,
+        "cpu_ms": 28.17,
+        "sql_ms_execute": 4.856,
+        "status": 200,
+        "bytes": 40627
+      }
+    ]
+  },
+  {
+    "case": "Events unit + period",
+    "role": "staff",
+    "queries": 16,
+    "ms": 48.565,
+    "cpu_ms": 31.512,
+    "sql_ms_execute": 7.33,
+    "status": 200,
+    "bytes": 36279,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 66.863,
+        "cpu_ms": 32.025,
+        "sql_ms_execute": 13.994,
+        "status": 200,
+        "bytes": 36279
+      },
+      {
+        "queries": 16,
+        "ms": 48.565,
+        "cpu_ms": 31.512,
+        "sql_ms_execute": 7.33,
+        "status": 200,
+        "bytes": 36279
+      },
+      {
+        "queries": 16,
+        "ms": 47.163,
+        "cpu_ms": 33.291,
+        "sql_ms_execute": 4.714,
+        "status": 200,
+        "bytes": 36279
+      }
+    ]
+  },
+  {
+    "case": "Event detail / report",
+    "role": "staff",
+    "queries": 16,
+    "ms": 39.224,
+    "cpu_ms": 21.82,
+    "sql_ms_execute": 5.659,
+    "status": 200,
+    "bytes": 14337,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 22.636,
+        "cpu_ms": 19.651,
+        "sql_ms_execute": 5.124,
+        "status": 200,
+        "bytes": 14337
+      },
+      {
+        "queries": 16,
+        "ms": 39.224,
+        "cpu_ms": 21.82,
+        "sql_ms_execute": 5.659,
+        "status": 200,
+        "bytes": 14337
+      },
+      {
+        "queries": 16,
+        "ms": 47.002,
+        "cpu_ms": 20.937,
+        "sql_ms_execute": 2.994,
+        "status": 200,
+        "bytes": 14337
+      }
+    ]
+  },
+  {
+    "case": "Report form / selected",
+    "role": "staff",
+    "queries": 16,
+    "ms": 26.04,
+    "cpu_ms": 20.815,
+    "sql_ms_execute": 2.63,
+    "status": 200,
+    "bytes": 14412,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 26.04,
+        "cpu_ms": 20.815,
+        "sql_ms_execute": 2.63,
+        "status": 200,
+        "bytes": 14412
+      },
+      {
+        "queries": 16,
+        "ms": 17.827,
+        "cpu_ms": 17.616,
+        "sql_ms_execute": 2.715,
+        "status": 200,
+        "bytes": 14412
+      },
+      {
+        "queries": 16,
+        "ms": 32.89,
+        "cpu_ms": 19.622,
+        "sql_ms_execute": 4.034,
+        "status": 200,
+        "bytes": 14412
+      }
+    ]
+  },
+  {
+    "case": "Event history",
+    "role": "staff",
+    "queries": 16,
+    "ms": 35.972,
+    "cpu_ms": 20.577,
+    "sql_ms_execute": 3.324,
+    "status": 200,
+    "bytes": 21544,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 27.056,
+        "cpu_ms": 21.95,
+        "sql_ms_execute": 5.505,
+        "status": 200,
+        "bytes": 21544
+      },
+      {
+        "queries": 16,
+        "ms": 35.972,
+        "cpu_ms": 20.577,
+        "sql_ms_execute": 3.324,
+        "status": 200,
+        "bytes": 21544
+      },
+      {
+        "queries": 16,
+        "ms": 47.405,
+        "cpu_ms": 20.227,
+        "sql_ms_execute": 2.926,
+        "status": 200,
+        "bytes": 21544
+      }
+    ]
+  },
+  {
+    "case": "Event documents",
+    "role": "staff",
+    "queries": 19,
+    "ms": 36.916,
+    "cpu_ms": 21.594,
+    "sql_ms_execute": 5.801,
+    "status": 200,
+    "bytes": 12941,
+    "samples": [
+      {
+        "queries": 19,
+        "ms": 32.884,
+        "cpu_ms": 27.647,
+        "sql_ms_execute": 3.762,
+        "status": 200,
+        "bytes": 12941
+      },
+      {
+        "queries": 19,
+        "ms": 47.653,
+        "cpu_ms": 23.062,
+        "sql_ms_execute": 3.276,
+        "status": 200,
+        "bytes": 12941
+      },
+      {
+        "queries": 19,
+        "ms": 36.916,
+        "cpu_ms": 21.594,
+        "sql_ms_execute": 5.801,
+        "status": 200,
+        "bytes": 12941
+      }
+    ]
+  },
+  {
+    "case": "Event journal",
+    "role": "staff",
+    "queries": 14,
+    "ms": 27.909,
+    "cpu_ms": 23.308,
+    "sql_ms_execute": 3.66,
+    "status": 200,
+    "bytes": 32081,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 50.958,
+        "cpu_ms": 24.348,
+        "sql_ms_execute": 5.753,
+        "status": 200,
+        "bytes": 32081
+      },
+      {
+        "queries": 14,
+        "ms": 20.657,
+        "cpu_ms": 20.546,
+        "sql_ms_execute": 2.454,
+        "status": 200,
+        "bytes": 32081
+      },
+      {
+        "queries": 14,
+        "ms": 27.909,
+        "cpu_ms": 23.308,
+        "sql_ms_execute": 3.66,
+        "status": 200,
+        "bytes": 32081
+      }
+    ]
+  },
+  {
+    "case": "Review queue",
+    "role": "staff",
+    "queries": 5,
+    "ms": 16.21,
+    "cpu_ms": 9.927,
+    "sql_ms_execute": 2.473,
+    "status": 403,
+    "bytes": 7699,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 19.098,
+        "cpu_ms": 9.151,
+        "sql_ms_execute": 2.212,
+        "status": 403,
+        "bytes": 7699
+      },
+      {
+        "queries": 5,
+        "ms": 16.21,
+        "cpu_ms": 9.927,
+        "sql_ms_execute": 2.473,
+        "status": 403,
+        "bytes": 7699
+      },
+      {
+        "queries": 5,
+        "ms": 13.422,
+        "cpu_ms": 9.277,
+        "sql_ms_execute": 1.812,
+        "status": 403,
+        "bytes": 7699
+      }
+    ]
+  },
+  {
+    "case": "Review period + unit",
+    "role": "staff",
+    "queries": 5,
+    "ms": 8.669,
+    "cpu_ms": 8.632,
+    "sql_ms_execute": 1.955,
+    "status": 403,
+    "bytes": 7780,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 9.948,
+        "cpu_ms": 9.322,
+        "sql_ms_execute": 1.772,
+        "status": 403,
+        "bytes": 7780
+      },
+      {
+        "queries": 5,
+        "ms": 8.595,
+        "cpu_ms": 8.481,
+        "sql_ms_execute": 1.8,
+        "status": 403,
+        "bytes": 7780
+      },
+      {
+        "queries": 5,
+        "ms": 8.669,
+        "cpu_ms": 8.632,
+        "sql_ms_execute": 1.955,
+        "status": 403,
+        "bytes": 7780
+      }
+    ]
+  },
+  {
+    "case": "My tasks",
+    "role": "staff",
+    "queries": 16,
+    "ms": 49.133,
+    "cpu_ms": 39.707,
+    "sql_ms_execute": 9.052,
+    "status": 200,
+    "bytes": 43305,
+    "samples": [
+      {
+        "queries": 16,
+        "ms": 49.133,
+        "cpu_ms": 39.707,
+        "sql_ms_execute": 9.052,
+        "status": 200,
+        "bytes": 43305
+      },
+      {
+        "queries": 16,
+        "ms": 41.586,
+        "cpu_ms": 38.7,
+        "sql_ms_execute": 8.798,
+        "status": 200,
+        "bytes": 43305
+      },
+      {
+        "queries": 16,
+        "ms": 62.656,
+        "cpu_ms": 44.233,
+        "sql_ms_execute": 10.381,
+        "status": 200,
+        "bytes": 43305
+      }
+    ]
+  },
+  {
+    "case": "Calendar month",
+    "role": "staff",
+    "queries": 15,
+    "ms": 25.574,
+    "cpu_ms": 24.622,
+    "sql_ms_execute": 3.779,
+    "status": 200,
+    "bytes": 32242,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 25.574,
+        "cpu_ms": 24.622,
+        "sql_ms_execute": 3.779,
+        "status": 200,
+        "bytes": 32242
+      },
+      {
+        "queries": 15,
+        "ms": 32.456,
+        "cpu_ms": 25.288,
+        "sql_ms_execute": 3.764,
+        "status": 200,
+        "bytes": 32242
+      },
+      {
+        "queries": 15,
+        "ms": 25.191,
+        "cpu_ms": 24.576,
+        "sql_ms_execute": 3.985,
+        "status": 200,
+        "bytes": 32242
+      }
+    ]
+  },
+  {
+    "case": "Chat thread latest",
+    "role": "staff",
+    "queries": 14,
+    "ms": 18.146,
+    "cpu_ms": 17.798,
+    "sql_ms_execute": 2.6,
+    "status": 200,
+    "bytes": 22919,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 20.989,
+        "cpu_ms": 20.43,
+        "sql_ms_execute": 2.809,
+        "status": 200,
+        "bytes": 22919
+      },
+      {
+        "queries": 14,
+        "ms": 18.146,
+        "cpu_ms": 17.798,
+        "sql_ms_execute": 2.6,
+        "status": 200,
+        "bytes": 22919
+      },
+      {
+        "queries": 14,
+        "ms": 17.841,
+        "cpu_ms": 17.5,
+        "sql_ms_execute": 2.433,
+        "status": 200,
+        "bytes": 22919
+      }
+    ]
+  },
+  {
+    "case": "Chat thread older",
+    "role": "staff",
+    "queries": 14,
+    "ms": 27.579,
+    "cpu_ms": 18.897,
+    "sql_ms_execute": 2.686,
+    "status": 200,
+    "bytes": 22919,
+    "samples": [
+      {
+        "queries": 14,
+        "ms": 20.109,
+        "cpu_ms": 18.031,
+        "sql_ms_execute": 4.487,
+        "status": 200,
+        "bytes": 22919
+      },
+      {
+        "queries": 14,
+        "ms": 27.579,
+        "cpu_ms": 18.897,
+        "sql_ms_execute": 2.686,
+        "status": 200,
+        "bytes": 22919
+      },
+      {
+        "queries": 14,
+        "ms": 52.242,
+        "cpu_ms": 24.163,
+        "sql_ms_execute": 5.309,
+        "status": 200,
+        "bytes": 22919
+      }
+    ]
+  },
+  {
+    "case": "Chat poll idle",
+    "role": "staff",
+    "queries": 4,
+    "ms": 5.906,
+    "cpu_ms": 4.784,
+    "sql_ms_execute": 0.416,
+    "status": 200,
+    "bytes": 16,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 4.709,
+        "cpu_ms": 4.238,
+        "sql_ms_execute": 0.32,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 7.435,
+        "cpu_ms": 4.94,
+        "sql_ms_execute": 0.486,
+        "status": 200,
+        "bytes": 16
+      },
+      {
+        "queries": 4,
+        "ms": 5.906,
+        "cpu_ms": 4.784,
+        "sql_ms_execute": 0.416,
+        "status": 200,
+        "bytes": 16
+      }
+    ]
+  },
+  {
+    "case": "Chat poll backlog",
+    "role": "staff",
+    "queries": 4,
+    "ms": 13.126,
+    "cpu_ms": 12.808,
+    "sql_ms_execute": 0.233,
+    "status": 200,
+    "bytes": 24456,
+    "samples": [
+      {
+        "queries": 4,
+        "ms": 42.426,
+        "cpu_ms": 17.603,
+        "sql_ms_execute": 2.79,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 12.759,
+        "cpu_ms": 11.996,
+        "sql_ms_execute": 0.257,
+        "status": 200,
+        "bytes": 24456
+      },
+      {
+        "queries": 4,
+        "ms": 13.126,
+        "cpu_ms": 12.808,
+        "sql_ms_execute": 0.233,
+        "status": 200,
+        "bytes": 24456
+      }
+    ]
+  },
+  {
+    "case": "Contacts staff p2",
+    "role": "staff",
+    "queries": 9,
+    "ms": 18.608,
+    "cpu_ms": 13.963,
+    "sql_ms_execute": 4.561,
+    "status": 200,
+    "bytes": 22246,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 21.55,
+        "cpu_ms": 18.241,
+        "sql_ms_execute": 3.191,
+        "status": 200,
+        "bytes": 22246
+      },
+      {
+        "queries": 9,
+        "ms": 13.181,
+        "cpu_ms": 12.285,
+        "sql_ms_execute": 2.35,
+        "status": 200,
+        "bytes": 22246
+      },
+      {
+        "queries": 9,
+        "ms": 18.608,
+        "cpu_ms": 13.963,
+        "sql_ms_execute": 4.561,
+        "status": 200,
+        "bytes": 22246
+      }
+    ]
+  },
+  {
+    "case": "Contacts departments",
+    "role": "staff",
+    "queries": 9,
+    "ms": 15.577,
+    "cpu_ms": 13.512,
+    "sql_ms_execute": 4.027,
+    "status": 200,
+    "bytes": 19222,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 15.577,
+        "cpu_ms": 13.512,
+        "sql_ms_execute": 4.027,
+        "status": 200,
+        "bytes": 19222
+      },
+      {
+        "queries": 9,
+        "ms": 39.906,
+        "cpu_ms": 17.851,
+        "sql_ms_execute": 5.492,
+        "status": 200,
+        "bytes": 19222
+      },
+      {
+        "queries": 9,
+        "ms": 14.685,
+        "cpu_ms": 13.128,
+        "sql_ms_execute": 3.76,
+        "status": 200,
+        "bytes": 19222
+      }
+    ]
+  },
+  {
+    "case": "Contacts important",
+    "role": "staff",
+    "queries": 9,
+    "ms": 17.713,
+    "cpu_ms": 12.367,
+    "sql_ms_execute": 2.256,
+    "status": 200,
+    "bytes": 10209,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 12.319,
+        "cpu_ms": 10.649,
+        "sql_ms_execute": 3.831,
+        "status": 200,
+        "bytes": 10209
+      },
+      {
+        "queries": 9,
+        "ms": 29.51,
+        "cpu_ms": 15.845,
+        "sql_ms_execute": 6.691,
+        "status": 200,
+        "bytes": 10209
+      },
+      {
+        "queries": 9,
+        "ms": 17.713,
+        "cpu_ms": 12.367,
+        "sql_ms_execute": 2.256,
+        "status": 200,
+        "bytes": 10209
+      }
+    ]
+  },
+  {
+    "case": "Notifications bell data",
+    "role": "staff",
+    "queries": 2,
+    "ms": 5.293,
+    "cpu_ms": 5.294,
+    "sql_ms_execute": 1.602,
+    "status": null,
+    "bytes": 10,
+    "samples": [
+      {
+        "queries": 2,
+        "ms": 5.288,
+        "cpu_ms": 5.287,
+        "sql_ms_execute": 1.584,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 5.293,
+        "cpu_ms": 5.294,
+        "sql_ms_execute": 1.602,
+        "status": null,
+        "bytes": 10
+      },
+      {
+        "queries": 2,
+        "ms": 5.368,
+        "cpu_ms": 5.367,
+        "sql_ms_execute": 1.598,
+        "status": null,
+        "bytes": 10
+      }
+    ]
+  },
+  {
+    "case": "Admin users",
+    "role": "staff",
+    "queries": 5,
+    "ms": 24.467,
+    "cpu_ms": 10.213,
+    "sql_ms_execute": 2.42,
+    "status": 403,
+    "bytes": 7762,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 24.467,
+        "cpu_ms": 10.213,
+        "sql_ms_execute": 2.42,
+        "status": 403,
+        "bytes": 7762
+      },
+      {
+        "queries": 5,
+        "ms": 16.522,
+        "cpu_ms": 11.768,
+        "sql_ms_execute": 3.614,
+        "status": 403,
+        "bytes": 7762
+      },
+      {
+        "queries": 5,
+        "ms": 25.047,
+        "cpu_ms": 10.584,
+        "sql_ms_execute": 2.41,
+        "status": 403,
+        "bytes": 7762
+      }
+    ]
+  },
+  {
+    "case": "Audit page 1",
+    "role": "staff",
+    "queries": 5,
+    "ms": 8.548,
+    "cpu_ms": 8.468,
+    "sql_ms_execute": 1.909,
+    "status": 403,
+    "bytes": 7741,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.31,
+        "cpu_ms": 8.309,
+        "sql_ms_execute": 1.76,
+        "status": 403,
+        "bytes": 7741
+      },
+      {
+        "queries": 5,
+        "ms": 8.548,
+        "cpu_ms": 8.468,
+        "sql_ms_execute": 1.909,
+        "status": 403,
+        "bytes": 7741
+      },
+      {
+        "queries": 5,
+        "ms": 25.799,
+        "cpu_ms": 11.208,
+        "sql_ms_execute": 3.414,
+        "status": 403,
+        "bytes": 7741
+      }
+    ]
+  },
+  {
+    "case": "Audit date + action",
+    "role": "staff",
+    "queries": 5,
+    "ms": 8.537,
+    "cpu_ms": 8.497,
+    "sql_ms_execute": 1.91,
+    "status": 403,
+    "bytes": 7927,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.537,
+        "cpu_ms": 8.497,
+        "sql_ms_execute": 1.91,
+        "status": 403,
+        "bytes": 7927
+      },
+      {
+        "queries": 5,
+        "ms": 15.098,
+        "cpu_ms": 9.52,
+        "sql_ms_execute": 5.457,
+        "status": 403,
+        "bytes": 7927
+      },
+      {
+        "queries": 5,
+        "ms": 8.269,
+        "cpu_ms": 8.268,
+        "sql_ms_execute": 1.794,
+        "status": 403,
+        "bytes": 7927
+      }
+    ]
+  },
+  {
+    "case": "Audit deep page",
+    "role": "staff",
+    "queries": 5,
+    "ms": 9.251,
+    "cpu_ms": 8.553,
+    "sql_ms_execute": 1.822,
+    "status": 403,
+    "bytes": 8104,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 9.299,
+        "cpu_ms": 8.828,
+        "sql_ms_execute": 2.396,
+        "status": 403,
+        "bytes": 8104
+      },
+      {
+        "queries": 5,
+        "ms": 8.174,
+        "cpu_ms": 8.173,
+        "sql_ms_execute": 1.747,
+        "status": 403,
+        "bytes": 8104
+      },
+      {
+        "queries": 5,
+        "ms": 9.251,
+        "cpu_ms": 8.553,
+        "sql_ms_execute": 1.822,
+        "status": 403,
+        "bytes": 8104
+      }
+    ]
+  },
+  {
+    "case": "Export list empty",
+    "role": "staff",
+    "queries": 5,
+    "ms": 8.315,
+    "cpu_ms": 8.315,
+    "sql_ms_execute": 1.822,
+    "status": 403,
+    "bytes": 7702,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 9.651,
+        "cpu_ms": 8.885,
+        "sql_ms_execute": 2.289,
+        "status": 403,
+        "bytes": 7702
+      },
+      {
+        "queries": 5,
+        "ms": 8.315,
+        "cpu_ms": 8.315,
+        "sql_ms_execute": 1.822,
+        "status": 403,
+        "bytes": 7702
+      },
+      {
+        "queries": 5,
+        "ms": 8.076,
+        "cpu_ms": 8.075,
+        "sql_ms_execute": 1.776,
+        "status": 403,
+        "bytes": 7702
+      }
+    ]
+  },
+  {
+    "case": "Import list empty",
+    "role": "staff",
+    "queries": 5,
+    "ms": 8.008,
+    "cpu_ms": 8.007,
+    "sql_ms_execute": 1.765,
+    "status": 403,
+    "bytes": 7702,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.141,
+        "cpu_ms": 8.141,
+        "sql_ms_execute": 1.733,
+        "status": 403,
+        "bytes": 7702
+      },
+      {
+        "queries": 5,
+        "ms": 7.955,
+        "cpu_ms": 7.956,
+        "sql_ms_execute": 1.772,
+        "status": 403,
+        "bytes": 7702
+      },
+      {
+        "queries": 5,
+        "ms": 8.008,
+        "cpu_ms": 8.007,
+        "sql_ms_execute": 1.765,
+        "status": 403,
+        "bytes": 7702
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 400",
+    "role": "dsk",
+    "queries": 15,
+    "ms": 10.096,
+    "cpu_ms": 6.413,
+    "sql_ms_execute": 1.532,
+    "status": 302,
+    "bytes": 0,
+    "samples": [
+      {
+        "queries": 15,
+        "ms": 10.096,
+        "cpu_ms": 6.413,
+        "sql_ms_execute": 1.532,
+        "status": 302,
+        "bytes": 0
+      }
+    ]
+  },
+  {
+    "case": "Import wait xlsx 400",
+    "role": "dsk",
+    "queries": 9,
+    "ms": 8.49,
+    "cpu_ms": 8.404,
+    "sql_ms_execute": 2.262,
+    "status": 200,
+    "bytes": 9031,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 8.476,
+        "cpu_ms": 8.392,
+        "sql_ms_execute": 2.332,
+        "status": 200,
+        "bytes": 9031
+      },
+      {
+        "queries": 9,
+        "ms": 8.49,
+        "cpu_ms": 8.404,
+        "sql_ms_execute": 2.262,
+        "status": 200,
+        "bytes": 9031
+      },
+      {
+        "queries": 9,
+        "ms": 8.498,
+        "cpu_ms": 8.39,
+        "sql_ms_execute": 2.279,
+        "status": 200,
+        "bytes": 9031
+      }
+    ]
+  },
+  {
+    "case": "Import worker xlsx 400",
+    "role": "dsk",
+    "queries": 27,
+    "ms": 163.731,
+    "cpu_ms": 153.899,
+    "sql_ms_execute": 6.785,
+    "status": null,
+    "bytes": null,
+    "samples": [
+      {
+        "queries": 27,
+        "ms": 163.731,
+        "cpu_ms": 153.899,
+        "sql_ms_execute": 6.785,
+        "status": null,
+        "bytes": null
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 400",
+    "role": "dsk",
+    "queries": 13,
+    "ms": 14.596,
+    "cpu_ms": 13.99,
+    "sql_ms_execute": 3.153,
+    "status": 200,
+    "bytes": 24474,
+    "samples": [
+      {
+        "queries": 13,
+        "ms": 14.342,
+        "cpu_ms": 14.185,
+        "sql_ms_execute": 2.45,
+        "status": 200,
+        "bytes": 24474
+      },
+      {
+        "queries": 13,
+        "ms": 41.927,
+        "cpu_ms": 15.977,
+        "sql_ms_execute": 2.738,
+        "status": 200,
+        "bytes": 24474
+      },
+      {
+        "queries": 13,
+        "ms": 14.596,
+        "cpu_ms": 13.99,
+        "sql_ms_execute": 3.153,
+        "status": 200,
+        "bytes": 24474
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 400",
+    "role": "admin",
+    "queries": 5,
+    "ms": 13.063,
+    "cpu_ms": 9.071,
+    "sql_ms_execute": 5.74,
+    "status": 403,
+    "bytes": 8785,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 13.063,
+        "cpu_ms": 9.071,
+        "sql_ms_execute": 5.74,
+        "status": 403,
+        "bytes": 8785
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 400",
+    "role": "admin",
+    "queries": 5,
+    "ms": 6.49,
+    "cpu_ms": 6.489,
+    "sql_ms_execute": 1.66,
+    "status": 403,
+    "bytes": 8775,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 6.395,
+        "cpu_ms": 6.36,
+        "sql_ms_execute": 1.53,
+        "status": 403,
+        "bytes": 8775
+      },
+      {
+        "queries": 5,
+        "ms": 8.293,
+        "cpu_ms": 6.939,
+        "sql_ms_execute": 1.818,
+        "status": 403,
+        "bytes": 8775
+      },
+      {
+        "queries": 5,
+        "ms": 6.49,
+        "cpu_ms": 6.489,
+        "sql_ms_execute": 1.66,
+        "status": 403,
+        "bytes": 8775
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 400",
+    "role": "leader",
+    "queries": 5,
+    "ms": 13.931,
+    "cpu_ms": 9.004,
+    "sql_ms_execute": 3.995,
+    "status": 403,
+    "bytes": 7788,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 13.931,
+        "cpu_ms": 9.004,
+        "sql_ms_execute": 3.995,
+        "status": 403,
+        "bytes": 7788
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 400",
+    "role": "leader",
+    "queries": 5,
+    "ms": 6.167,
+    "cpu_ms": 6.167,
+    "sql_ms_execute": 1.571,
+    "status": 403,
+    "bytes": 7782,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 6.12,
+        "cpu_ms": 6.12,
+        "sql_ms_execute": 1.58,
+        "status": 403,
+        "bytes": 7782
+      },
+      {
+        "queries": 5,
+        "ms": 7.189,
+        "cpu_ms": 6.866,
+        "sql_ms_execute": 1.938,
+        "status": 403,
+        "bytes": 7782
+      },
+      {
+        "queries": 5,
+        "ms": 6.167,
+        "cpu_ms": 6.167,
+        "sql_ms_execute": 1.571,
+        "status": 403,
+        "bytes": 7782
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 400",
+    "role": "rector",
+    "queries": 5,
+    "ms": 9.023,
+    "cpu_ms": 9.022,
+    "sql_ms_execute": 2.295,
+    "status": 403,
+    "bytes": 10124,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 9.023,
+        "cpu_ms": 9.022,
+        "sql_ms_execute": 2.295,
+        "status": 403,
+        "bytes": 10124
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 400",
+    "role": "rector",
+    "queries": 5,
+    "ms": 8.362,
+    "cpu_ms": 8.362,
+    "sql_ms_execute": 1.952,
+    "status": 403,
+    "bytes": 10108,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.348,
+        "cpu_ms": 8.348,
+        "sql_ms_execute": 1.966,
+        "status": 403,
+        "bytes": 10108
+      },
+      {
+        "queries": 5,
+        "ms": 10.18,
+        "cpu_ms": 8.786,
+        "sql_ms_execute": 2.299,
+        "status": 403,
+        "bytes": 10108
+      },
+      {
+        "queries": 5,
+        "ms": 8.362,
+        "cpu_ms": 8.362,
+        "sql_ms_execute": 1.952,
+        "status": 403,
+        "bytes": 10108
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 400",
+    "role": "head",
+    "queries": 5,
+    "ms": 8.071,
+    "cpu_ms": 8.07,
+    "sql_ms_execute": 1.766,
+    "status": 403,
+    "bytes": 6809,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.071,
+        "cpu_ms": 8.07,
+        "sql_ms_execute": 1.766,
+        "status": 403,
+        "bytes": 6809
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 400",
+    "role": "head",
+    "queries": 5,
+    "ms": 8.025,
+    "cpu_ms": 8.026,
+    "sql_ms_execute": 1.738,
+    "status": 403,
+    "bytes": 6807,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.025,
+        "cpu_ms": 8.026,
+        "sql_ms_execute": 1.738,
+        "status": 403,
+        "bytes": 6807
+      },
+      {
+        "queries": 5,
+        "ms": 9.157,
+        "cpu_ms": 8.755,
+        "sql_ms_execute": 2.536,
+        "status": 403,
+        "bytes": 6807
+      },
+      {
+        "queries": 5,
+        "ms": 7.954,
+        "cpu_ms": 7.954,
+        "sql_ms_execute": 1.723,
+        "status": 403,
+        "bytes": 6807
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 400",
+    "role": "staff",
+    "queries": 5,
+    "ms": 8.168,
+    "cpu_ms": 8.168,
+    "sql_ms_execute": 1.739,
+    "status": 403,
+    "bytes": 7759,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.168,
+        "cpu_ms": 8.168,
+        "sql_ms_execute": 1.739,
+        "status": 403,
+        "bytes": 7759
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 400",
+    "role": "staff",
+    "queries": 5,
+    "ms": 35.997,
+    "cpu_ms": 11.591,
+    "sql_ms_execute": 1.972,
+    "status": 403,
+    "bytes": 7753,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 35.997,
+        "cpu_ms": 11.591,
+        "sql_ms_execute": 1.972,
+        "status": 403,
+        "bytes": 7753
+      },
+      {
+        "queries": 5,
+        "ms": 39.622,
+        "cpu_ms": 10.033,
+        "sql_ms_execute": 8.917,
+        "status": 403,
+        "bytes": 7753
+      },
+      {
+        "queries": 5,
+        "ms": 14.994,
+        "cpu_ms": 9.26,
+        "sql_ms_execute": 2.015,
+        "status": 403,
+        "bytes": 7753
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 5000",
+    "role": "dsk",
+    "queries": 12,
+    "ms": 11.108,
+    "cpu_ms": 7.268,
+    "sql_ms_execute": 1.902,
+    "status": 302,
+    "bytes": 0,
+    "samples": [
+      {
+        "queries": 12,
+        "ms": 11.108,
+        "cpu_ms": 7.268,
+        "sql_ms_execute": 1.902,
+        "status": 302,
+        "bytes": 0
+      }
+    ]
+  },
+  {
+    "case": "Import wait xlsx 5000",
+    "role": "dsk",
+    "queries": 9,
+    "ms": 13.039,
+    "cpu_ms": 8.823,
+    "sql_ms_execute": 2.439,
+    "status": 200,
+    "bytes": 9032,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 13.039,
+        "cpu_ms": 8.823,
+        "sql_ms_execute": 2.439,
+        "status": 200,
+        "bytes": 9032
+      },
+      {
+        "queries": 9,
+        "ms": 15.924,
+        "cpu_ms": 11.36,
+        "sql_ms_execute": 2.688,
+        "status": 200,
+        "bytes": 9032
+      },
+      {
+        "queries": 9,
+        "ms": 11.492,
+        "cpu_ms": 9.952,
+        "sql_ms_execute": 3.008,
+        "status": 200,
+        "bytes": 9032
+      }
+    ]
+  },
+  {
+    "case": "Import worker xlsx 5000",
+    "role": "dsk",
+    "queries": 83,
+    "ms": 2084.328,
+    "cpu_ms": 1693.489,
+    "sql_ms_execute": 55.192,
+    "status": null,
+    "bytes": null,
+    "samples": [
+      {
+        "queries": 83,
+        "ms": 2084.328,
+        "cpu_ms": 1693.489,
+        "sql_ms_execute": 55.192,
+        "status": null,
+        "bytes": null
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 5000",
+    "role": "dsk",
+    "queries": 13,
+    "ms": 15.805,
+    "cpu_ms": 15.393,
+    "sql_ms_execute": 3.043,
+    "status": 200,
+    "bytes": 24479,
+    "samples": [
+      {
+        "queries": 13,
+        "ms": 15.805,
+        "cpu_ms": 15.393,
+        "sql_ms_execute": 3.043,
+        "status": 200,
+        "bytes": 24479
+      },
+      {
+        "queries": 13,
+        "ms": 14.329,
+        "cpu_ms": 14.223,
+        "sql_ms_execute": 2.595,
+        "status": 200,
+        "bytes": 24479
+      },
+      {
+        "queries": 13,
+        "ms": 20.959,
+        "cpu_ms": 19.231,
+        "sql_ms_execute": 2.867,
+        "status": 200,
+        "bytes": 24479
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 5000",
+    "role": "admin",
+    "queries": 5,
+    "ms": 6.778,
+    "cpu_ms": 6.776,
+    "sql_ms_execute": 1.75,
+    "status": 403,
+    "bytes": 8785,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 6.778,
+        "cpu_ms": 6.776,
+        "sql_ms_execute": 1.75,
+        "status": 403,
+        "bytes": 8785
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 5000",
+    "role": "admin",
+    "queries": 5,
+    "ms": 6.271,
+    "cpu_ms": 6.27,
+    "sql_ms_execute": 1.581,
+    "status": 403,
+    "bytes": 8775,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 7.255,
+        "cpu_ms": 6.551,
+        "sql_ms_execute": 1.702,
+        "status": 403,
+        "bytes": 8775
+      },
+      {
+        "queries": 5,
+        "ms": 6.223,
+        "cpu_ms": 6.223,
+        "sql_ms_execute": 1.561,
+        "status": 403,
+        "bytes": 8775
+      },
+      {
+        "queries": 5,
+        "ms": 6.271,
+        "cpu_ms": 6.27,
+        "sql_ms_execute": 1.581,
+        "status": 403,
+        "bytes": 8775
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 5000",
+    "role": "leader",
+    "queries": 5,
+    "ms": 7.09,
+    "cpu_ms": 6.712,
+    "sql_ms_execute": 1.843,
+    "status": 403,
+    "bytes": 7788,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 7.09,
+        "cpu_ms": 6.712,
+        "sql_ms_execute": 1.843,
+        "status": 403,
+        "bytes": 7788
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 5000",
+    "role": "leader",
+    "queries": 5,
+    "ms": 6.084,
+    "cpu_ms": 6.084,
+    "sql_ms_execute": 1.557,
+    "status": 403,
+    "bytes": 7782,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 6.039,
+        "cpu_ms": 6.038,
+        "sql_ms_execute": 1.522,
+        "status": 403,
+        "bytes": 7782
+      },
+      {
+        "queries": 5,
+        "ms": 6.313,
+        "cpu_ms": 6.314,
+        "sql_ms_execute": 1.605,
+        "status": 403,
+        "bytes": 7782
+      },
+      {
+        "queries": 5,
+        "ms": 6.084,
+        "cpu_ms": 6.084,
+        "sql_ms_execute": 1.557,
+        "status": 403,
+        "bytes": 7782
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 5000",
+    "role": "rector",
+    "queries": 5,
+    "ms": 11.815,
+    "cpu_ms": 9.319,
+    "sql_ms_execute": 3.04,
+    "status": 403,
+    "bytes": 10124,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 11.815,
+        "cpu_ms": 9.319,
+        "sql_ms_execute": 3.04,
+        "status": 403,
+        "bytes": 10124
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 5000",
+    "role": "rector",
+    "queries": 5,
+    "ms": 8.221,
+    "cpu_ms": 8.221,
+    "sql_ms_execute": 1.928,
+    "status": 403,
+    "bytes": 10108,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.209,
+        "cpu_ms": 8.209,
+        "sql_ms_execute": 1.954,
+        "status": 403,
+        "bytes": 10108
+      },
+      {
+        "queries": 5,
+        "ms": 8.221,
+        "cpu_ms": 8.221,
+        "sql_ms_execute": 1.928,
+        "status": 403,
+        "bytes": 10108
+      },
+      {
+        "queries": 5,
+        "ms": 8.252,
+        "cpu_ms": 8.252,
+        "sql_ms_execute": 1.903,
+        "status": 403,
+        "bytes": 10108
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 5000",
+    "role": "head",
+    "queries": 5,
+    "ms": 24.59,
+    "cpu_ms": 13.771,
+    "sql_ms_execute": 3.77,
+    "status": 403,
+    "bytes": 6809,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 24.59,
+        "cpu_ms": 13.771,
+        "sql_ms_execute": 3.77,
+        "status": 403,
+        "bytes": 6809
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 5000",
+    "role": "head",
+    "queries": 5,
+    "ms": 13.538,
+    "cpu_ms": 11.048,
+    "sql_ms_execute": 1.939,
+    "status": 403,
+    "bytes": 6807,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 18.519,
+        "cpu_ms": 10.085,
+        "sql_ms_execute": 2.06,
+        "status": 403,
+        "bytes": 6807
+      },
+      {
+        "queries": 5,
+        "ms": 13.538,
+        "cpu_ms": 11.048,
+        "sql_ms_execute": 1.939,
+        "status": 403,
+        "bytes": 6807
+      },
+      {
+        "queries": 5,
+        "ms": 7.937,
+        "cpu_ms": 7.937,
+        "sql_ms_execute": 1.743,
+        "status": 403,
+        "bytes": 6807
+      }
+    ]
+  },
+  {
+    "case": "Import build xlsx 5000",
+    "role": "staff",
+    "queries": 5,
+    "ms": 11.749,
+    "cpu_ms": 10.922,
+    "sql_ms_execute": 2.806,
+    "status": 403,
+    "bytes": 7759,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 11.749,
+        "cpu_ms": 10.922,
+        "sql_ms_execute": 2.806,
+        "status": 403,
+        "bytes": 7759
+      }
+    ]
+  },
+  {
+    "case": "Import view xlsx 5000",
+    "role": "staff",
+    "queries": 5,
+    "ms": 8.1,
+    "cpu_ms": 8.1,
+    "sql_ms_execute": 1.742,
+    "status": 403,
+    "bytes": 7753,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.943,
+        "cpu_ms": 8.282,
+        "sql_ms_execute": 1.765,
+        "status": 403,
+        "bytes": 7753
+      },
+      {
+        "queries": 5,
+        "ms": 8.1,
+        "cpu_ms": 8.1,
+        "sql_ms_execute": 1.742,
+        "status": 403,
+        "bytes": 7753
+      },
+      {
+        "queries": 5,
+        "ms": 7.916,
+        "cpu_ms": 7.915,
+        "sql_ms_execute": 1.712,
+        "status": 403,
+        "bytes": 7753
+      }
+    ]
+  },
+  {
+    "case": "Import build docx 400",
+    "role": "dsk",
+    "queries": 12,
+    "ms": 5.474,
+    "cpu_ms": 5.04,
+    "sql_ms_execute": 0.984,
+    "status": 302,
+    "bytes": 0,
+    "samples": [
+      {
+        "queries": 12,
+        "ms": 5.474,
+        "cpu_ms": 5.04,
+        "sql_ms_execute": 0.984,
+        "status": 302,
+        "bytes": 0
+      }
+    ]
+  },
+  {
+    "case": "Import wait docx 400",
+    "role": "dsk",
+    "queries": 9,
+    "ms": 8.501,
+    "cpu_ms": 8.395,
+    "sql_ms_execute": 2.246,
+    "status": 200,
+    "bytes": 9031,
+    "samples": [
+      {
+        "queries": 9,
+        "ms": 8.501,
+        "cpu_ms": 8.395,
+        "sql_ms_execute": 2.246,
+        "status": 200,
+        "bytes": 9031
+      },
+      {
+        "queries": 9,
+        "ms": 8.367,
+        "cpu_ms": 8.256,
+        "sql_ms_execute": 2.222,
+        "status": 200,
+        "bytes": 9031
+      },
+      {
+        "queries": 9,
+        "ms": 9.865,
+        "cpu_ms": 8.858,
+        "sql_ms_execute": 3.559,
+        "status": 200,
+        "bytes": 9031
+      }
+    ]
+  },
+  {
+    "case": "Import worker docx 400",
+    "role": "dsk",
+    "queries": 27,
+    "ms": 625.164,
+    "cpu_ms": 356.706,
+    "sql_ms_execute": 8.282,
+    "status": null,
+    "bytes": null,
+    "samples": [
+      {
+        "queries": 27,
+        "ms": 625.164,
+        "cpu_ms": 356.706,
+        "sql_ms_execute": 8.282,
+        "status": null,
+        "bytes": null
+      }
+    ]
+  },
+  {
+    "case": "Import view docx 400",
+    "role": "dsk",
+    "queries": 13,
+    "ms": 26.276,
+    "cpu_ms": 21.074,
+    "sql_ms_execute": 8.005,
+    "status": 200,
+    "bytes": 24474,
+    "samples": [
+      {
+        "queries": 13,
+        "ms": 54.155,
+        "cpu_ms": 25.592,
+        "sql_ms_execute": 10.317,
+        "status": 200,
+        "bytes": 24474
+      },
+      {
+        "queries": 13,
+        "ms": 26.276,
+        "cpu_ms": 21.074,
+        "sql_ms_execute": 8.005,
+        "status": 200,
+        "bytes": 24474
+      },
+      {
+        "queries": 13,
+        "ms": 23.615,
+        "cpu_ms": 18.354,
+        "sql_ms_execute": 6.686,
+        "status": 200,
+        "bytes": 24474
+      }
+    ]
+  },
+  {
+    "case": "Import build docx 400",
+    "role": "admin",
+    "queries": 5,
+    "ms": 15.708,
+    "cpu_ms": 8.389,
+    "sql_ms_execute": 7.562,
+    "status": 403,
+    "bytes": 8785,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 15.708,
+        "cpu_ms": 8.389,
+        "sql_ms_execute": 7.562,
+        "status": 403,
+        "bytes": 8785
+      }
+    ]
+  },
+  {
+    "case": "Import view docx 400",
+    "role": "admin",
+    "queries": 5,
+    "ms": 7.446,
+    "cpu_ms": 7.186,
+    "sql_ms_execute": 1.734,
+    "status": 403,
+    "bytes": 8775,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 14.945,
+        "cpu_ms": 10.991,
+        "sql_ms_execute": 3.372,
+        "status": 403,
+        "bytes": 8775
+      },
+      {
+        "queries": 5,
+        "ms": 6.34,
+        "cpu_ms": 6.339,
+        "sql_ms_execute": 1.568,
+        "status": 403,
+        "bytes": 8775
+      },
+      {
+        "queries": 5,
+        "ms": 7.446,
+        "cpu_ms": 7.186,
+        "sql_ms_execute": 1.734,
+        "status": 403,
+        "bytes": 8775
+      }
+    ]
+  },
+  {
+    "case": "Import build docx 400",
+    "role": "leader",
+    "queries": 5,
+    "ms": 11.722,
+    "cpu_ms": 7.317,
+    "sql_ms_execute": 5.666,
+    "status": 403,
+    "bytes": 7788,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 11.722,
+        "cpu_ms": 7.317,
+        "sql_ms_execute": 5.666,
+        "status": 403,
+        "bytes": 7788
+      }
+    ]
+  },
+  {
+    "case": "Import view docx 400",
+    "role": "leader",
+    "queries": 5,
+    "ms": 6.368,
+    "cpu_ms": 6.367,
+    "sql_ms_execute": 1.605,
+    "status": 403,
+    "bytes": 7782,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 6.157,
+        "cpu_ms": 6.156,
+        "sql_ms_execute": 1.557,
+        "status": 403,
+        "bytes": 7782
+      },
+      {
+        "queries": 5,
+        "ms": 7.857,
+        "cpu_ms": 6.628,
+        "sql_ms_execute": 1.639,
+        "status": 403,
+        "bytes": 7782
+      },
+      {
+        "queries": 5,
+        "ms": 6.368,
+        "cpu_ms": 6.367,
+        "sql_ms_execute": 1.605,
+        "status": 403,
+        "bytes": 7782
+      }
+    ]
+  },
+  {
+    "case": "Import build docx 400",
+    "role": "rector",
+    "queries": 5,
+    "ms": 8.809,
+    "cpu_ms": 8.578,
+    "sql_ms_execute": 1.974,
+    "status": 403,
+    "bytes": 10124,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.809,
+        "cpu_ms": 8.578,
+        "sql_ms_execute": 1.974,
+        "status": 403,
+        "bytes": 10124
+      }
+    ]
+  },
+  {
+    "case": "Import view docx 400",
+    "role": "rector",
+    "queries": 5,
+    "ms": 8.393,
+    "cpu_ms": 8.393,
+    "sql_ms_execute": 1.957,
+    "status": 403,
+    "bytes": 10108,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.61,
+        "cpu_ms": 8.571,
+        "sql_ms_execute": 2.101,
+        "status": 403,
+        "bytes": 10108
+      },
+      {
+        "queries": 5,
+        "ms": 8.393,
+        "cpu_ms": 8.393,
+        "sql_ms_execute": 1.957,
+        "status": 403,
+        "bytes": 10108
+      },
+      {
+        "queries": 5,
+        "ms": 8.275,
+        "cpu_ms": 8.275,
+        "sql_ms_execute": 1.95,
+        "status": 403,
+        "bytes": 10108
+      }
+    ]
+  },
+  {
+    "case": "Import build docx 400",
+    "role": "head",
+    "queries": 5,
+    "ms": 8.112,
+    "cpu_ms": 8.111,
+    "sql_ms_execute": 1.776,
+    "status": 403,
+    "bytes": 6809,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.112,
+        "cpu_ms": 8.111,
+        "sql_ms_execute": 1.776,
+        "status": 403,
+        "bytes": 6809
+      }
+    ]
+  },
+  {
+    "case": "Import view docx 400",
+    "role": "head",
+    "queries": 5,
+    "ms": 8.041,
+    "cpu_ms": 8.041,
+    "sql_ms_execute": 1.764,
+    "status": 403,
+    "bytes": 6807,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 7.983,
+        "cpu_ms": 7.982,
+        "sql_ms_execute": 1.744,
+        "status": 403,
+        "bytes": 6807
+      },
+      {
+        "queries": 5,
+        "ms": 8.238,
+        "cpu_ms": 8.204,
+        "sql_ms_execute": 1.862,
+        "status": 403,
+        "bytes": 6807
+      },
+      {
+        "queries": 5,
+        "ms": 8.041,
+        "cpu_ms": 8.041,
+        "sql_ms_execute": 1.764,
+        "status": 403,
+        "bytes": 6807
+      }
+    ]
+  },
+  {
+    "case": "Import build docx 400",
+    "role": "staff",
+    "queries": 5,
+    "ms": 8.93,
+    "cpu_ms": 8.658,
+    "sql_ms_execute": 1.854,
+    "status": 403,
+    "bytes": 7759,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 8.93,
+        "cpu_ms": 8.658,
+        "sql_ms_execute": 1.854,
+        "status": 403,
+        "bytes": 7759
+      }
+    ]
+  },
+  {
+    "case": "Import view docx 400",
+    "role": "staff",
+    "queries": 5,
+    "ms": 8.215,
+    "cpu_ms": 8.215,
+    "sql_ms_execute": 1.783,
+    "status": 403,
+    "bytes": 7753,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 10.796,
+        "cpu_ms": 10.677,
+        "sql_ms_execute": 2.032,
+        "status": 403,
+        "bytes": 7753
+      },
+      {
+        "queries": 5,
+        "ms": 8.215,
+        "cpu_ms": 8.215,
+        "sql_ms_execute": 1.783,
+        "status": 403,
+        "bytes": 7753
+      },
+      {
+        "queries": 5,
+        "ms": 8.08,
+        "cpu_ms": 8.08,
+        "sql_ms_execute": 1.752,
+        "status": 403,
+        "bytes": 7753
+      }
+    ]
+  },
+  {
+    "case": "Export xlsx enqueue",
+    "role": "dsk",
+    "queries": 21,
+    "ms": 249.652,
+    "cpu_ms": 110.047,
+    "sql_ms_execute": 3.126,
+    "status": 302,
+    "bytes": 0,
+    "samples": [
+      {
+        "queries": 21,
+        "ms": 249.652,
+        "cpu_ms": 110.047,
+        "sql_ms_execute": 3.126,
+        "status": 302,
+        "bytes": 0
+      }
+    ]
+  },
+  {
+    "case": "Export xlsx worker",
+    "role": "dsk",
+    "queries": 116,
+    "ms": 32219.267,
+    "cpu_ms": 11195.257,
+    "sql_ms_execute": 1910.464,
+    "status": null,
+    "bytes": null,
+    "samples": [
+      {
+        "queries": 116,
+        "ms": 32219.267,
+        "cpu_ms": 11195.257,
+        "sql_ms_execute": 1910.464,
+        "status": null,
+        "bytes": null
+      }
+    ]
+  },
+  {
+    "case": "Export xlsx download",
+    "role": "dsk",
+    "queries": 5,
+    "ms": 76.683,
+    "cpu_ms": 23.517,
+    "sql_ms_execute": 64.911,
+    "status": 200,
+    "bytes": 994858,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 83.983,
+        "cpu_ms": 33.154,
+        "sql_ms_execute": 53.087,
+        "status": 200,
+        "bytes": 994858
+      },
+      {
+        "queries": 5,
+        "ms": 51.628,
+        "cpu_ms": 23.051,
+        "sql_ms_execute": 34.716,
+        "status": 200,
+        "bytes": 994858
+      },
+      {
+        "queries": 5,
+        "ms": 76.683,
+        "cpu_ms": 23.517,
+        "sql_ms_execute": 64.911,
+        "status": 200,
+        "bytes": 994858
+      }
+    ]
+  },
+  {
+    "case": "Export xlsx enqueue",
+    "role": "admin",
+    "queries": 5,
+    "ms": 529.863,
+    "cpu_ms": 71.285,
+    "sql_ms_execute": 183.217,
+    "status": 403,
+    "bytes": 8690,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 529.863,
+        "cpu_ms": 71.285,
+        "sql_ms_execute": 183.217,
+        "status": 403,
+        "bytes": 8690
+      }
+    ]
+  },
+  {
+    "case": "Export xlsx enqueue",
+    "role": "leader",
+    "queries": 21,
+    "ms": 36.413,
+    "cpu_ms": 13.342,
+    "sql_ms_execute": 15.859,
+    "status": 302,
+    "bytes": 0,
+    "samples": [
+      {
+        "queries": 21,
+        "ms": 36.413,
+        "cpu_ms": 13.342,
+        "sql_ms_execute": 15.859,
+        "status": 302,
+        "bytes": 0
+      }
+    ]
+  },
+  {
+    "case": "Export xlsx worker",
+    "role": "leader",
+    "queries": 116,
+    "ms": 33902.881,
+    "cpu_ms": 11638.953,
+    "sql_ms_execute": 2514.251,
+    "status": null,
+    "bytes": null,
+    "samples": [
+      {
+        "queries": 116,
+        "ms": 33902.881,
+        "cpu_ms": 11638.953,
+        "sql_ms_execute": 2514.251,
+        "status": null,
+        "bytes": null
+      }
+    ]
+  },
+  {
+    "case": "Export xlsx download",
+    "role": "leader",
+    "queries": 5,
+    "ms": 62.48,
+    "cpu_ms": 23.721,
+    "sql_ms_execute": 49.665,
+    "status": 200,
+    "bytes": 994857,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 62.48,
+        "cpu_ms": 23.721,
+        "sql_ms_execute": 49.665,
+        "status": 200,
+        "bytes": 994857
+      },
+      {
+        "queries": 5,
+        "ms": 55.53,
+        "cpu_ms": 24.405,
+        "sql_ms_execute": 46.824,
+        "status": 200,
+        "bytes": 994857
+      },
+      {
+        "queries": 5,
+        "ms": 83.146,
+        "cpu_ms": 26.105,
+        "sql_ms_execute": 70.835,
+        "status": 200,
+        "bytes": 994857
+      }
+    ]
+  },
+  {
+    "case": "Export xlsx enqueue",
+    "role": "rector",
+    "queries": 5,
+    "ms": 173.422,
+    "cpu_ms": 41.244,
+    "sql_ms_execute": 115.62,
+    "status": 403,
+    "bytes": 9972,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 173.422,
+        "cpu_ms": 41.244,
+        "sql_ms_execute": 115.62,
+        "status": 403,
+        "bytes": 9972
+      }
+    ]
+  },
+  {
+    "case": "Export xlsx enqueue",
+    "role": "head",
+    "queries": 5,
+    "ms": 116.86,
+    "cpu_ms": 26.182,
+    "sql_ms_execute": 96.035,
+    "status": 403,
+    "bytes": 6790,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 116.86,
+        "cpu_ms": 26.182,
+        "sql_ms_execute": 96.035,
+        "status": 403,
+        "bytes": 6790
+      }
+    ]
+  },
+  {
+    "case": "Export xlsx enqueue",
+    "role": "staff",
+    "queries": 5,
+    "ms": 140.039,
+    "cpu_ms": 25.695,
+    "sql_ms_execute": 90.839,
+    "status": 403,
+    "bytes": 7702,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 140.039,
+        "cpu_ms": 25.695,
+        "sql_ms_execute": 90.839,
+        "status": 403,
+        "bytes": 7702
+      }
+    ]
+  },
+  {
+    "case": "Export docx enqueue",
+    "role": "dsk",
+    "queries": 18,
+    "ms": 65.428,
+    "cpu_ms": 20.302,
+    "sql_ms_execute": 20.297,
+    "status": 302,
+    "bytes": 0,
+    "samples": [
+      {
+        "queries": 18,
+        "ms": 65.428,
+        "cpu_ms": 20.302,
+        "sql_ms_execute": 20.297,
+        "status": 302,
+        "bytes": 0
+      }
+    ]
+  },
+  {
+    "case": "Export docx worker",
+    "role": "dsk",
+    "queries": 77,
+    "ms": 22480.824,
+    "cpu_ms": 5827.859,
+    "sql_ms_execute": 1306.236,
+    "status": null,
+    "bytes": null,
+    "samples": [
+      {
+        "queries": 77,
+        "ms": 22480.824,
+        "cpu_ms": 5827.859,
+        "sql_ms_execute": 1306.236,
+        "status": null,
+        "bytes": null
+      }
+    ]
+  },
+  {
+    "case": "Export docx download",
+    "role": "dsk",
+    "queries": 5,
+    "ms": 36.703,
+    "cpu_ms": 19.958,
+    "sql_ms_execute": 22.58,
+    "status": 200,
+    "bytes": 459996,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 43.872,
+        "cpu_ms": 22.59,
+        "sql_ms_execute": 29.4,
+        "status": 200,
+        "bytes": 459996
+      },
+      {
+        "queries": 5,
+        "ms": 36.703,
+        "cpu_ms": 19.958,
+        "sql_ms_execute": 22.58,
+        "status": 200,
+        "bytes": 459996
+      },
+      {
+        "queries": 5,
+        "ms": 36.101,
+        "cpu_ms": 20.418,
+        "sql_ms_execute": 22.46,
+        "status": 200,
+        "bytes": 459996
+      }
+    ]
+  },
+  {
+    "case": "Export docx enqueue",
+    "role": "admin",
+    "queries": 5,
+    "ms": 66.939,
+    "cpu_ms": 17.655,
+    "sql_ms_execute": 59.89,
+    "status": 403,
+    "bytes": 8690,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 66.939,
+        "cpu_ms": 17.655,
+        "sql_ms_execute": 59.89,
+        "status": 403,
+        "bytes": 8690
+      }
+    ]
+  },
+  {
+    "case": "Export docx enqueue",
+    "role": "leader",
+    "queries": 18,
+    "ms": 16.45,
+    "cpu_ms": 10.264,
+    "sql_ms_execute": 4.685,
+    "status": 302,
+    "bytes": 0,
+    "samples": [
+      {
+        "queries": 18,
+        "ms": 16.45,
+        "cpu_ms": 10.264,
+        "sql_ms_execute": 4.685,
+        "status": 302,
+        "bytes": 0
+      }
+    ]
+  },
+  {
+    "case": "Export docx worker",
+    "role": "leader",
+    "queries": 77,
+    "ms": 32240.911,
+    "cpu_ms": 7071.514,
+    "sql_ms_execute": 1375.322,
+    "status": null,
+    "bytes": null,
+    "samples": [
+      {
+        "queries": 77,
+        "ms": 32240.911,
+        "cpu_ms": 7071.514,
+        "sql_ms_execute": 1375.322,
+        "status": null,
+        "bytes": null
+      }
+    ]
+  },
+  {
+    "case": "Export docx download",
+    "role": "leader",
+    "queries": 5,
+    "ms": 67.601,
+    "cpu_ms": 24.137,
+    "sql_ms_execute": 51.969,
+    "status": 200,
+    "bytes": 459996,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 61.305,
+        "cpu_ms": 27.32,
+        "sql_ms_execute": 36.005,
+        "status": 200,
+        "bytes": 459996
+      },
+      {
+        "queries": 5,
+        "ms": 68.647,
+        "cpu_ms": 24.363,
+        "sql_ms_execute": 47.089,
+        "status": 200,
+        "bytes": 459996
+      },
+      {
+        "queries": 5,
+        "ms": 67.601,
+        "cpu_ms": 24.137,
+        "sql_ms_execute": 51.969,
+        "status": 200,
+        "bytes": 459996
+      }
+    ]
+  },
+  {
+    "case": "Export docx enqueue",
+    "role": "rector",
+    "queries": 5,
+    "ms": 411.145,
+    "cpu_ms": 58.506,
+    "sql_ms_execute": 288.236,
+    "status": 403,
+    "bytes": 9972,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 411.145,
+        "cpu_ms": 58.506,
+        "sql_ms_execute": 288.236,
+        "status": 403,
+        "bytes": 9972
+      }
+    ]
+  },
+  {
+    "case": "Export docx enqueue",
+    "role": "head",
+    "queries": 5,
+    "ms": 135.253,
+    "cpu_ms": 32.751,
+    "sql_ms_execute": 99.706,
+    "status": 403,
+    "bytes": 6790,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 135.253,
+        "cpu_ms": 32.751,
+        "sql_ms_execute": 99.706,
+        "status": 403,
+        "bytes": 6790
+      }
+    ]
+  },
+  {
+    "case": "Export docx enqueue",
+    "role": "staff",
+    "queries": 5,
+    "ms": 218.308,
+    "cpu_ms": 32.642,
+    "sql_ms_execute": 187.026,
+    "status": 403,
+    "bytes": 7702,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 218.308,
+        "cpu_ms": 32.642,
+        "sql_ms_execute": 187.026,
+        "status": 403,
+        "bytes": 7702
+      }
+    ]
+  },
+  {
+    "case": "Export zip enqueue",
+    "role": "dsk",
+    "queries": 18,
+    "ms": 52.719,
+    "cpu_ms": 18.136,
+    "sql_ms_execute": 28.649,
+    "status": 302,
+    "bytes": 0,
+    "samples": [
+      {
+        "queries": 18,
+        "ms": 52.719,
+        "cpu_ms": 18.136,
+        "sql_ms_execute": 28.649,
+        "status": 302,
+        "bytes": 0
+      }
+    ]
+  },
+  {
+    "case": "Export zip worker",
+    "role": "dsk",
+    "queries": 120,
+    "ms": 37710.783,
+    "cpu_ms": 16901.961,
+    "sql_ms_execute": 2013.504,
+    "status": null,
+    "bytes": null,
+    "samples": [
+      {
+        "queries": 120,
+        "ms": 37710.783,
+        "cpu_ms": 16901.961,
+        "sql_ms_execute": 2013.504,
+        "status": null,
+        "bytes": null
+      }
+    ]
+  },
+  {
+    "case": "Export zip download",
+    "role": "dsk",
+    "queries": 5,
+    "ms": 34.391,
+    "cpu_ms": 22.198,
+    "sql_ms_execute": 21.56,
+    "status": 200,
+    "bytes": 7145145,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 35.016,
+        "cpu_ms": 19.701,
+        "sql_ms_execute": 12.235,
+        "status": 200,
+        "bytes": 7145145
+      },
+      {
+        "queries": 5,
+        "ms": 34.391,
+        "cpu_ms": 22.198,
+        "sql_ms_execute": 21.56,
+        "status": 200,
+        "bytes": 7145145
+      },
+      {
+        "queries": 5,
+        "ms": 23.96,
+        "cpu_ms": 20.483,
+        "sql_ms_execute": 18.114,
+        "status": 200,
+        "bytes": 7145145
+      }
+    ]
+  },
+  {
+    "case": "Export zip enqueue",
+    "role": "admin",
+    "queries": 5,
+    "ms": 63.265,
+    "cpu_ms": 15.826,
+    "sql_ms_execute": 57.064,
+    "status": 403,
+    "bytes": 8690,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 63.265,
+        "cpu_ms": 15.826,
+        "sql_ms_execute": 57.064,
+        "status": 403,
+        "bytes": 8690
+      }
+    ]
+  },
+  {
+    "case": "Export zip enqueue",
+    "role": "leader",
+    "queries": 18,
+    "ms": 19.301,
+    "cpu_ms": 7.897,
+    "sql_ms_execute": 4.005,
+    "status": 302,
+    "bytes": 0,
+    "samples": [
+      {
+        "queries": 18,
+        "ms": 19.301,
+        "cpu_ms": 7.897,
+        "sql_ms_execute": 4.005,
+        "status": 302,
+        "bytes": 0
+      }
+    ]
+  },
+  {
+    "case": "Export zip worker",
+    "role": "leader",
+    "queries": 120,
+    "ms": 21146.438,
+    "cpu_ms": 12158.373,
+    "sql_ms_execute": 467.271,
+    "status": null,
+    "bytes": null,
+    "samples": [
+      {
+        "queries": 120,
+        "ms": 21146.438,
+        "cpu_ms": 12158.373,
+        "sql_ms_execute": 467.271,
+        "status": null,
+        "bytes": null
+      }
+    ]
+  },
+  {
+    "case": "Export zip download",
+    "role": "leader",
+    "queries": 5,
+    "ms": 30.773,
+    "cpu_ms": 17.64,
+    "sql_ms_execute": 25.06,
+    "status": 200,
+    "bytes": 7145147,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 42.722,
+        "cpu_ms": 22.085,
+        "sql_ms_execute": 21.922,
+        "status": 200,
+        "bytes": 7145147
+      },
+      {
+        "queries": 5,
+        "ms": 20.37,
+        "cpu_ms": 19.129,
+        "sql_ms_execute": 14.31,
+        "status": 200,
+        "bytes": 7145147
+      },
+      {
+        "queries": 5,
+        "ms": 30.773,
+        "cpu_ms": 17.64,
+        "sql_ms_execute": 25.06,
+        "status": 200,
+        "bytes": 7145147
+      }
+    ]
+  },
+  {
+    "case": "Export zip enqueue",
+    "role": "rector",
+    "queries": 5,
+    "ms": 68.554,
+    "cpu_ms": 23.824,
+    "sql_ms_execute": 54.728,
+    "status": 403,
+    "bytes": 9972,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 68.554,
+        "cpu_ms": 23.824,
+        "sql_ms_execute": 54.728,
+        "status": 403,
+        "bytes": 9972
+      }
+    ]
+  },
+  {
+    "case": "Export zip enqueue",
+    "role": "head",
+    "queries": 5,
+    "ms": 45.498,
+    "cpu_ms": 15.989,
+    "sql_ms_execute": 31.831,
+    "status": 403,
+    "bytes": 6790,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 45.498,
+        "cpu_ms": 15.989,
+        "sql_ms_execute": 31.831,
+        "status": 403,
+        "bytes": 6790
+      }
+    ]
+  },
+  {
+    "case": "Export zip enqueue",
+    "role": "staff",
+    "queries": 5,
+    "ms": 48.455,
+    "cpu_ms": 13.736,
+    "sql_ms_execute": 35.54,
+    "status": 403,
+    "bytes": 7702,
+    "samples": [
+      {
+        "queries": 5,
+        "ms": 48.455,
+        "cpu_ms": 13.736,
+        "sql_ms_execute": 35.54,
+        "status": 403,
+        "bytes": 7702
+      }
+    ]
+  },
+  {
+    "case": "Export list 3 done",
+    "role": "dsk",
+    "queries": 12,
+    "ms": 73.793,
+    "cpu_ms": 61.263,
+    "sql_ms_execute": 27.187,
+    "status": 200,
+    "bytes": 15196,
+    "samples": [
+      {
+        "queries": 12,
+        "ms": 55.103,
+        "cpu_ms": 52.493,
+        "sql_ms_execute": 19.788,
+        "status": 200,
+        "bytes": 15196
+      },
+      {
+        "queries": 12,
+        "ms": 83.21,
+        "cpu_ms": 56.305,
+        "sql_ms_execute": 24.889,
+        "status": 200,
+        "bytes": 15196
+      },
+      {
+        "queries": 12,
+        "ms": 73.793,
+        "cpu_ms": 61.263,
+        "sql_ms_execute": 27.187,
+        "status": 200,
+        "bytes": 15196
+      }
+    ]
+  },
+  {
+    "case": "Export list 3 done",
+    "role": "leader",
+    "queries": 12,
+    "ms": 78.336,
+    "cpu_ms": 51.768,
+    "sql_ms_execute": 36.484,
+    "status": 200,
+    "bytes": 13896,
+    "samples": [
+      {
+        "queries": 12,
+        "ms": 61.1,
+        "cpu_ms": 52.533,
+        "sql_ms_execute": 17.95,
+        "status": 200,
+        "bytes": 13896
+      },
+      {
+        "queries": 12,
+        "ms": 78.336,
+        "cpu_ms": 51.768,
+        "sql_ms_execute": 36.484,
+        "status": 200,
+        "bytes": 13896
+      },
+      {
+        "queries": 12,
+        "ms": 109.116,
+        "cpu_ms": 70.639,
+        "sql_ms_execute": 29.099,
+        "status": 200,
+        "bytes": 13896
+      }
+    ]
+  },
+  {
+    "case": "Import rows / target changes",
+    "role": "dsk",
+    "queries": 6,
+    "ms": 122.066,
+    "cpu_ms": 72.519,
+    "sql_ms_execute": 0.863,
+    "status": null,
+    "bytes": 400,
+    "samples": [
+      {
+        "queries": 6,
+        "ms": 164.983,
+        "cpu_ms": 79.76,
+        "sql_ms_execute": 0.816,
+        "status": null,
+        "bytes": 400
+      },
+      {
+        "queries": 6,
+        "ms": 106.3,
+        "cpu_ms": 69.89,
+        "sql_ms_execute": 0.811,
+        "status": null,
+        "bytes": 400
+      },
+      {
+        "queries": 6,
+        "ms": 122.066,
+        "cpu_ms": 72.519,
+        "sql_ms_execute": 0.863,
+        "status": null,
+        "bytes": 400
+      }
+    ]
+  },
+  {
+    "case": "Import rows / status only",
+    "role": "dsk",
+    "queries": 6,
+    "ms": 215.787,
+    "cpu_ms": 79.919,
+    "sql_ms_execute": 0.902,
+    "status": null,
+    "bytes": 400,
+    "samples": [
+      {
+        "queries": 6,
+        "ms": 278.331,
+        "cpu_ms": 80.039,
+        "sql_ms_execute": 0.96,
+        "status": null,
+        "bytes": 400
+      },
+      {
+        "queries": 6,
+        "ms": 182.298,
+        "cpu_ms": 72.528,
+        "sql_ms_execute": 3.799,
+        "status": null,
+        "bytes": 400
+      },
+      {
+        "queries": 6,
+        "ms": 215.787,
+        "cpu_ms": 79.919,
+        "sql_ms_execute": 0.902,
+        "status": null,
+        "bytes": 400
+      }
+    ]
+  },
+  {
+    "case": "Contacts with 400-entry digest",
+    "role": "dsk",
+    "queries": 10,
+    "ms": 28.938,
+    "cpu_ms": 20.259,
+    "sql_ms_execute": 9.773,
+    "status": 200,
+    "bytes": 24475,
+    "samples": [
+      {
+        "queries": 10,
+        "ms": 18.442,
+        "cpu_ms": 13.741,
+        "sql_ms_execute": 3.223,
+        "status": 200,
+        "bytes": 24475
+      },
+      {
+        "queries": 10,
+        "ms": 28.938,
+        "cpu_ms": 20.259,
+        "sql_ms_execute": 9.773,
+        "status": 200,
+        "bytes": 24475
+      },
+      {
+        "queries": 10,
+        "ms": 31.081,
+        "cpu_ms": 16.186,
+        "sql_ms_execute": 6.989,
+        "status": 200,
+        "bytes": 24475
+      }
+    ]
+  }
+]

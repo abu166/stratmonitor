@@ -1,0 +1,19 @@
+The files belonging to this database system will be owned by user "abukhassymkhydyrbayev".
+This user must also own the server process.
+
+The database cluster will be initialized with locale "C".
+The default text search configuration will be set to "english".
+
+Data page checksums are disabled.
+
+creating directory /Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/.codex-out/r4-int/pgdata ... ok
+creating subdirectories ... ok
+selecting dynamic shared memory implementation ... sysv
+selecting default "max_connections" ... 25
+selecting default "shared_buffers" ... 400kB
+selecting default time zone ... Asia/Almaty
+creating configuration files ... ok
+running bootstrap script ... 2026-12-11 08:30:13.404 +05 [2632] FATAL:  could not create shared memory segment: Operation not permitted
+2026-12-11 08:30:13.404 +05 [2632] DETAIL:  Failed system call was shmget(key=48649406, size=56, 03600).
+child process exited with exit code 1
+initdb: removing data directory "/Users/abukhassymkhydyrbayev/Documents/GitHub/stratmonitor/.codex-out/r4-int/pgdata"

@@ -1,0 +1,37 @@
+Visible events {'dsk': 400, 'admin': 400, 'leader': 400, 'rector': 80, 'head': 30, 'staff': 71}
+DB counts {'Department': 40, 'User': 600, 'Event': 400, 'ReportingPeriod': 20, 'EventReport': 8000, 'Attachment': 15000, 'AuditLog': 200000, 'EventMessage': 50000, 'Notification': 100000} hot thread 5113
+Export xlsx enqueue       dsk       21     249.65 ms 302
+Export xlsx worker        dsk      116   32219.27 ms 
+Export xlsx download      dsk        5      76.68 ms 200
+Export xlsx enqueue       admin      5     529.86 ms 403
+Export xlsx enqueue       leader    21      36.41 ms 302
+Export xlsx worker        leader   116   33902.88 ms 
+Export xlsx download      leader     5      62.48 ms 200
+Export xlsx enqueue       rector     5     173.42 ms 403
+Export xlsx enqueue       head       5     116.86 ms 403
+Export xlsx enqueue       staff      5     140.04 ms 403
+Export docx enqueue       dsk       18      65.43 ms 302
+Export docx worker        dsk       77   22480.82 ms 
+Export docx download      dsk        5      36.70 ms 200
+Export docx enqueue       admin      5      66.94 ms 403
+Export docx enqueue       leader    18      16.45 ms 302
+Export docx worker        leader    77   32240.91 ms 
+Export docx download      leader     5      67.60 ms 200
+Export docx enqueue       rector     5     411.14 ms 403
+Export docx enqueue       head       5     135.25 ms 403
+Export docx enqueue       staff      5     218.31 ms 403
+Export zip enqueue        dsk       18      52.72 ms 302
+Export zip worker         dsk      120   37710.78 ms 
+Export zip download       dsk        5      34.39 ms 200
+Export zip enqueue        admin      5      63.27 ms 403
+Export zip enqueue        leader    18      19.30 ms 302
+Export zip worker         leader   120   21146.44 ms 
+Export zip download       leader     5      30.77 ms 200
+Export zip enqueue        rector     5      68.55 ms 403
+Export zip enqueue        head       5      45.50 ms 403
+Export zip enqueue        staff      5      48.45 ms 403
+Export list 3 done        dsk       12      73.79 ms 200
+Export list 3 done        leader    12      78.34 ms 200
+Import rows / target changes dsk        6     122.07 ms 
+Import rows / status only dsk        6     215.79 ms 
+Contacts with 400-entry digest dsk       10      28.94 ms 200

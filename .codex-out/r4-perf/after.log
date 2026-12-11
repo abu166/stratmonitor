@@ -1,0 +1,247 @@
+Visible events {'dsk': 400, 'admin': 400, 'leader': 400, 'rector': 80, 'head': 30, 'staff': 71}
+DB counts {'Department': 40, 'User': 600, 'Event': 400, 'ReportingPeriod': 20, 'EventReport': 8000, 'Attachment': 15000, 'AuditLog': 200000, 'EventMessage': 50000, 'Notification': 100000} hot thread 5113
+Dashboard / analytics     dsk       19      65.91 ms 200
+Dashboard filtered        dsk       21      53.42 ms 200
+Events page 1             dsk       14      25.62 ms 200
+Events filtered + p2      dsk       15      46.40 ms 200
+Events unit + period      dsk       16      50.18 ms 200
+Event detail / report     dsk       15      17.14 ms 200
+Report form / selected    dsk       15      14.48 ms 200
+Event history             dsk       16      26.30 ms 200
+Event documents           dsk       18      15.56 ms 200
+Event journal             dsk       14      27.95 ms 200
+Review queue              dsk       12      20.25 ms 200
+Review period + unit      dsk       15      20.02 ms 200
+My tasks                  dsk        5      14.11 ms 403
+Calendar month            dsk       15      67.78 ms 200
+Chat thread latest        dsk       14      14.87 ms 200
+Chat thread older         dsk       14      28.78 ms 200
+Chat poll idle            dsk        4       5.22 ms 200
+Chat poll backlog         dsk        4      24.46 ms 200
+Contacts staff p2         dsk        9      11.82 ms 200
+Contacts departments      dsk        9      11.83 ms 200
+Contacts important        dsk        9      11.81 ms 200
+Notifications bell data   dsk        2       4.27 ms 
+Admin users               dsk        5       8.30 ms 403
+Audit page 1              dsk        9      73.81 ms 200
+Audit date + action       dsk        9     104.39 ms 200
+Audit deep page           dsk        9      52.74 ms 200
+Export list empty         dsk       10      31.63 ms 200
+Import list empty         dsk        8       9.53 ms 200
+Dashboard / analytics     admin     19      86.48 ms 200
+Dashboard filtered        admin     21      38.13 ms 200
+Events page 1             admin     14      28.79 ms 200
+Events filtered + p2      admin     15      26.30 ms 200
+Events unit + period      admin     16      26.78 ms 200
+Event detail / report     admin     15      16.60 ms 200
+Report form / selected    admin     15      22.46 ms 200
+Event history             admin     16      16.98 ms 200
+Event documents           admin     18      14.29 ms 200
+Event journal             admin     14      21.29 ms 200
+Review queue              admin      5       7.41 ms 403
+Review period + unit      admin      5       6.42 ms 403
+My tasks                  admin      5       6.22 ms 403
+Calendar month            admin     15      84.00 ms 200
+Chat thread latest        admin     14      19.95 ms 200
+Chat thread older         admin     14      22.38 ms 200
+Chat poll idle            admin      4       3.48 ms 200
+Chat poll backlog         admin      4      13.58 ms 200
+Contacts staff p2         admin      9      14.73 ms 200
+Contacts departments      admin      9       9.92 ms 200
+Contacts important        admin      9      12.65 ms 200
+Notifications bell data   admin      2       5.25 ms 
+Admin users               admin      9      19.41 ms 200
+Audit page 1              admin      9      65.30 ms 200
+Audit date + action       admin      9      52.29 ms 200
+Audit deep page           admin      9      66.77 ms 200
+Export list empty         admin      5      16.13 ms 403
+Import list empty         admin      5       6.28 ms 403
+Dashboard / analytics     leader    19     115.68 ms 200
+Dashboard filtered        leader    21      36.30 ms 200
+Events page 1             leader    14      28.15 ms 200
+Events filtered + p2      leader    15      42.48 ms 200
+Events unit + period      leader    16      30.22 ms 200
+Event detail / report     leader    15      16.62 ms 200
+Report form / selected    leader    15      12.68 ms 200
+Event history             leader    16      27.72 ms 200
+Event documents           leader    18      20.05 ms 200
+Event journal             leader    14      17.94 ms 200
+Review queue              leader     5       9.73 ms 403
+Review period + unit      leader     5       8.48 ms 403
+My tasks                  leader     5       6.37 ms 403
+Calendar month            leader    15      85.55 ms 200
+Chat thread latest        leader    14      21.81 ms 200
+Chat thread older         leader    14      14.93 ms 200
+Chat poll idle            leader     4       3.25 ms 200
+Chat poll backlog         leader     4      13.46 ms 200
+Contacts staff p2         leader     9      18.12 ms 200
+Contacts departments      leader     9      12.54 ms 200
+Contacts important        leader     9      12.21 ms 200
+Notifications bell data   leader     2       5.95 ms 
+Admin users               leader     5       7.11 ms 403
+Audit page 1              leader     5       6.66 ms 403
+Audit date + action       leader     5       6.30 ms 403
+Audit deep page           leader     5       7.80 ms 403
+Export list empty         leader    10      18.20 ms 200
+Import list empty         leader     5       7.37 ms 403
+Dashboard / analytics     rector    19      62.38 ms 200
+Dashboard filtered        rector    21      39.97 ms 200
+Events page 1             rector    14      29.37 ms 200
+Events filtered + p2      rector    15      26.56 ms 200
+Events unit + period      rector    16      55.19 ms 200
+Event detail / report     rector    16      20.21 ms 200
+Report form / selected    rector    16      18.51 ms 200
+Event history             rector    16      25.09 ms 200
+Event documents           rector    19      38.95 ms 200
+Event journal             rector    14      32.34 ms 200
+Review queue              rector     5      10.15 ms 403
+Review period + unit      rector     5      23.74 ms 403
+My tasks                  rector    16      73.05 ms 200
+Calendar month            rector    15      31.01 ms 200
+Chat thread latest        rector    14      31.96 ms 200
+Chat thread older         rector    14      33.41 ms 200
+Chat poll idle            rector     4      12.71 ms 200
+Chat poll backlog         rector     4      12.52 ms 200
+Contacts staff p2         rector     9      15.05 ms 200
+Contacts departments      rector     9      17.98 ms 200
+Contacts important        rector     9      13.30 ms 200
+Notifications bell data   rector     2      13.41 ms 
+Admin users               rector     5      11.32 ms 403
+Audit page 1              rector     5      14.37 ms 403
+Audit date + action       rector     5      16.60 ms 403
+Audit deep page           rector     5      15.24 ms 403
+Export list empty         rector     5      20.64 ms 403
+Import list empty         rector     5      10.24 ms 403
+Dashboard / analytics     head      19      56.64 ms 200
+Dashboard filtered        head      21      72.09 ms 200
+Events page 1             head      14      30.51 ms 200
+Events filtered + p2      head      15      47.52 ms 200
+Events unit + period      head      16      46.72 ms 200
+Event detail / report     head      16      29.89 ms 200
+Report form / selected    head      16      34.28 ms 200
+Event history             head      16      33.16 ms 200
+Event documents           head      19      33.37 ms 200
+Event journal             head      14      36.38 ms 200
+Review queue              head       5      10.82 ms 403
+Review period + unit      head       5      13.96 ms 403
+My tasks                  head      16      65.75 ms 200
+Calendar month            head      15      39.02 ms 200
+Chat thread latest        head      14      27.68 ms 200
+Chat thread older         head      14      33.29 ms 200
+Chat poll idle            head       4       3.55 ms 200
+Chat poll backlog         head       4      14.43 ms 200
+Contacts staff p2         head       9      18.86 ms 200
+Contacts departments      head       9      13.98 ms 200
+Contacts important        head       9      15.33 ms 200
+Notifications bell data   head       2       5.42 ms 
+Admin users               head       5       8.04 ms 403
+Audit page 1              head       5       8.21 ms 403
+Audit date + action       head       5       8.43 ms 403
+Audit deep page           head       5       8.46 ms 403
+Export list empty         head       5      19.33 ms 403
+Import list empty         head       5      11.27 ms 403
+Dashboard / analytics     staff     19      88.41 ms 200
+Dashboard filtered        staff     21      41.29 ms 200
+Events page 1             staff     14      39.72 ms 200
+Events filtered + p2      staff     15      30.88 ms 200
+Events unit + period      staff     16      48.56 ms 200
+Event detail / report     staff     16      39.22 ms 200
+Report form / selected    staff     16      26.04 ms 200
+Event history             staff     16      35.97 ms 200
+Event documents           staff     19      36.92 ms 200
+Event journal             staff     14      27.91 ms 200
+Review queue              staff      5      16.21 ms 403
+Review period + unit      staff      5       8.67 ms 403
+My tasks                  staff     16      49.13 ms 200
+Calendar month            staff     15      25.57 ms 200
+Chat thread latest        staff     14      18.15 ms 200
+Chat thread older         staff     14      27.58 ms 200
+Chat poll idle            staff      4       5.91 ms 200
+Chat poll backlog         staff      4      13.13 ms 200
+Contacts staff p2         staff      9      18.61 ms 200
+Contacts departments      staff      9      15.58 ms 200
+Contacts important        staff      9      17.71 ms 200
+Notifications bell data   staff      2       5.29 ms 
+Admin users               staff      5      24.47 ms 403
+Audit page 1              staff      5       8.55 ms 403
+Audit date + action       staff      5       8.54 ms 403
+Audit deep page           staff      5       9.25 ms 403
+Export list empty         staff      5       8.31 ms 403
+Import list empty         staff      5       8.01 ms 403
+Import build xlsx 400     dsk       15      10.10 ms 302
+Import wait xlsx 400      dsk        9       8.49 ms 200
+Import worker xlsx 400    dsk       27     163.73 ms 
+Import view xlsx 400      dsk       13      14.60 ms 200
+Import build xlsx 400     admin      5      13.06 ms 403
+Import view xlsx 400      admin      5       6.49 ms 403
+Import build xlsx 400     leader     5      13.93 ms 403
+Import view xlsx 400      leader     5       6.17 ms 403
+Import build xlsx 400     rector     5       9.02 ms 403
+Import view xlsx 400      rector     5       8.36 ms 403
+Import build xlsx 400     head       5       8.07 ms 403
+Import view xlsx 400      head       5       8.03 ms 403
+Import build xlsx 400     staff      5       8.17 ms 403
+Import view xlsx 400      staff      5      36.00 ms 403
+Import build xlsx 5000    dsk       12      11.11 ms 302
+Import wait xlsx 5000     dsk        9      13.04 ms 200
+Import worker xlsx 5000   dsk       83    2084.33 ms 
+Import view xlsx 5000     dsk       13      15.80 ms 200
+Import build xlsx 5000    admin      5       6.78 ms 403
+Import view xlsx 5000     admin      5       6.27 ms 403
+Import build xlsx 5000    leader     5       7.09 ms 403
+Import view xlsx 5000     leader     5       6.08 ms 403
+Import build xlsx 5000    rector     5      11.81 ms 403
+Import view xlsx 5000     rector     5       8.22 ms 403
+Import build xlsx 5000    head       5      24.59 ms 403
+Import view xlsx 5000     head       5      13.54 ms 403
+Import build xlsx 5000    staff      5      11.75 ms 403
+Import view xlsx 5000     staff      5       8.10 ms 403
+Import build docx 400     dsk       12       5.47 ms 302
+Import wait docx 400      dsk        9       8.50 ms 200
+Import worker docx 400    dsk       27     625.16 ms 
+Import view docx 400      dsk       13      26.28 ms 200
+Import build docx 400     admin      5      15.71 ms 403
+Import view docx 400      admin      5       7.45 ms 403
+Import build docx 400     leader     5      11.72 ms 403
+Import view docx 400      leader     5       6.37 ms 403
+Import build docx 400     rector     5       8.81 ms 403
+Import view docx 400      rector     5       8.39 ms 403
+Import build docx 400     head       5       8.11 ms 403
+Import view docx 400      head       5       8.04 ms 403
+Import build docx 400     staff      5       8.93 ms 403
+Import view docx 400      staff      5       8.21 ms 403
+Export xlsx enqueue       dsk       21       7.83 ms 302
+Export xlsx worker        dsk      138    9637.00 ms 
+Export xlsx download      dsk        5      17.54 ms 200
+Export xlsx enqueue       admin      5      14.58 ms 403
+Export xlsx enqueue       leader    21       7.77 ms 302
+Export xlsx worker        leader   138    8372.66 ms 
+Export xlsx download      leader     5      15.27 ms 200
+Export xlsx enqueue       rector     5       9.24 ms 403
+Export xlsx enqueue       head       5      17.71 ms 403
+Export xlsx enqueue       staff      5      15.03 ms 403
+Export docx enqueue       dsk       18       7.97 ms 302
+Export docx worker        dsk       99   27802.84 ms 
+Export docx download      dsk        5      47.10 ms 200
+Export docx enqueue       admin      5      26.85 ms 403
+Export docx enqueue       leader    18       7.44 ms 302
+Export docx worker        leader    99   25902.93 ms 
+Export docx download      leader     5      17.40 ms 200
+Export docx enqueue       rector     5      54.30 ms 403
+Export docx enqueue       head       5      16.31 ms 403
+Export docx enqueue       staff      5      11.59 ms 403
+Export zip enqueue        dsk       18       8.45 ms 302
+Export zip worker         dsk      142   19171.99 ms 
+Export zip download       dsk        5      15.49 ms 200
+Export zip enqueue        admin      5       8.37 ms 403
+Export zip enqueue        leader    18       6.06 ms 302
+Export zip worker         leader   142   10792.13 ms 
+Export zip download       leader     5      16.23 ms 200
+Export zip enqueue        rector     5       8.50 ms 403
+Export zip enqueue        head       5       7.84 ms 403
+Export zip enqueue        staff      5       8.13 ms 403
+Export list 3 done        dsk       12      43.62 ms 200
+Export list 3 done        leader    12      42.86 ms 200
+Import rows / target changes dsk        6      61.73 ms 
+Import rows / status only dsk        6      56.20 ms 
+Contacts with 400-entry digest dsk       10      11.85 ms 200

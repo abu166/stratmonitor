@@ -1,0 +1,7 @@
+{
+  "export_500_ids_current": "4 0 98 SEARCH event_reports USING COVERING INDEX event_reports_event_id_5c47634c (event_id=?)\n8 0 0 LIST SUBQUERY 1\n11 8 212 SCAN U0 USING INDEX live_event_deadline\n25 0 60 SEARCH attachments USING INDEX attachments_event_report_id_183afed8 (event_report_id=? AND rowid=?)",
+  "export_500_ids_exists": "3 0 134 SEARCH attachments USING INTEGER PRIMARY KEY (rowid=?)\n1515 0 45 SEARCH event_reports USING INTEGER PRIMARY KEY (rowid=?)\n1519 0 0 CORRELATED SCALAR SUBQUERY 1\n1523 1519 33 SEARCH U0 USING INTEGER PRIMARY KEY (rowid=?)",
+  "audit_date_current": "5 0 222 SCAN audit_logs USING INDEX audit_recent",
+  "audit_date_range": "5 0 202 SEARCH audit_logs USING INDEX audit_recent (created_at>?)",
+  "dashboard_timeline_grouped": "9 0 107 SEARCH event_reports USING INDEX event_reports_event_id_5c47634c (event_id=?)\n13 0 0 LIST SUBQUERY 1\n16 13 212 SCAN U0 USING INDEX live_event_deadline\n31 0 45 SEARCH reporting_periods USING INTEGER PRIMARY KEY (rowid=?)\n34 0 0 USE TEMP B-TREE FOR GROUP BY\n107 0 0 USE TEMP B-TREE FOR ORDER BY"
+}

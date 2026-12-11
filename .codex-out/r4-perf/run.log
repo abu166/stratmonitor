@@ -1,0 +1,73 @@
+Visible events {'dsk': 400, 'admin': 400, 'leader': 400, 'rector': 80, 'head': 30, 'staff': 71}
+DB counts {'Department': 40, 'User': 600, 'Event': 400, 'ReportingPeriod': 20, 'EventReport': 8000, 'Attachment': 15000, 'AuditLog': 200000, 'EventMessage': 50000, 'Notification': 100000} hot thread 5113
+Import build xlsx 400     dsk       26     152.30 ms 302
+Import view xlsx 400      dsk       12      13.56 ms 200
+Import build xlsx 400     admin      5      14.97 ms 403
+Import view xlsx 400      admin      5       6.08 ms 403
+Import build xlsx 400     leader     5       8.86 ms 403
+Import view xlsx 400      leader     5       5.80 ms 403
+Import build xlsx 400     rector     5       9.18 ms 403
+Import view xlsx 400      rector     5       7.72 ms 403
+Import build xlsx 400     head       5       9.14 ms 403
+Import view xlsx 400      head       5       8.18 ms 403
+Import build xlsx 400     staff      5       8.62 ms 403
+Import view xlsx 400      staff      5       7.72 ms 403
+Import build xlsx 5000    dsk       79    1591.98 ms 302
+Import view xlsx 5000     dsk       12      16.92 ms 200
+Import build xlsx 5000    admin      5       9.02 ms 403
+Import view xlsx 5000     admin      5       5.77 ms 403
+Import build xlsx 5000    leader     5       8.80 ms 403
+Import view xlsx 5000     leader     5       5.59 ms 403
+Import build xlsx 5000    rector     5       9.29 ms 403
+Import view xlsx 5000     rector     5       8.30 ms 403
+Import build xlsx 5000    head       5       8.61 ms 403
+Import view xlsx 5000     head       5       7.85 ms 403
+Import build xlsx 5000    staff      5       9.45 ms 403
+Import view xlsx 5000     staff      5       7.97 ms 403
+Import build docx 400     dsk       23     304.59 ms 302
+Import view docx 400      dsk       12      13.44 ms 200
+Import build docx 400     admin      5       6.70 ms 403
+Import view docx 400      admin      5       6.06 ms 403
+Import build docx 400     leader     5       6.41 ms 403
+Import view docx 400      leader     5       5.80 ms 403
+Import build docx 400     rector     5       8.06 ms 403
+Import view docx 400      rector     5       8.34 ms 403
+Import build docx 400     head       5       8.36 ms 403
+Import view docx 400      head       5       7.54 ms 403
+Import build docx 400     staff      5       8.28 ms 403
+Import view docx 400      staff      5       7.87 ms 403
+Export xlsx enqueue       dsk       14       6.90 ms 302
+Export xlsx worker        dsk       25    7251.36 ms 
+Export xlsx download      dsk       36   13749.56 ms 200
+Export xlsx enqueue       admin      5      14.32 ms 403
+Export xlsx enqueue       leader    14       6.57 ms 302
+Export xlsx worker        leader    25    7177.79 ms 
+Export xlsx download      leader    36   13282.42 ms 200
+Export xlsx enqueue       rector     5      13.58 ms 403
+Export xlsx enqueue       head       5       9.49 ms 403
+Export xlsx enqueue       staff      5      10.28 ms 403
+Export docx enqueue       dsk       11       5.45 ms 302
+Export docx worker        dsk       25   17792.40 ms 
+Export docx download      dsk       36   13032.42 ms 200
+Export docx enqueue       admin      5      13.61 ms 403
+Export docx enqueue       leader    11       5.96 ms 302
+Export docx worker        leader    25   18992.35 ms 
+Export docx download      leader    36   14549.78 ms 200
+Export docx enqueue       rector     5      17.44 ms 403
+Export docx enqueue       head       5      12.09 ms 403
+Export docx enqueue       staff      5      10.49 ms 403
+Export zip enqueue        dsk       11       6.15 ms 302
+Export zip worker         dsk       25   11526.36 ms 
+Export zip download       dsk       36   13907.48 ms 200
+Export zip enqueue        admin      5      13.77 ms 403
+Export zip enqueue        leader    11       5.93 ms 302
+Export zip worker         leader    25   10983.38 ms 
+Export zip download       leader    36   13321.10 ms 200
+Export zip enqueue        rector     5      12.47 ms 403
+Export zip enqueue        head       5       9.75 ms 403
+Export zip enqueue        staff      5      10.32 ms 403
+Export list 3 done        leader    42   13150.48 ms 200
+Export list 3 done        dsk       42   13695.44 ms 200
+Import rows / target changes dsk      405     176.67 ms 
+Import rows / status only dsk      304     114.32 ms 
+Contacts with 400-entry digest dsk       10      20.99 ms 200
