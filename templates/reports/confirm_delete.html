@@ -6,7 +6,7 @@
 {% translate "Удалить" as label %}
 {% blocktranslate asvar prompt with name=attachment.original_name version=attachment.version %}Удалить файл «{{ name }}», версия {{ version }}?{% endblocktranslate %}
 {% url 'plan:reports:delete_attachment' event.pk attachment.pk as delete_url %}
-{% querystring as query %}
+{% querystring from=None as query %}
 {% with action_url=delete_url|add:query %}
 {% include "components/confirm.html" with button_label=label button_style="danger" %}
 {% endwith %}

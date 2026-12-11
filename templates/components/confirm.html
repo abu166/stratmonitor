@@ -2,6 +2,7 @@
 <h1 class="wrap-anywhere">{{ title }}</h1>
 <form class="surface form-stack form-width" method="post" action="{{ action_url }}">
     {% csrf_token %}
+    {% include "components/origin_field.html" %}
     {% if form %}{% include "components/fields.html" %}{% endif %}
     <p class="wrap-anywhere">{{ prompt }}</p>
     <div class="actions">

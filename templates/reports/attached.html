@@ -9,7 +9,7 @@
                 <p class="muted">{% blocktranslate with version=document.version size=document.size|ru_number %}Версия {{ version }} · {{ size }} Б{% endblocktranslate %} · {{ document.uploaded_by }} · {{ document.created_at|date:"d.m.Y H:i" }}</p>
             </div>
             {% if editable %}
-            <a class="button compact" href="{% url 'plan:reports:confirm_attachment_delete' event.pk document.pk %}{% querystring source='report' period=period.pk %}" aria-label="{% blocktranslate with name=document.original_name version=document.version %}Удалить версию {{ version }} файла «{{ name }}»{% endblocktranslate %}">{% translate "Удалить" %}</a>
+            <a class="button compact" href="{% url 'plan:reports:confirm_attachment_delete' event.pk document.pk %}{% querystring source='report' period=period.pk from=origin|default:None %}" aria-label="{% blocktranslate with name=document.original_name version=document.version %}Удалить версию {{ version }} файла «{{ name }}»{% endblocktranslate %}">{% translate "Удалить" %}</a>
             {% endif %}
         </li>
         {% empty %}<li class="muted">{% translate "К отчёту пока не прикреплены документы." %}</li>{% endfor %}

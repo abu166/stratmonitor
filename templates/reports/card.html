@@ -31,6 +31,7 @@
     {{ upload_budget|json_script:"report-upload-budget" }}
     <form method="post" enctype="multipart/form-data" action="{{ draft_url|keep_origin:origin }}" class="form-stack form-width" data-report-upload>
         {% csrf_token %}{% include "components/fields.html" with form=draft_form %}
+        {% include "components/origin_field.html" %}
         <div class="actions">
             {% if conflict_values %}
             <button type="submit" class="button primary">{% translate "Перенести мои изменения" %}</button>

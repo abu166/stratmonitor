@@ -2,7 +2,7 @@
 {% if periods %}
 <form class="surface actions" method="get" action="{% url 'plan:detail' event.pk %}">
     {% if tab == "documents" %}<input type="hidden" name="tab" value="documents">{% endif %}
-    {% if origin %}<input type="hidden" name="from" value="{{ origin }}">{% endif %}
+    {% include "components/origin_field.html" %}
     <div class="field">
         <label for="report-period">{% translate "Отчётный период" %}</label>
         <select id="report-period" name="period">

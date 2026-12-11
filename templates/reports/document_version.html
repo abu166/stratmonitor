@@ -6,6 +6,6 @@
     </div>
     {% if can_delete %}
     {% url 'plan:reports:confirm_attachment_delete' event.pk document.pk as confirm_url %}
-    <a class="button compact" href="{{ confirm_url }}{% querystring tab=None page=None %}" aria-label="{% blocktranslate with version=document.version name=document.original_name %}Удалить версию {{ version }} файла «{{ name }}»{% endblocktranslate %}">{% translate "Удалить" %}</a>
+    <a class="button compact" href="{{ confirm_url }}{% querystring tab=None page=None from=origin|default:None %}" aria-label="{% blocktranslate with version=document.version name=document.original_name %}Удалить версию {{ version }} файла «{{ name }}»{% endblocktranslate %}">{% translate "Удалить" %}</a>
     {% endif %}
 </div>

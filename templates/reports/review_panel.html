@@ -4,8 +4,9 @@
     {% for message in messages %}{% if "review-feedback" in message.tags %}<p class="flash" role="status">{{ message }}</p>{% endif %}{% endfor %}
     {% if status_form %}
     {% url 'plan:reports:status' event.pk period.pk as status_url %}
-    <form method="post" action="{{ status_url|keep_origin:origin }}" class="form-stack form-width">
+    <form method="post" action="{{ status_url }}" class="form-stack form-width">
         {% csrf_token %}
+        {% include "components/origin_field.html" %}
         {% include "components/error_summary.html" with form=status_form %}
         {{ status_form.non_field_errors }}
         <fieldset id="{{ status_form.status.auto_id }}" class="space-y-2" tabindex="-1" aria-describedby="status-guidance{% if status_form.status.errors %} id_status-status_error{% endif %}"{% if status_form.status.errors %} aria-invalid="true"{% endif %}>
@@ -27,22 +28,25 @@
     {% endif %}
     {% if return_form %}
     {% url 'plan:reports:return' event.pk period.pk as return_url %}
-    <form method="post" action="{{ return_url|keep_origin:origin }}" class="form-stack form-width border-t border-slate-200 pt-4">
+    <form method="post" action="{{ return_url }}" class="form-stack form-width border-t border-slate-200 pt-4">
         {% csrf_token %}{% include "components/fields.html" with form=return_form %}
+        {% include "components/origin_field.html" %}
         <p class="muted">{% translate "Для возврата отчёта укажите, что нужно доработать." %}</p>
         <div><button type="submit" class="button">{% translate "Вернуть на доработку" %}</button></div>
     </form>
     {% endif %}
     {% if reopen_form %}
     {% url 'plan:reports:reopen' event.pk period.pk as reopen_url %}
-    <form method="post" action="{{ reopen_url|keep_origin:origin }}">
+    <form method="post" action="{{ reopen_url }}">
         {% csrf_token %}{% include "components/fields.html" with form=reopen_form %}
+        {% include "components/origin_field.html" %}
         <button type="submit" class="button">{% translate "Открыть повторно" %}</button>
     </form>
     {% endif %}
     {% url 'plan:reports:deadline' event.pk period.pk as deadline_url %}
-    <form method="post" action="{{ deadline_url|keep_origin:origin }}" class="form-stack form-width border-t border-slate-200 pt-4">
+    <form method="post" action="{{ deadline_url }}" class="form-stack form-width border-t border-slate-200 pt-4">
         {% csrf_token %}{% include "components/fields.html" with form=deadline_form %}
+        {% include "components/origin_field.html" %}
         <div><button type="submit" class="button">{% translate "Сохранить срок" %}</button></div>
     </form>
 </section>
