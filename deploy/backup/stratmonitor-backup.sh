@@ -11,7 +11,7 @@ load_environment_file "$env_file"
 source "$app_dir/deploy/backup/postgres.sh"
 
 backup_dir=${BACKUP_DIR:-/var/backups/stratmonitor}
-retention=${BACKUP_RETENTION_DAYS:-14}
+retention=${BACKUP_RETENTION_DAYS:-30}
 [[ $retention =~ ^[1-9][0-9]*$ ]] || exit 2
 mkdir -p -m 0700 -- "$backup_dir"
 chmod -- 0700 "$backup_dir"
