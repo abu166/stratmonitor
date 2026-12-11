@@ -103,7 +103,8 @@ def profile(request):
     authorize(request.user, can_view_profile, request.user)
     form = MailPreferenceForm(request.POST if request.method == "POST" else None, instance=request.user)
     if request.method == "POST" and form.is_valid():
-        request.user.save(update_fields=["mail_optional", "updated_at"])
-        messages.success(request, _("Настройки уведомлений сохранены."))
+        user = form.save(commit=False)
+        user.save(update_fields=[*form.Meta.fields, "updated_at"])
+        messages.success(request, _("Настройки профиля сохранены."))
         return redirect("accounts:profile")
     return render(request, "accounts/profile.html", {"form": form})

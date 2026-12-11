@@ -62,6 +62,7 @@ class User(AbstractUser, TimestampedModel, RevisionedModel):
     )
     position = models.CharField(_("Должность"), max_length=150, blank=True)
     phone_mobile = models.CharField(_("Мобильный телефон"), max_length=40, blank=True)
+    show_mobile_in_contacts = models.BooleanField(_("Показывать мобильный телефон в справочнике"), default=False)
     phone_internal = models.CharField(_("Внутренний номер"), max_length=20, blank=True)
     is_active = models.BooleanField(_("Активен"), default=True)
     mail_optional = models.BooleanField(_("Получать необязательные письма"), null=True, blank=True, default=None)

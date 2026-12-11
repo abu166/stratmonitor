@@ -1,6 +1,6 @@
 from re import fullmatch
 
-from django.db.models import CharField, Q, Value
+from django.db.models import Case, CharField, Q, Value, When
 from django.db.models.functions import Concat
 
 from apps.accounts.models import Department, User
@@ -20,10 +20,13 @@ def directory(tab, query):
         rows = ImportantContact.objects.all()
         fields, phones = ["title", "note"], ["phone"]
     else:
-        rows = User.objects.filter(is_active=True).select_related("department")
+        rows = User.objects.filter(is_active=True).select_related("department").annotate(
+            directory_mobile=Case(When(show_mobile_in_contacts=True, then="phone_mobile"),
+                                  default=Value(""), output_field=CharField()),
+        ).defer("phone_mobile")
         fields = ["last_name", "first_name", "patronymic", "position", "department__name",
                   "department__short_name", "email"]
-        phones = ["phone_mobile", "phone_internal"]
+        phones = ["directory_mobile", "phone_internal"]
     if not query:
         return rows
     text = []

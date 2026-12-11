@@ -65,4 +65,4 @@ class MailPreferenceForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ("mail_optional",)
+        fields = ("mail_optional", "show_mobile_in_contacts")
