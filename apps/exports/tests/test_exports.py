@@ -5,7 +5,9 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from django.conf import settings
+from django.db import connection
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from docx import Document
@@ -14,9 +16,9 @@ from openpyxl import Workbook, load_workbook
 from apps.core.tests.form_client import FormClient
 from apps.audit.models import AuditLog
 from apps.core.enums import ExecutionStatus, Half, JobStatus, Role, TargetType
-from apps.core.jobs import Job
+from apps.core.jobs import Job, run_job
 from apps.core.tests.factories import (
-    make_assignee, make_attachment, make_department, make_event, make_export, make_period, make_report, make_user,
+    make_assignee, make_attachment, make_department, make_event, make_export, make_job, make_period, make_report, make_user,
 )
 from apps.core.tests.state import persisted_state
 from apps.exports.archive import zip_component
@@ -105,6 +107,8 @@ class ExportTests(TestCase):
         return BytesIO(b"".join(response.streaming_content))
 
     def test_excel_includes_overlapping_periods_and_escapes_text(self):
+        official = make_user(role=Role.OFFICIAL, patronymic="Петровна")
+        make_assignee(self.event, official)
         export = self.request_export(department=self.department.pk, direction=self.event.direction_id)
         self.assertEqual(export.status, JobStatus.DONE, export.error)
         self.assertEqual(Job.objects.get().status, JobStatus.DONE)
@@ -117,10 +121,33 @@ class ExportTests(TestCase):
             self.assertEqual((sheet[key].value, sheet[key].data_type), (value, "s"))
         for key, value in (("E2", 2500000), ("F2", 1812500), ("G2", 72.5)):
             self.assertEqual((sheet[key].value, sheet[key].data_type), (value, "n"))
+        self.assertEqual(sheet["D2"].value, f"{self.department}, {official}")
         self.assertEqual(sheet.freeze_panes, "A2")
         self.assertEqual(book["Доказательства"].max_row, 2)
         filtered = self.request_export(status=ExecutionStatus.PARTIAL)
         self.assertEqual(load_workbook(self.download(filtered))["Мероприятия"].max_row, 2)
+
+    def test_worker_query_counts_stay_fixed_across_streaming_chunks(self):
+        def count_worker_queries(kind, attachment_count):
+            export = make_export(self.dsk, format=kind, filters={"start": "2026-09-30", "end": "2026-10-01"})
+            job = make_job(name="generate_export", payload={"export_id": export.pk})
+            with self.captureOnCommitCallbacks(execute=True), CaptureQueriesContext(connection) as queries:
+                run_job(job.pk)
+            export.refresh_from_db()
+            self.assertEqual(export.status, JobStatus.DONE, export.error)
+            self.assertEqual(export.attachment_sources.count(), attachment_count)
+            return len(queries)
+
+        formats = ("xlsx", "zip")
+        small = {kind: count_worker_queries(kind, 1) for kind in formats}
+        for _ in range(500):
+            make_report(make_event(direction=self.event.direction), self.period1)
+        for index in range(449):
+            attachment = make_attachment(self.report, original_name=f"Документ {index}.pdf")
+            (self.root / attachment.path).write_bytes(b"%PDF-1.4")
+        for kind in formats:
+            with self.subTest(format=kind):
+                self.assertEqual(count_worker_queries(kind, 450), small[kind])
 
     def test_word_and_zip_contain_selected_evidence(self):
         word = self.request_export("docx", self.leader)
@@ -166,12 +193,23 @@ class ExportTests(TestCase):
         self.assertEqual(persisted_state(Export, root=self.root), before)
 
     def test_zip_overflow_is_a_visible_failure(self):
-        with override_settings(STRATMONITOR=settings.STRATMONITOR | {"zip_max_bytes": 100}):
+        with override_settings(EXPORT_ZIP_MAX_BYTES=100):
             export = self.request_export("zip")
         self.assertEqual(export.status, JobStatus.FAILED)
         self.assertIn("допустимый размер ZIP", export.error)
         self.assertEqual(export.path, "")
         self.assertFalse(list(self.root.glob("exports/*/*.zip")))
+
+    def test_zip_preflights_stored_attachment_total_before_building_workbook(self):
+        from unittest.mock import patch
+
+        with (override_settings(EXPORT_ZIP_MAX_BYTES=self.upload.size - 1),
+              patch("apps.exports.excel.ExcelReportBuilder.build") as workbook):
+            export = self.request_export("zip")
+        workbook.assert_not_called()
+        self.assertEqual(export.status, JobStatus.FAILED)
+        self.assertIn("допустимый размер ZIP", export.error)
+        self.assertFalse(export.sources_recorded)
 
     def test_download_checks_current_visibility_of_exported_records(self):
         export = self.request_export()
@@ -187,14 +225,16 @@ class ExportTests(TestCase):
     def test_export_with_unknown_source_scope_requires_regeneration(self):
         export = self.request_export()
         self.assertTrue((self.root / export.path).is_file())
-        export.source_scope = {}
-        export.save(update_fields=["source_scope"])
+        export.sources_recorded = False
+        export.save(update_fields=["sources_recorded"])
         self.assertEqual(self.client.get(reverse("export_download", args=[export.pk])).status_code, 404)
         self.assertContains(self.client.get(reverse("exports")), "Сформируйте выгрузку заново.")
 
     def test_generated_export_with_empty_source_scope_is_downloadable(self):
         export = self.request_export(direction=make_event().direction_id)
-        self.assertEqual(export.source_scope, {"events": [], "attachments": []})
+        self.assertTrue(export.sources_recorded)
+        self.assertFalse(export.event_sources.exists())
+        self.assertFalse(export.attachment_sources.exists())
         self.download(export)
 
     def test_historical_submission_deadline_survives_extension_in_card_excel_and_word(self):
@@ -242,11 +282,16 @@ class ExportTests(TestCase):
     def test_list_batches_live_source_checks_for_the_page(self):
         export = self.request_export()
         copies = [
-            make_export(self.dsk, status=JobStatus.DONE, path=export.path, source_scope=export.source_scope)
+            make_export(self.dsk, status=JobStatus.DONE, path=export.path, sources_recorded=True)
             for _ in range(8)
         ]
+        for copied in copies:
+            for source in export.event_sources.all():
+                copied.event_sources.create(event_id=source.event_id)
+            for source in export.attachment_sources.all():
+                copied.attachment_sources.create(attachment_id=source.attachment_id)
         for exports in ([export], [export, *copies]):
-            with self.assertNumQueries(2):
+            with self.assertNumQueries(1):
                 self.assertEqual(available_exports(self.dsk, exports), {item.pk for item in exports})
         (self.root / export.path).unlink()
         self.assertContains(self.client.get(reverse("exports")), "Сформируйте выгрузку заново.", count=9)
@@ -282,7 +327,7 @@ class ExportTests(TestCase):
         self.assertEqual((replacement.user, replacement.format, replacement.filters),
                          (self.dsk, export.format, export.filters))
         self.assertEqual(replacement.status, JobStatus.DONE)
-        self.assertEqual(replacement.source_scope["attachments"], [])
+        self.assertFalse(replacement.attachment_sources.exists())
         self.assertEqual(AuditLog.objects.get(action="export", subject_id=replacement.pk).changes["previous_export_id"],
                          export.pk)
         self.download(replacement)
@@ -311,7 +356,8 @@ class ExportTests(TestCase):
         run_job(Job.objects.get().pk)
         export.refresh_from_db()
         self.assertEqual(export.status, JobStatus.DONE, export.error)
-        self.assertEqual(export.source_scope, {"events": [self.event.pk], "attachments": [kept.pk]})
+        self.assertEqual(list(export.event_sources.values_list("event_id", flat=True)), [self.event.pk])
+        self.assertEqual(list(export.attachment_sources.values_list("attachment_id", flat=True)), [kept.pk])
         with ZipFile(self.download(export)) as archive:
             evidence = [name for name in archive.namelist() if name != "report.xlsx"]
             self.assertEqual(len(evidence), 1)
@@ -384,9 +430,9 @@ class ExportTests(TestCase):
                 self.upload.size = stored_size
                 self.upload.save(update_fields=["size"])
                 with (patch.object(ExcelReportBuilder, "build", small_report),
-                      self.settings(STRATMONITOR=settings.STRATMONITOR | {"zip_max_bytes": len(spreadsheet) + 4096})):
+                      self.settings(EXPORT_ZIP_MAX_BYTES=len(spreadsheet) + 4096)):
                     export = self.request_export("zip")
-                self.assertEqual((export.status, export.path, export.source_scope), (JobStatus.FAILED, "", {}))
+                self.assertEqual((export.status, export.path, export.sources_recorded), (JobStatus.FAILED, "", False))
                 self.assertIn("превысила допустимый размер ZIP", export.error)
                 self.assertEqual([p for p in self.root.rglob("*") if p.is_file()], [source])
                 self.assertFalse(list(self.root.rglob("*.work")))
@@ -405,7 +451,7 @@ class ExportTests(TestCase):
 
         with patch.object(ExcelReportBuilder, "build", build_then_remove):
             export = self.request_export("zip")
-        self.assertEqual((export.status, export.path, export.source_scope), (JobStatus.FAILED, "", {}))
+        self.assertEqual((export.status, export.path, export.sources_recorded), (JobStatus.FAILED, "", False))
         self.assertIn("Подтверждающий документ недоступен", export.error)
         self.assertFalse([p for p in self.root.rglob("*") if p.is_file() or p.name.endswith(".work")])
 

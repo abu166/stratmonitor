@@ -36,7 +36,7 @@ class CalendarTests(TestCase):
         make_personal_event(title="Чужое личное событие")
         self.client.force_login(user)
         response = self.client.get(reverse("calendar"), {"month": self.month})
-        self.assertContains(response, "Видимое мероприятие")
+        self.assertContains(response, "Видимое мероприятие", count=1)
         self.assertContains(response, f"Отчёт · {report.event.code}")
         self.assertContains(response, "Приём отчётов")
         self.assertContains(response, "bg-amber-100")
@@ -46,6 +46,28 @@ class CalendarTests(TestCase):
         self.assertContains(response, "Предыдущий месяц")
         self.assertContains(response, "Следующий месяц")
         self.assertContains(self.client.get(reverse("calendar"), {"month": "2026-13"}), "Укажите корректный месяц.")
+
+    def test_busy_day_links_to_paginated_owner_scoped_agenda(self):
+        now = timezone.now()
+        day = timezone.localdate(now)
+        owner, other = make_user(), make_user()
+        for number in range(30):
+            make_personal_event(owner, title=f"Встреча {number:02}", starts_at=now)
+        make_personal_event(other, title="Чужое приватное событие", starts_at=now)
+        self.client.force_login(owner)
+        agenda = reverse("calendar_agenda", args=[day.isoformat()])
+        month = self.client.get(reverse("calendar"), {"month": day.strftime("%Y-%m")})
+        self.assertContains(month, f'href="{agenda}"')
+        self.assertContains(month, "ещё 26")
+        self.assertContains(month, "Встреча 00", count=1)
+        self.assertNotContains(month, "Встреча 04")
+        first = self.client.get(agenda)
+        self.assertContains(first, "Встреча 24")
+        self.assertNotContains(first, "Встреча 25")
+        self.assertNotContains(first, "Чужое приватное событие")
+        self.assertContains(self.client.get(agenda, {"page": 2}), "Встреча 29")
+        self.assertEqual(self.client.get(reverse("calendar_agenda", args=["2026-02-30"])).status_code, 404)
+        self.assertContains(self.client.get(reverse("calendar"), {"month": "0001-01"}), "В этом месяце событий нет.")
 
     def test_owner_only_crud_and_reminder_reschedule(self):
         owner = make_user()
@@ -140,4 +162,4 @@ class CalendarTests(TestCase):
         self.assertContains(response, "Личное событие удалено.")
         self.assertContains(response, "В этом месяце событий нет.", count=1)
         html = response.content.decode()
-        self.assertLess(html.index("В этом месяце событий нет."), html.index('class="space-y-3 md:hidden"'))
+        self.assertLess(html.index("В этом месяце событий нет."), html.index('class="calendar-table block md:table"'))

@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from unittest.mock import patch
 
 from django.contrib.sessions.models import Session
@@ -13,6 +13,7 @@ from apps.core.tests.form_client import FormClient
 from apps.accounts.credentials import credential_token_generator
 from apps.accounts.models import Department, User
 from apps.audit.models import AuditLog
+from apps.audit.services import AuditLogger
 from apps.contacts.models import ImportantContact
 from apps.core.enums import AuditAction, ExecutionStatus, Half, ReportState, Role
 from apps.core.jobs import Job
@@ -219,17 +220,37 @@ class AdministrationTests(TestCase):
     def test_audit_view_filters_paginates_and_refuses_writes(self):
         url = reverse("adminpanel:audit")
         entry = make_audit(user=self.admin, action=AuditAction.UPDATE, subject_id="101")
-        for pk in range(26):
-            make_audit(user=self.dsk, action=AuditAction.CREATE, subject_id=str(pk))
+        with patch("django.utils.timezone.now", return_value=entry.created_at):
+            for pk in range(26):
+                make_audit(user=self.dsk, action=AuditAction.CREATE, subject_id=str(pk))
         for user in (self.admin, self.dsk):
             self.client.force_login(user)
             response = self.client.get(url)
-            self.assertTrue(response.context["page"].has_next())
-            self.assertContains(response, "Страница 1 из 2")
+            first = response.context["page"]
+            self.assertEqual(len(first["entries"]), 25)
+            self.assertContains(response, "Старее")
+            older = self.client.get(url + first["older_url"])
+            self.assertContains(older, "Новее")
+            second = older.context["page"]
+            self.assertEqual(len(second["entries"]), 2)
+            self.assertFalse({row.pk for row in first["entries"]} & {row.pk for row in second["entries"]})
+            self.assertEqual(self.client.get(url + second["newer_url"]).context["page"]["entries"], first["entries"])
             response = self.client.get(url, {"user": self.admin.pk, "action": AuditAction.UPDATE,
                                             "date_from": timezone.localdate().isoformat()})
-            self.assertEqual(list(response.context["page"]), [entry])
+            self.assertEqual(response.context["page"]["entries"], [entry])
             self.assertEqual(self.client.post(url, {"action": "delete"}).status_code, 405)
+
+    def test_audit_range_uses_inclusive_almaty_civil_day(self):
+        day = date(2026, 9, 30)
+        start = datetime(2026, 9, 29, 19, tzinfo=UTC)
+        entries = []
+        for stamp in (start - timedelta(microseconds=1), start, start + timedelta(hours=24, microseconds=-1),
+                      start + timedelta(days=1)):
+            with patch("django.utils.timezone.now", return_value=stamp):
+                entries.append(make_audit(self.dsk))
+        self.client.force_login(self.dsk)
+        page = self.client.get(reverse("adminpanel:audit"), {"date_from": day, "date_to": day}).context["page"]
+        self.assertEqual(page["entries"], [entries[2], entries[1]])
 
     def test_role_navigation_and_notification_count(self):
         make_notification(self.admin)
@@ -368,7 +389,7 @@ class AdministrationTests(TestCase):
 
     def test_russian_audit_change_labels_and_values_on_both_routes(self):
         event = make_event(created_by=self.dsk)
-        entry = make_audit(self.dsk, subject_id=str(event.pk), action=AuditAction.STATUS_ASSIGNED, changes={
+        entry = AuditLogger.record(AuditAction.STATUS_ASSIGNED, event, actor=self.dsk, changes={
             "execution_status": {"before": ExecutionStatus.DONE, "after": ExecutionStatus.PARTIAL},
             "state": {"before": ReportState.SUBMITTED, "after": ReportState.ACCEPTED},
             "assignments": {"after": [{"is_lead": True}]},

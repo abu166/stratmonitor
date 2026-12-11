@@ -12,7 +12,7 @@ from apps.exports.data import ExportData
 
 @skipUnless(connection.vendor == "postgresql", "Requires PostgreSQL repeatable read")
 class ExportSnapshotTests(TransactionTestCase):
-    def test_attachment_prefetch_uses_same_snapshot_as_report(self):
+    def test_streamed_evidence_uses_same_snapshot_as_report(self):
         user = make_user(role=Role.DSK)
         period = make_period()
         report = make_report(make_event(), period, executor_comment="Черновик")
@@ -41,11 +41,13 @@ class ExportSnapshotTests(TransactionTestCase):
         with ThreadPoolExecutor(max_workers=1) as pool:
             updated = pool.submit(add_evidence)
             with connection.execute_wrapper(before_query):
-                data = ExportData.materialize(user.pk, filters)
+                with ExportData.snapshot(user.pk, filters) as data:
+                    reports = list(data.report_rows().iterator(chunk_size=500))
+                    self.assertEqual(list(data.evidence()), [])
+                    self.assertEqual(len(list(data.event_rows())), 1)
+                    self.assertEqual(reports[0].executor_comment, "Черновик")
             updated.result(timeout=15)
         self.assertFalse(connection.in_atomic_block)
-        self.assertEqual(data.results[0].report.executor_comment, "Черновик")
-        with self.assertNumQueries(0):
-            self.assertEqual(list(data.evidence()), [])
-            self.assertEqual(len(list(data.event_rows())), 1)
-        self.assertEqual(ExportData.materialize(user.pk, filters).results[0].report.executor_comment, "Новая редакция")
+        with ExportData.snapshot(user.pk, filters) as data:
+            self.assertEqual(data.report_rows().get().executor_comment, "Новая редакция")
+            self.assertEqual(len(list(data.evidence())), 1)

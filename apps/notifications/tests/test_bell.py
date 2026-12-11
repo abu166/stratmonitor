@@ -24,3 +24,31 @@ class NotificationBellTests(TestCase):
         with self.assertNumQueries(3):
             context = navigation(request)
             self.assertIn(entry.text, context["latest_notifications"][0].display_text)
+
+    def test_bell_caps_digest_and_full_page_checks_owner_and_visibility(self):
+        from django.urls import reverse
+
+        from apps.core.tests.factories import make_event, make_observer
+
+        user, other = make_user(), make_user(role=Role.DSK)
+        digest = make_notification(user, kind=WEEKLY_DIGEST)
+        visible = make_event()
+        make_observer(visible, user)
+        make_digest_entry(digest, text="Чужая запись")
+        for index in range(28):
+            make_digest_entry(digest, visible, text=f"Срок отчёта {index:02}")
+        self.client.force_login(user)
+        home = self.client.get(reverse("home"))
+        self.assertContains(home, "Срок отчёта 02")
+        self.assertNotContains(home, "Срок отчёта 03")
+        detail = reverse("notifications:digest", args=[digest.pk])
+        self.assertContains(home, f'href="{detail}"')
+        page = self.client.get(detail)
+        self.assertEqual(len(page.context["page"]), 25)
+        self.assertNotContains(page, "Чужая запись")
+        self.assertContains(self.client.get(detail, {"page": 2}), "Срок отчёта 27")
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(detail).status_code, 404)
+        self.client.force_login(user)
+        visible.observers.all().delete()
+        self.assertEqual(self.client.get(detail).status_code, 404)

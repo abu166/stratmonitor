@@ -11,9 +11,10 @@ from django.utils import timezone
 
 from apps.core.tests.form_client import FormClient
 from apps.audit.models import AuditLog
+from apps.audit.services import AuditLogger
 from apps.core.enums import AuditAction, ExecutionStatus, Half, ReportState, Role, TargetType
 from apps.core.tests.factories import (
-    make_assignee, make_attachment, make_audit, make_department, make_direction, make_event, make_observer, make_period, make_report, make_status_history, make_user,
+    make_assignee, make_attachment, make_department, make_direction, make_event, make_observer, make_period, make_report, make_status_history, make_user,
 )
 from apps.core.tests.state import AUDIT_REQUEST, PLAN_ROWS, REPORT_ROWS, assert_audit, persisted_state
 from apps.plan.models import Event
@@ -58,7 +59,7 @@ class EventViewsTests(TestCase):
         file.parent.mkdir(parents=True)
         file.write_bytes(b"%PDF-private-evidence-bytes")
         history = make_status_history(report, comment="PRIVATE-HISTORY-120")
-        audit = make_audit(subject_id=str(self.event.pk), changes={"title": "PRIVATE-AUDIT-121"})
+        audit = AuditLogger.record(AuditAction.UPDATE, self.event, changes={"title": "PRIVATE-AUDIT-121"})
         markers = (self.event.title, report.executor_comment, evidence.original_name,
                    history.comment, audit.changes["title"])
         self.client.force_login(self.stranger)
@@ -79,7 +80,7 @@ class EventViewsTests(TestCase):
                     self.assertNotContains(response, marker, status_code=404)
         self.client.force_login(self.dsk)
         self.assertContains(self.client.get(detail, {"period": period.pk}), report.executor_comment)
-        self.assertContains(self.client.get(detail, {"tab": "documents"}), evidence.original_name)
+        self.assertContains(self.client.get(detail, {"tab": "documents", "period": period.pk}), evidence.original_name)
         self.assertContains(self.client.get(detail, {"tab": "history"}), history.comment)
         self.assertContains(self.client.get(detail, {"tab": "journal"}), audit.changes["title"])
         self.assertEqual(b"".join(self.client.get(download).streaming_content), file.read_bytes())

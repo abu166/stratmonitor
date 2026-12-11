@@ -337,17 +337,22 @@ class ReportViewsTests(TestCase):
         assignment_types()
         url = self.card(tab="documents")
         # The sliding session adds one UPDATE within an atomic savepoint.
-        with self.assertNumQueries(19):
+        with self.assertNumQueries(20):
             self.assertContains(self.client.get(url), "Приказ.pdf")
         for year in range(2016, 2025):
             make_assignee(self.event, make_department(), is_lead=False)
             other = make_report(self.event, make_period(year=year))
             make_attachment(other, original_name=f"Приказ {year}.pdf")
             make_attachment(other, original_name=f"Протокол {year}.pdf")
-        with self.assertNumQueries(19):
+        for number in range(29):
+            make_attachment(report, original_name=f"Документ {number:02}.pdf")
+        with self.assertNumQueries(20):
             response = self.client.get(url)
-            self.assertContains(response, "Протокол 2024.pdf")
-            self.assertContains(response, ">Удалить</a>", count=19)
+            self.assertContains(response, ">Удалить</a>", count=25)
+            self.assertNotContains(response, "Протокол 2024.pdf")
+        second = self.client.get(url + "&page=2")
+        self.assertContains(second, "Приказ.pdf")
+        self.assertContains(second, ">Удалить</a>", count=5)
 
     def test_submitted_card_loads_actor_in_the_report_query(self):
         submitter = make_user(first_name="Егор", last_name="Волков")
@@ -355,7 +360,7 @@ class ReportViewsTests(TestCase):
                     submitted_at=timezone.now(), submitted_by=submitter)
         self.client.force_login(self.dsk)
         assignment_types()
-        with self.assertNumQueries(17):
+        with self.assertNumQueries(16):
             response = self.client.get(self.card(period=self.period.pk))
             self.assertContains(response, submitter.get_full_name(), count=1)
 
@@ -444,11 +449,17 @@ class ReportViewsTests(TestCase):
         self.client.force_login(self.responsible)
         documents = self.card(tab="documents", period=self.period.pk)
         response = self.client.get(documents)
-        self.assertContains(response, f"<h3 class=\"font-semibold wrap-anywhere\">{escape(filename)}</h3>", count=2)
+        self.assertContains(response, f"<h3 class=\"font-semibold wrap-anywhere\">{escape(filename)}</h3>", count=1)
         self.assertContains(response, "Предыдущие версии", count=1)
         html = response.content.decode()
-        links = [self.route("download", pk=attachment.pk) for attachment in (second, first, another_period)]
-        self.assertEqual([html.index(link) for link in links], sorted(html.index(link) for link in links))
+        newer_link, first_link, older_link = (
+            self.route("download", pk=attachment.pk) for attachment in (second, first, another_period)
+        )
+        self.assertLess(html.index(newer_link), html.index(first_link))
+        self.assertNotContains(response, older_link)
+        previous = self.client.get(self.card(tab="documents", period=other.pk))
+        self.assertContains(previous, older_link)
+        self.assertNotContains(previous, newer_link)
         query = {"period": self.period.pk}
         confirm = reverse("plan:reports:confirm_attachment_delete", args=[self.event.pk, second.pk], query=query)
         delete = reverse("plan:reports:delete_attachment", args=[self.event.pk, second.pk], query=query)

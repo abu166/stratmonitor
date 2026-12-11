@@ -34,7 +34,7 @@ class DeploymentFilesTests(SimpleTestCase):
 
     def test_units_and_cron_use_the_dedicated_account_and_shared_environment(self):
         deploy = settings.BASE_DIR / "deploy"
-        for service in ("web", "worker"):
+        for service in ("web", "worker", "exports", "imports"):
             with self.subTest(service=service):
                 config = (deploy / f"systemd/stratmonitor-{service}.service").read_text()
                 self.assertIn("User=stratmonitor", config)
@@ -44,7 +44,9 @@ class DeploymentFilesTests(SimpleTestCase):
                 self.assertIn("ExecStartPre=/srv/stratmonitor/.venv/bin/python manage.py preflight", config)
                 self.assertIn({
                     "web": "ExecStart=/srv/stratmonitor/.venv/bin/gunicorn --config /srv/stratmonitor/deploy/gunicorn.conf.py config.wsgi:application",
-                    "worker": "ExecStart=/srv/stratmonitor/.venv/bin/python manage.py run_worker",
+                    "worker": "ExecStart=/srv/stratmonitor/.venv/bin/python manage.py run_worker --queue mail",
+                    "exports": "ExecStart=/srv/stratmonitor/.venv/bin/python manage.py run_worker --queue exports",
+                    "imports": "ExecStart=/srv/stratmonitor/.venv/bin/python manage.py run_worker --queue imports",
                 }[service], config)
         cron = (deploy / "cron/stratmonitor").read_text().splitlines()
         self.assertIn("TZ=Asia/Almaty", cron)
@@ -144,8 +146,8 @@ exit "${RESTORE_RESULT:-0}"
         os.utime(old, (1577836800, 1577836800))
         pair = self.make_pair()
         self.assertFalse(old.exists())
-        self.assertIn("stop stratmonitor-web.service stratmonitor-worker.service", self.trace.read_text())
-        self.assertIn("start stratmonitor-web.service stratmonitor-worker.service", self.trace.read_text())
+        self.assertIn("stop stratmonitor-web.service stratmonitor-worker.service stratmonitor-exports.service stratmonitor-imports.service", self.trace.read_text())
+        self.assertIn("start stratmonitor-web.service stratmonitor-worker.service stratmonitor-exports.service stratmonitor-imports.service", self.trace.read_text())
         result = self.run_script("restore", str(pair))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.root / "restore-argv").read_text().splitlines(), [
@@ -163,7 +165,7 @@ exit "${RESTORE_RESULT:-0}"
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Backup failed", result.stderr)
         self.assertFalse(list(self.backups.iterdir()))
-        self.assertIn("start stratmonitor-web.service stratmonitor-worker.service", self.trace.read_text())
+        self.assertIn("start stratmonitor-web.service stratmonitor-worker.service stratmonitor-exports.service stratmonitor-imports.service", self.trace.read_text())
 
     def test_restore_rejects_production_target_and_corruption_and_cleans_failed_attempt(self):
         pair = self.make_pair()

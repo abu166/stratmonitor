@@ -684,3 +684,71 @@ class ImportTests(TestCase):
                 response = self.client.post(reverse("imports"), {"file": SimpleUploadedFile(name, content, content_type=MIME["xlsx"])})
                 self.assertContains(response, error)
                 self.assertEqual(self.import_state(), before)
+
+    @override_settings(JOBS_EAGER=False)
+    def test_large_import_queues_preview_and_commit_with_owner_only_waiting_page(self):
+        from apps.core.jobs import Job, run_job
+        from apps.core.enums import JobStatus
+
+        batch, url = self.upload(rows=[self.row, *([["Повтор", *self.row[1:]]] * 200)])
+        self.map_batch(batch, url)
+        self.assertTrue(batch.summary["queue_preview"])
+        waiting = reverse("import_wait", args=[batch.pk])
+        preview = reverse("import_preview", args=[batch.pk])
+
+        self.assertRedirects(self.generate(batch), waiting, fetch_redirect_response=False)
+        self.assertRedirects(self.generate(batch), waiting, fetch_redirect_response=False)
+        batch.refresh_from_db()
+        preview_job = Job.objects.get(name="build_import_preview", status=JobStatus.QUEUED)
+        self.assertEqual(batch.summary["work_job"], preview_job.pk)
+        self.assertFalse(batch.rows.exists())
+        self.assertContains(self.client.get(waiting), "В очереди")
+        outsider = Client()
+        outsider.force_login(make_user(role=Role.DSK))
+        self.assertEqual(outsider.get(waiting).status_code, 404)
+
+        run_job(preview_job.pk)
+        self.assertRedirects(self.client.get(waiting), preview)
+        batch.refresh_from_db()
+        self.assertEqual((batch.status, batch.rows.count()), (ImportStatus.PREVIEWED, 201))
+        self.assertFalse(Event.objects.exists())
+        response = self.client.post(preview, {"preview_key": batch.summary["preview_key"], "apply_statuses": "on"})
+        self.assertRedirects(response, waiting, fetch_redirect_response=False)
+        commit_job = Job.objects.get(name="commit_import", status=JobStatus.QUEUED)
+        self.assertFalse(Event.objects.exists())
+        run_job(commit_job.pk)
+        self.assertRedirects(self.client.get(waiting), preview)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportStatus.COMMITTED)
+        self.assertEqual(Event.objects.get().code, self.row[0])
+        self.assertEqual(EventReport.objects.get().execution_status, ExecutionStatus.PARTIAL)
+
+    @override_settings(JOBS_EAGER=False)
+    def test_queued_preview_checks_mapping_revision_and_active_role(self):
+        from apps.core.enums import JobStatus
+        from apps.core.jobs import Job, run_job
+        from apps.imports.services import save_mapping
+
+        batch, url = self.upload(rows=[self.row] * 201)
+        self.map_batch(batch, url)
+        waiting = reverse("import_wait", args=[batch.pk])
+        self.assertRedirects(self.generate(batch), waiting, fetch_redirect_response=False)
+        obsolete = Job.objects.get(name="build_import_preview")
+        save_mapping(self.dsk, batch, batch.headers, batch.summary["table"],
+                     {"plan": self.direction.strategic_plan, "period": self.period}, batch.mapping, queue_preview=True)
+        run_job(obsolete.pk)
+        batch.refresh_from_db()
+        self.assertEqual(batch.status, ImportStatus.MAPPED)
+        self.assertFalse(batch.rows.exists())
+
+        self.assertRedirects(self.generate(batch), waiting, fetch_redirect_response=False)
+        job = Job.objects.get(name="build_import_preview", status=JobStatus.QUEUED)
+        self.dsk.role = Role.LEADERSHIP
+        self.dsk.save(update_fields=["role"])
+        run_job(job.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.status, JobStatus.FAILED)
+        self.assertFalse(batch.rows.exists())
+        self.dsk.role = Role.DSK
+        self.dsk.save(update_fields=["role"])
+        self.assertContains(self.client.get(waiting), "Доступ к импорту отозван.")

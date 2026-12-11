@@ -40,7 +40,8 @@ class RouteSmokeTests(TestCase):
         cls.period = make_current_period()
         make_report(cls.event, cls.period)
         cls.personal = make_personal_event(dsk)
-        cls.export = make_export(dsk, status=JobStatus.DONE, source_scope={"events": [cls.event.pk], "attachments": []})
+        cls.export = make_export(dsk, status=JobStatus.DONE, sources_recorded=True)
+        cls.export.event_sources.create(event_id=cls.event.pk)
         cls.export.path = f"exports/{dsk.pk}/smoke.xlsx"
         cls.export.save(update_fields=["path"])
         cls.batch = make_import_batch(dsk, status=ImportStatus.PREVIEWED,

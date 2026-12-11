@@ -29,6 +29,21 @@ class JobRecoveryTests(TransactionTestCase):
         self.assertTrue(connection.get_autocommit())
         Job.objects.count()
 
+    def test_named_workers_only_claim_jobs_in_their_own_queue(self):
+        mail = make_job(name="send_mail")
+        exports = make_job(name="generate_export")
+        imports = make_job(name="build_import_preview")
+        with patch("apps.core.jobs.dispatch", return_value=None):
+            for queue, job, pending in (("mail", mail, (exports, imports)), ("exports", exports, (imports,)),
+                                        ("imports", imports, ())):
+                with self.subTest(queue=queue):
+                    call_command("run_worker", queue=queue, once=True, stdout=StringIO())
+                    job.refresh_from_db()
+                    self.assertEqual(job.status, JobStatus.DONE)
+                    for other in pending:
+                        other.refresh_from_db()
+                        self.assertEqual((other.status, other.attempts), (JobStatus.QUEUED, 0))
+
     def test_expired_mail_claim_is_recovered_but_live_claim_is_held(self):
         user = make_user()
         notify([user], "DeadlineReminder", None, "Срок завтра.", mail=True, mandatory=True)
@@ -135,7 +150,7 @@ class JobRecoveryTests(TransactionTestCase):
             with patch.object(GenerateExportJob, "_generate", generate):
                 self.run_worker()
             winner = Export.objects.get(pk=attempt.pk)
-            winning_states.append((winner.path, winner.source_scope, winner.finished_at,
+            winning_states.append((winner.path, winner.sources_recorded, winner.finished_at,
                                    (root / winner.path).read_bytes(), Job.objects.get(pk=job.pk).finished_at))
 
         with patch.object(GenerateExportJob, "_generate", side_effect=reclaim_during_build):
@@ -146,7 +161,7 @@ class JobRecoveryTests(TransactionTestCase):
         self.assertEqual(list((root / export.path).parent.iterdir()), [root / export.path])
         stale, = stale_outputs
         self.assertFalse(stale.parent.exists())
-        self.assertEqual((export.path, export.source_scope, export.finished_at,
+        self.assertEqual((export.path, export.sources_recorded, export.finished_at,
                           (root / export.path).read_bytes(), job.finished_at), winning_states[0])
 
     def test_export_and_job_are_terminal_before_failing_workspace_cleanup(self):
