@@ -15,6 +15,13 @@
         {% else %}{% kpi_tile label value|ru_number %}{% endif %}
     {% endfor %}
 </div>
+<details class="surface">
+    <summary>{% translate "Как рассчитаны показатели" %}</summary>
+    <p>{% translate "Исполнено, % = исполненные / оценённые × 100." %}</p>
+    <p>{% blocktranslate with weight=partial_weight|ru_number %}Индекс исполнения = (исполненные + {{ weight }} × частично исполненные) / оценённые × 100.{% endblocktranslate %}</p>
+    <p>{% translate "Всего мероприятий — число уникальных мероприятий по выбранным фильтрам." %}</p>
+    <p>{% translate "В просрочку входят обязательные отчёты в открытом периоде, у которых истёк срок сдачи и ещё требуется отправка. На проверке учитываются отчёты, отправленные в ДСК." %}</p>
+</details>
 {% if summary.assigned or periods %}
 <div class="card-grid">
     {% if summary.assigned %}
@@ -31,9 +38,9 @@
     <h2>{% translate "Горящие сроки" %}</h2>
     {% if urgent %}
         <ul class="people-list">
-            {% for event, deadline in urgent %}
+            {% for event, deadline, period in urgent %}
             <li class="flex flex-wrap items-center justify-between gap-2">
-                <a href="{% url 'plan:detail' event.pk %}{% if active_period %}?period={{ active_period.pk }}{% endif %}">{{ event.code }} · {{ event.title }}</a>
+                <a href="{% url 'plan:detail' event.pk %}?period={{ period.pk }}">{{ event.code }} · {{ event.title }} · {{ period }}</a>
                 {% deadline_badge deadline %}
             </li>
             {% endfor %}

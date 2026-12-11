@@ -5,6 +5,9 @@
 <a class="back-link" href="{% url 'imports' %}">{% translate "К списку импортов" %}</a>
 <h1>{% translate "Сопоставление столбцов" %}</h1>
 <p class="muted">{{ batch.original_name }} · {{ batch.get_status_display }}</p>
+{% if batch.summary.exchange %}
+<p class="muted">{% translate "Лист «Обмен» распознан. План и период определяются по каждой строке." %}</p>
+{% endif %}
 {% if preview_form %}
 <form method="post" action="{% url 'import_generate_preview' batch.pk %}" class="surface form-stack form-width">
     {% csrf_token %}

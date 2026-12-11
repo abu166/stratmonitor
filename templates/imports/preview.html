@@ -5,8 +5,8 @@
 <a class="back-link" href="{% url 'imports' %}">{% translate "К списку импортов" %}</a>
 <div class="page-heading">
     <h1>{% translate "Предпросмотр импорта" %}</h1>
-    {% if form %}
-        <a class="button" href="{% url 'import_mapping' batch.pk %}?table={{ batch.summary.table }}">{% translate "Изменить сопоставление" %}</a>
+    {% if form and not batch.summary.exchange %}
+        <a class="button" href="{% url 'import_mapping' batch.pk %}?table={{ batch.summary.table }}{% if batch.summary.header_row %}&amp;header_row={{ batch.summary.header_row }}{% endif %}">{% translate "Изменить сопоставление" %}</a>
     {% else %}<p>{{ batch.get_status_display }}</p>{% endif %}
 </div>
 <p class="muted">{{ batch.original_name }}</p>
@@ -21,13 +21,13 @@
         <tbody>
             {% for row in page %}{% with item=row.parsed %}
             <tr>
-                <td>{{ row.row_number }}</td><td>{{ item.code }} · {{ item.title }}</td><td>{{ item.direction_name }}</td>
+                <td>{{ row.row_number }}</td><td>{{ item.code }} · {{ item.title }}{% if item.period_key %}<br>{{ item.period_key }}{% endif %}</td><td>{{ item.direction_name }}</td>
                 <td>{% for recipient in item.executors %}{{ recipient.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
                 <td>{{ item.target|ru_number }} / {{ row.actual_display|ru_number }} {{ item.unit|default_if_none:"" }}</td>
-                <td>{{ row.deadline_display }}</td>
+                <td>{{ row.deadline_display }}{% if item.report_deadline %}<br>{% translate "Срок сдачи отчёта" %} · {{ row.report_deadline_display }}{% endif %}</td>
                 <td>{{ item.status_text }}{% if row.status_display %}<br>{{ row.status_display }}{% endif %}
                     {% if item.unknown_status %}<p class="errorlist">{% translate "Статус не распознан." %}</p>{% endif %}
-                    {% if item.review_only %}<p class="muted">{% translate "Строка применяется только при подтверждении статусов." %}</p>{% endif %}{% if item.comment %}<p>{{ item.comment }}</p>{% endif %}</td>
+                    {% if item.review_only %}<p class="muted">{% translate "Строка применяется только при подтверждении статусов." %}</p>{% endif %}{% if item.comment %}<p>{{ item.comment }}</p>{% endif %}{% if item.status_comment %}<p>{% translate "Комментарий ДСК" %} · {{ item.status_comment }}</p>{% endif %}</td>
                 <td>{{ row.get_action_display }}</td><td>{% for error in row.errors %}<p class="errorlist">{{ error }}</p>{% endfor %}</td>
             </tr>
             {% endwith %}{% endfor %}

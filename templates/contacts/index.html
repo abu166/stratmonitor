@@ -27,7 +27,7 @@
             {% if row.position or row.department %}<p class="muted">{{ row.position }}{% if row.position and row.department %} · {% endif %}{{ row.department|default_if_none:"" }}</p>{% endif %}
             <dl class="key-values">
                 {% translate "Мобильный телефон" as mobile_label %}
-                {% include "contacts/phone.html" with phone=row.phone_mobile label=mobile_label %}
+                {% include "contacts/phone.html" with phone=row.directory_mobile label=mobile_label %}
                 {% translate "Внутренний номер" as internal_label %}
                 {% include "contacts/phone.html" with phone=row.phone_internal label=internal_label %}
                 <dt>{% translate "Почта" %}</dt><dd><a href="mailto:{{ row.email }}">{{ row.email }}</a></dd>

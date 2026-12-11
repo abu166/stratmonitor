@@ -25,7 +25,7 @@
         <h2>{% translate "Исполнители" %}</h2>
         <ul class="people-list">
         {% for assignment, can_assign in assignments %}
-            <li><strong>{{ assignment.assignable }}</strong>{% if assignment.is_lead %} <span class="badge bg-sky-100 text-sky-800">{% translate "Ведущий" %}</span>{% endif %}
+            <li><strong>{{ assignment.assignable }}</strong>{% if assignment.is_lead %} <span class="badge bg-sky-100 text-sky-800">{% translate "Главный исполнитель" %}</span>{% else %} <span class="badge">{% translate "Соисполнитель" %}</span>{% endif %}
                 {% if assignment.responsible_user %}<p class="muted">{% translate "Ответственный сотрудник" %} · {{ assignment.responsible_user }}</p>{% endif %}
                 {% if can_assign %}<a href="{% url 'plan:responsible' event.pk assignment.pk %}">{% translate "Назначить ответственного" %}</a>{% endif %}
             </li>
