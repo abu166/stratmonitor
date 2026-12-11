@@ -4,12 +4,13 @@ from decimal import Decimal, InvalidOperation
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.utils.translation import gettext as _
 
 from apps.accounts.models import Department, User
 from apps.core.decimals import DECIMAL_PLACES, PORTABLE_DECIMAL_DIGITS
 from apps.core.enums import ExecutionStatus, ImportAction, Role, TargetType
-from apps.plan.models import Direction, Event
+from apps.plan.models import Direction, Event, EventAssignee
 from apps.plan.visibility import assignment_types
 from apps.reports.models import EventReport
 from apps.reports.workflow import ReportWorkflow
@@ -83,8 +84,17 @@ class ImportPreview:
         self.period = period
         self.directions = Direction.objects.filter(strategic_plan=plan).in_bulk()
         self.by_number = {direction.number: direction for direction in self.directions.values()}
-        events = Event.objects.visible_to(user).filter(strategic_plan=plan)
-        self.events = events
+        actuals = EventReport.objects.filter(event_id=OuterRef("pk")).filter(
+            Q(actual_value__isnull=False) | Q(actual_binary__isnull=False),
+        )
+        self.events = Event.objects.visible_to(user).filter(strategic_plan=plan).annotate(
+            has_actual=Exists(actuals),
+        ).prefetch_related(Prefetch(
+            "assignees", queryset=EventAssignee.objects.only("event", "assignable_type", "assignable_id"),
+            to_attr="preview_assignments",
+        ))
+        department_type, user_type = assignment_types()
+        self.assignment_types = {"department": department_type.pk, "official": user_type.pk}
         self.names = defaultdict(dict)
         for department in Department.objects.filter(is_active=True):
             for name in {department.name, department.short_name}:
@@ -156,7 +166,8 @@ class ImportPreview:
         self._values(raw, values, event, parsed, errors, unit)
         if event and parsed["target_type"] != event.target_type:
             try:
-                event.validate_target_type(previous_type=event.target_type, target_type=parsed["target_type"])
+                event.validate_target_type(previous_type=event.target_type, target_type=parsed["target_type"],
+                                           has_actual=event.has_actual)
             except ValidationError as error:
                 errors.extend(error.messages)
         if self.period:
@@ -179,8 +190,7 @@ class ImportPreview:
         action = ImportAction.SKIP if errors else ImportAction.UPDATE if event else ImportAction.CREATE
         return ImportRow(row_number=number, raw=raw, parsed=parsed, errors=errors, action=action)
 
-    @staticmethod
-    def _plan_changes(event, parsed):
+    def _plan_changes(self, event, parsed):
         target = Decimal(parsed["target"]) if parsed["target"] is not None else None
         if (parsed.get("direction"), parsed["title"], parsed["target_type"], target,
                 parsed["unit"], parsed["deadline"]) != (
@@ -188,10 +198,8 @@ class ImportPreview:
                 event.unit or "", event.deadline.isoformat()):
             return True
         if parsed["executors"]:
-            department_type, user_type = assignment_types()
-            types = {"department": department_type.pk, "official": user_type.pk}
-            selected = {(types[row["kind"]], row["id"]) for row in parsed["executors"]}
-            return selected != set(event.assignees.values_list("assignable_type_id", "assignable_id"))
+            selected = {(self.assignment_types[row["kind"]], row["id"]) for row in parsed["executors"]}
+            return selected != {(item.assignable_type_id, item.assignable_id) for item in event.preview_assignments}
         return False
 
     def _executors(self, value, errors):

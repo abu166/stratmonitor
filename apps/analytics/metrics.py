@@ -24,6 +24,16 @@ class ExecutionIndex:
         for report in reports:
             status = report.execution_status if report else None
             self.counts[status if status in ExecutionStatus.values else UNASSESSED] += 1
+        self._calculate(weight)
+
+    @classmethod
+    def from_counts(cls, counts, *, weight):
+        result = cls.__new__(cls)
+        result.counts = counts
+        result._calculate(weight)
+        return result
+
+    def _calculate(self, weight):
         self.assessed = sum(self.counts[status] for status in ExecutionStatus.values)
         if weight is None:
             weight = Decimal(str(settings.STRATMONITOR["partial_weight"]))
@@ -60,9 +70,19 @@ class Timeliness:
             if (overdue is None and report.state in OUTSTANDING_STATES and not report.reporting_period.closed_at
                     and DeadlineResolver.effective_deadline(report.reporting_period, report) < today):
                 self.overdue += 1
+        self._calculate(on_time, submitted, sum(delays), len(delays))
+
+    @classmethod
+    def from_totals(cls, on_time, submitted, total_delay, late, overdue):
+        result = cls.__new__(cls)
+        result.overdue = overdue
+        result._calculate(on_time, submitted, total_delay, late)
+        return result
+
+    def _calculate(self, on_time, submitted, total_delay, late):
         self.on_time_ratio = Fraction(on_time, submitted) if submitted else None
         self.on_time = percentage(on_time, submitted)
-        self.average_delay = round(sum(delays) / len(delays), 1) if delays else None
+        self.average_delay = round(total_delay / late, 1) if late else None
 
 
 @dataclass(frozen=True)

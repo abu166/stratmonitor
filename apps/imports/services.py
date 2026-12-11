@@ -10,8 +10,8 @@ from django.utils import timezone
 from django.utils.translation import gettext as _
 
 from apps.core.authz import authorize
-from apps.core.enums import ImportStatus
-from apps.core.locking import for_update
+from apps.core.enums import ImportStatus, Role
+from apps.core.locking import for_update, lock_users
 from apps.core.pagination import paginate
 from apps.core.private_files import open_private, private_directory
 from apps.plan.models import Event, StrategicPlan
@@ -50,7 +50,7 @@ def upload_batch(user, upload):
 
 
 @transaction.atomic
-def save_mapping(user, batch, headers, index, data, mapping):
+def save_mapping(user, batch, headers, index, data, mapping, *, queue_preview=None):
     batch = for_update(ImportBatch.objects.all()).get(pk=batch.pk, user=user)
     authorize(user, can_import, batch)
     if batch.status == ImportStatus.COMMITTED:
@@ -61,6 +61,8 @@ def save_mapping(user, batch, headers, index, data, mapping):
     batch.summary = {
         "plan": data["plan"].pk, "period": data["period"].pk, "table": index, "mapping_key": str(uuid4()),
     }
+    if queue_preview is not None:
+        batch.summary["queue_preview"] = queue_preview
     batch.save(update_fields=["headers", "mapping", "status", "summary", "updated_at"])
     ImportMapper(headers).remember(user, mapping)
 
@@ -85,25 +87,36 @@ def record_failure(batch, expected_status, revision_field, revision, message):
              updated_at=timezone.now())
 
 
-def build_preview(user, batch, mapping_key):
+def check_mapping(user, batch, mapping_key):
     authorize(user, can_import, batch)
     if batch.status != ImportStatus.MAPPED or batch.summary.get("mapping_key") != str(mapping_key):
         raise ValidationError(_("Сопоставление изменилось. Откройте его заново."))
+
+
+def read_preview_table(batch, *, stop_after=None):
+    with batch_reader(batch) as (reader, source):
+        return reader.table(source, batch.summary["table"], stop_after=stop_after)
+
+
+def preview_failure(batch, mapping_key, error):
+    message = " ".join(error.messages) if isinstance(error, ValidationError) else _("Данные изменились.")
+    record_failure(batch, ImportStatus.MAPPED, "mapping_key", str(mapping_key), message)
+    return ValidationError(message)
+
+
+def build_preview(user, batch, mapping_key, *, table=None):
+    check_mapping(user, batch, mapping_key)
     try:
-        with batch_reader(batch) as (reader, source):
-            table = reader.table(source, batch.summary["table"])
-        _save_preview(user, batch, table)
+        _save_preview(user, batch, table if table is not None else read_preview_table(batch))
     except (IntegrityError, ValidationError) as error:
-        message = " ".join(error.messages) if isinstance(error, ValidationError) else _("Данные изменились.")
-        record_failure(batch, ImportStatus.MAPPED, "mapping_key", str(mapping_key), message)
-        raise ValidationError(message) from error
+        raise preview_failure(batch, mapping_key, error) from error
 
 
 @transaction.atomic
 def _save_preview(user, mapped, table):
     batch = for_update(ImportBatch.objects.all()).get(pk=mapped.pk, user=user)
-    if batch.status != ImportStatus.MAPPED or batch.summary.get("mapping_key") != mapped.summary["mapping_key"]:
-        raise ValidationError(_("Сопоставление изменилось. Откройте его заново."))
+    user = lock_users(user, roles=(Role.DSK,))[user.pk]
+    check_mapping(user, batch, mapped.summary["mapping_key"])
     if batch.headers != table.headers:
         raise ValidationError(_("Заголовки изменились. Сопоставьте столбцы заново."))
     plan = StrategicPlan.objects.filter(pk=batch.summary["plan"]).first()
@@ -121,6 +134,7 @@ def _save_preview(user, mapped, table):
     batch.status = ImportStatus.PREVIEWED
     batch.summary |= {
         "preview_key": str(uuid4()),
+        "row_count": len(rows),
         "period_revision": period.revision,
         "unknown_status_rows": [row.row_number for row in rows if row.parsed.get("unknown_status")],
         **Counter(row.action for row in rows),

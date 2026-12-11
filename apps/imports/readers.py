@@ -45,7 +45,7 @@ def read_table(rows):
     return _read_table((cells, None) for cells in rows)
 
 
-def _read_table(rows, *, headers_only=False):
+def _read_table(rows, *, headers_only=False, stop_after=None):
     limit = settings.STRATMONITOR["import_max_rows"]
     headers, data = [], []
     for number, (cells, filled) in enumerate(rows, 1):
@@ -65,6 +65,8 @@ def _read_table(rows, *, headers_only=False):
             if len(data) == limit:
                 raise ValidationError(_("Таблица должна содержать не более %(limit)s строк данных.") % {"limit": limit})
             data.append((number, values[:len(headers)]))
+            if stop_after is not None and len(data) >= stop_after:
+                break
     if not headers:
         raise ValidationError(_("В таблице не найден заголовок с тремя заполненными столбцами."))
     return SourceTable(headers, data)
@@ -80,14 +82,14 @@ class SpreadsheetTableReader:
         return list(enumerate(book.sheetnames))
 
     @staticmethod
-    def table(book, index, *, headers_only=False):
+    def table(book, index, *, headers_only=False, stop_after=None):
         sheet = book.worksheets[index]
         # Read-only openpyxl preserves number formats but does not expose merged ranges.
         xml = read_xml(book._archive, sheet._worksheet_path, MAX_XML_BYTES)
         height, width, starts = SpreadsheetTableReader._check_layout(xml)
         rows = sheet.iter_rows(max_row=height, max_col=width) if height and width else ()
         return _read_table(((cells, None) for cells in SpreadsheetTableReader._rows(rows, starts)),
-                           headers_only=headers_only)
+                           headers_only=headers_only, stop_after=stop_after)
 
     @staticmethod
     def _check_layout(xml):
@@ -178,7 +180,7 @@ class WordTableReader:
                 for index in range(len(document.tables))]
 
     @staticmethod
-    def table(document, index, *, headers_only=False):
+    def table(document, index, *, headers_only=False, stop_after=None):
         table = document.tables[index]
         WordTableReader._check_layout(table)
         texts = {}
@@ -198,7 +200,7 @@ class WordTableReader:
                 filled = len({cell._tc for cell in cells if text(cell)})
                 yield values, filled
 
-        return _read_table(rows(), headers_only=headers_only)
+        return _read_table(rows(), headers_only=headers_only, stop_after=stop_after)
 
     @staticmethod
     def _check_layout(table):

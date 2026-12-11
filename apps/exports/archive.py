@@ -26,48 +26,51 @@ def zip_component(value, *, limit=100):
 class EvidenceZipBuilder:
     @staticmethod
     def _check_size(size):
-        if size > settings.STRATMONITOR["zip_max_bytes"]:
+        if size > settings.EXPORT_ZIP_MAX_BYTES:
             raise ValidationError(_("Выгрузка превысила допустимый размер ZIP (%(mb)s МБ).") % {
-                "mb": settings.STRATMONITOR["zip_max_bytes"] / 1024**2,
+                "mb": settings.EXPORT_ZIP_MAX_BYTES / 1024**2,
             })
 
-    @staticmethod
-    def evidence_entries(data):
-        folders = {}
-        evidence = list(data.evidence())
-        for result, _attachment in evidence:
-            event = result.event
-            direction = event.direction
-            folders[event.pk] = (zip_component(f"{direction.number}. {direction.title}"), zip_component(event.code))
-        counts = Counter((folder.casefold(), code.casefold()) for folder, code in folders.values())
-        paths, used = {}, set()
-        for result, attachment in evidence:
-            event = result.event
-            folder, code = folders[event.pk]
+    def evidence_entries(self, data):
+        folders = {
+            pk: (zip_component(f"{number}. {title}"), code)
+            for pk, number, title, code in data.archive_folders()
+        }
+        counts = Counter((folder.casefold(), zip_component(code).casefold()) for folder, code in folders.values())
+        for event_id, (folder, raw_code) in folders.items():
+            code = zip_component(raw_code)
             if counts[folder.casefold(), code.casefold()] > 1:
-                suffix = f"~{event.pk}"
-                code = zip_component(event.code, limit=100 - len(suffix)) + suffix
-            name = zip_component(f"{attachment.version}_{attachment.original_name}", limit=150)
+                suffix = f"~{event_id}"
+                code = zip_component(raw_code, limit=100 - len(suffix)) + suffix
+            folders[event_id] = folder, code
+        paths, used = {}, set()
+        total_size = 0
+        for pk, event_id, version, filename, size in data.archive_names():
+            total_size += size
+            self._check_size(total_size)
+            folder, code = folders[event_id]
+            raw_name = f"{version}_{filename}"
+            name = zip_component(raw_name, limit=150)
             entry = f"{folder}/{code}/{name}"
             if entry.casefold() in used:
-                name = zip_component(f"{attachment.version}_{attachment.original_name}", limit=125)
-                entry = f"{folder}/{code}/~{attachment.pk}_{name}"
+                name = zip_component(raw_name, limit=125)
+                entry = f"{folder}/{code}/~{pk}_{name}"
             used.add(entry.casefold())
-            paths[attachment.pk] = entry
-        return evidence, paths
+            paths[pk] = entry
+        return paths, total_size
 
     def build(self, data, destination):
-        evidence, paths = self.evidence_entries(data)
+        paths, evidence_size = self.evidence_entries(data)
         with TemporaryDirectory(dir=destination.parent) as temporary:
             ensure_directory(Path(temporary))
             spreadsheet = Path(temporary) / "report.xlsx"
             ExcelReportBuilder().build(data, spreadsheet, evidence_paths=paths)
             total = spreadsheet.stat().st_size
-            self._check_size(total)
+            self._check_size(total + evidence_size)
             zip_path = Path(temporary) / "evidence.zip"
             with open_private(zip_path) as output, ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
                 archive.write(spreadsheet, "report.xlsx")
-                for _result, attachment in evidence:
+                for attachment in data.archive_sources():
                     self._check_size(total + attachment.size)
                     try:
                         with (AttachmentStorage.open(attachment) as source,

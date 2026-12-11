@@ -1,11 +1,13 @@
 import logging
+from itertools import batched
 from pathlib import Path
 from shutil import rmtree
+from sqlite3 import SQLITE_LIMIT_VARIABLE_NUMBER
 from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
@@ -17,11 +19,13 @@ from apps.core.private_files import private_directory
 from .archive import EvidenceZipBuilder
 from .data import ExportData
 from .excel import ExcelReportBuilder
-from .models import Export
+from .models import Export, ExportAttachmentSource, ExportEventSource
 from .word import WordReportBuilder
 
 
 logger = logging.getLogger(__name__)
+
+SOURCE_BATCH_SIZE = 16_000
 
 
 class GenerateExportJob:
@@ -32,13 +36,20 @@ class GenerateExportJob:
     @transaction.atomic
     def start(cls, export_id, job):
         if job is not None and not for_update(job.claim()).first():
-            return None
+            return None, None
         export = for_update(Export.objects.all()).filter(pk=export_id, status=JobStatus.QUEUED).first()
-        if export is not None:
-            export.status = JobStatus.RUNNING
-            export.path = (Path("exports") / str(export.user_id) / f"{uuid4()}.{export.format}").as_posix()
-            export.save(update_fields=["status", "path", "updated_at"])
-        return export
+        if export is None:
+            return None, None
+        export.status = JobStatus.RUNNING
+        export.path = (Path("exports") / str(export.user_id) / f"{uuid4()}.{export.format}").as_posix()
+        export.save(update_fields=["status", "path", "updated_at"])
+        _, workspace = cls._paths(export)
+        try:
+            private_directory(workspace)
+        except OSError as error:
+            # Commit the claimed path so failure handling can clean up a partially prepared workspace.
+            return export, error
+        return export, None
 
     @staticmethod
     def _lock_attempt(export, job):
@@ -53,24 +64,35 @@ class GenerateExportJob:
         destination = settings.STORAGE_PRIVATE_ROOT / export.path
         return destination, destination.with_name(f"{destination.name}.work")
 
-    @classmethod
-    @transaction.atomic
-    def prepare(cls, export, job):
-        if not cls._lock_attempt(export, job):
-            return None
-        destination, workspace = cls._paths(export)
-        private_directory(workspace)
-        return workspace / destination.name
+    @staticmethod
+    def record_sources(export):
+        events, attachments = export.source_ids
+        features = connection.features
+        # Django uses 999 for SQLite even when the actual connection accepts larger statements.
+        if connection.vendor == "sqlite":
+            previous_limit = features.max_query_params
+            features.max_query_params = connection.connection.getlimit(SQLITE_LIMIT_VARIABLE_NUMBER)
+        try:
+            for ids in batched(events, SOURCE_BATCH_SIZE):
+                ExportEventSource.objects.bulk_create([ExportEventSource(export_id=export.pk, event_id=pk) for pk in ids])
+            for ids in batched(attachments, SOURCE_BATCH_SIZE):
+                ExportAttachmentSource.objects.bulk_create([
+                    ExportAttachmentSource(export_id=export.pk, attachment_id=pk) for pk in ids
+                ])
+        finally:
+            if connection.vendor == "sqlite":
+                features.max_query_params = previous_limit
 
     @classmethod
     def run(cls, export_id, job=None):
-        export = cls.start(export_id, job)
+        export, preparation_error = cls.start(export_id, job)
         if export is None:
             return fail_job(job) if job is not None else "failed"
         try:
-            output = cls.prepare(export, job)
-            if output is None:
-                return "lease_lost"
+            if preparation_error is not None:
+                raise preparation_error
+            destination, workspace = cls._paths(export)
+            output = workspace / destination.name
             cls._generate(export, output)
             return cls.finish(export, job, output=output)
         except Exception as error:
@@ -89,12 +111,14 @@ class GenerateExportJob:
             return "lease_lost"
         destination, workspace = cls._paths(export)
         if output is not None:
+            cls.record_sources(export)
             output.replace(destination)
+            export.sources_recorded = True
         export.status = JobStatus.DONE if output is not None else JobStatus.FAILED
         if output is None:
-            export.path, export.source_scope = "", {}
+            export.path, export.sources_recorded = "", False
         export.finished_at = timezone.now()
-        export.save(update_fields=["status", "path", "source_scope", "error", "finished_at", "updated_at"])
+        export.save(update_fields=["status", "path", "sources_recorded", "error", "finished_at", "updated_at"])
         if job is not None:
             if output is not None:
                 finish_job(job)
@@ -130,18 +154,15 @@ class GenerateExportJob:
         if export.path:
             destination, workspace = cls._paths(export)
             cls.cleanup_after_commit(destination, workspace, discard_output=True)
-        export.path, export.source_scope = "", {}
+        export.path, export.sources_recorded = "", False
         export.status = status
         export.error = error if status == JobStatus.FAILED else ""
         export.finished_at = timezone.now() if status == JobStatus.FAILED else None
-        export.save(update_fields=["status", "path", "source_scope", "error", "finished_at", "updated_at"])
+        export.save(update_fields=["status", "path", "sources_recorded", "error", "finished_at", "updated_at"])
         return status
 
     @classmethod
     def _generate(cls, export, output):
-        data = ExportData.materialize(export.user_id, export.filters)
-        cls.builders[export.format]().build(data, output)
-        export.source_scope = {
-            "events": sorted({result.event.pk for result in data.results}),
-            "attachments": sorted({attachment.pk for _, attachment in data.evidence()}),
-        }
+        with ExportData.snapshot(export.user_id, export.filters) as data:
+            cls.builders[export.format]().build(data, output)
+            export.source_ids = data.source_ids()

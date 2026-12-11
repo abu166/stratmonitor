@@ -12,7 +12,7 @@ from apps.reports.files import MIME, safe_filename
 
 from .forms import ExportRequestForm, RegenerateExportForm
 from .models import Export
-from .permissions import can_export, exports_with_visible_sources
+from .permissions import can_export, with_visible_sources
 from .services import available_exports, export_path, request_export
 
 
@@ -47,10 +47,11 @@ def regenerate(request, pk):
 @role_required(Role.DSK, Role.LEADERSHIP)
 @require_safe
 def download(request, pk):
-    export = get_object_or_404(Export, pk=pk, user=request.user, status=JobStatus.DONE)
+    exports = with_visible_sources(request.user, Export.objects.filter(status=JobStatus.DONE))
+    export = get_object_or_404(exports, pk=pk)
     authorize(request.user, can_export, export)
     path = export_path(export)
-    if path is None or export.pk not in exports_with_visible_sources(request.user, [export]):
+    if path is None:
         raise Http404
     try:
         stream = path.open("rb")

@@ -10,7 +10,7 @@ class Export(TimestampedModel):
     user = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="exports")
     format = models.CharField(max_length=4, choices=ExportFormat)
     filters = models.JSONField(default=dict)
-    source_scope = models.JSONField(default=dict, editable=False)
+    sources_recorded = models.BooleanField(default=False, editable=False)
     status = models.CharField(max_length=12, choices=JobStatus, default=JobStatus.QUEUED)
     path = models.CharField(max_length=255, blank=True)
     error = models.TextField(blank=True)
@@ -28,16 +28,26 @@ class Export(TimestampedModel):
         return self.status == JobStatus.DONE
 
     @property
-    def has_source_scope(self):
-        return isinstance(self.source_scope, dict) and all(
-            isinstance(self.source_scope.get(name), list)
-            and all(type(pk) is int and 0 < pk <= 2**63 - 1 for pk in self.source_scope[name])
-            for name in ("events", "attachments")
-        )
-
-    @property
     def display_range(self):
         start, end = self.filters.get("start"), self.filters.get("end")
         if not start or not end:
             return "—"
         return " – ".join(date.fromisoformat(value).strftime("%d.%m.%Y") for value in (start, end))
+
+
+class ExportEventSource(models.Model):
+    export = models.ForeignKey(Export, on_delete=models.CASCADE, related_name="event_sources")
+    event_id = models.PositiveBigIntegerField()
+
+    class Meta:
+        db_table = "export_event_sources"
+        constraints = [models.UniqueConstraint(fields=["export", "event_id"], name="export_event_source_unique")]
+
+
+class ExportAttachmentSource(models.Model):
+    export = models.ForeignKey(Export, on_delete=models.CASCADE, related_name="attachment_sources")
+    attachment_id = models.PositiveBigIntegerField()
+
+    class Meta:
+        db_table = "export_attachment_sources"
+        constraints = [models.UniqueConstraint(fields=["export", "attachment_id"], name="export_attachment_source_unique")]

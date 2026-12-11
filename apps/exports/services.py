@@ -10,7 +10,7 @@ from apps.core.jobs import enqueue, run_job
 from apps.core.submissions import claim_submission, remember_result
 
 from .models import Export
-from .permissions import exports_with_visible_sources
+from .permissions import with_visible_sources
 
 
 @transaction.atomic
@@ -44,6 +44,5 @@ def export_path(export):
 
 
 def available_exports(user, exports):
-    return exports_with_visible_sources(user, [
-        export for export in exports if export.is_complete and export_path(export) is not None
-    ])
+    candidates = [export.pk for export in exports if export.is_complete and export_path(export) is not None]
+    return set(with_visible_sources(user, Export.objects.filter(pk__in=candidates)).values_list("pk", flat=True))
