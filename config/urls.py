@@ -4,6 +4,7 @@ from apps.analytics.views import dashboard
 from apps.calendar_app import views as calendar_views
 from apps.contacts import views as contacts_views
 from apps.core.health import healthz, readyz
+from apps.core.uploads import edge_too_large
 from apps.exports import views as export_views
 from apps.imports import views as import_views
 from apps.reports import views as reports_views
@@ -11,6 +12,7 @@ from apps.reports import views as reports_views
 urlpatterns = [
     path("healthz", healthz, name="healthz"),
     path("readyz", readyz, name="readyz"),
+    path("_upload-too-large", edge_too_large, name="upload_too_large"),
     path("", dashboard, name="home"),
     path("accounts/", include("apps.accounts.urls")),
     path("events/", include("apps.plan.urls")),
@@ -28,5 +30,6 @@ urlpatterns = [
     path("imports/<int:pk>/mapping/", import_views.mapping, name="import_mapping"),
     path("imports/<int:pk>/generate-preview/", import_views.generate_preview, name="import_generate_preview"),
     path("imports/<int:pk>/wait/", import_views.waiting, name="import_wait"),
+    path("imports/<int:pk>/work-status/", import_views.work_status, name="import_work_status"),
     path("imports/<int:pk>/preview/", import_views.preview, name="import_preview"),
 ]
